@@ -1,13 +1,13 @@
-import { v2 as cloudinary } from 'cloudinary';
-import multer from 'multer';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { v2 as cloudinary } from 'cloudinary'
+import multer from 'multer'
+import { CloudinaryStorage } from 'multer-storage-cloudinary'
 
 // Cấu hình Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+  api_secret: process.env.CLOUDINARY_API_SECRET
+})
 
 // Cấu hình storage cho Cloudinary
 const storage = new CloudinaryStorage({
@@ -32,11 +32,11 @@ const storage = new CloudinaryStorage({
       'wav',
       'ogg',
       'aac',
-      'm4a',
+      'm4a'
     ], // định dạng cho phép
-    transformation: [{ width: 1000, height: 1000, crop: 'limit' }], // tùy chọn biến đổi (cho ảnh)
-  } as any,
-});
+    transformation: [{ width: 1000, height: 1000, crop: 'limit' }] // tùy chọn biến đổi (cho ảnh)
+  } as any
+})
 
 // Kiểm tra loại file
 const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
@@ -67,31 +67,31 @@ const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCa
     'video/mp4',
     'video/quicktime',
     'video/x-msvideo',
-    'video/webm',
+    'video/webm'
     // Âm thanh
     // 'audio/mpeg',
     // 'audio/wav',
-  ];
+  ]
   if (allowedMimeTypes.includes(file.mimetype)) {
-    cb(null, true);
+    cb(null, true)
   } else {
     console.log('file loi', {
       name: file.originalname,
-      type: file.mimetype,
-    });
-    const err = new multer.MulterError('LIMIT_UNEXPECTED_FILE');
-    err.message = `Định dạng file ${file.originalname} không được hỗ trợ`;
-    cb(err);
+      type: file.mimetype
+    })
+    const err = new multer.MulterError('LIMIT_UNEXPECTED_FILE')
+    err.message = `Định dạng file ${file.originalname} không được hỗ trợ`
+    cb(err)
   }
-};
+}
 
 // Khởi tạo middleware upload
 const cloudinaryUpload = multer({
   storage: storage,
   fileFilter: fileFilter,
   limits: {
-    fileSize: 25 * 1024 * 1024, // giới hạn 10MB
-  },
-});
+    fileSize: 25 * 1024 * 1024 // giới hạn 10MB
+  }
+})
 
-export default cloudinaryUpload;
+export default cloudinaryUpload
