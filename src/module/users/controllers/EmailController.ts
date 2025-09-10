@@ -1,5 +1,5 @@
+import { EmailService } from '@/module/users/services/EmailService'
 import { Request, Response } from 'express'
-import { EmailService } from '@/services/EmailService'
 
 export class EmailController {
   private emailService: EmailService

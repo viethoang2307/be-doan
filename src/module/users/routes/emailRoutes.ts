@@ -1,4 +1,4 @@
-import { EmailController } from '@/controllers/EmailController'
+import { EmailController } from '@/module/users/controllers/EmailController'
 import express from 'express'
 
 const router = express.Router()
