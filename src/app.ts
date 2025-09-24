@@ -1,9 +1,9 @@
+import { buildResponse } from '@/exceptions/api'
+import { User } from '@/models/entity/user.entity'
 import { connectDB } from '@/repository/db'
+import { userRepository } from '@/repository/repository'
 import cors from 'cors'
-import dotenv from 'dotenv'
 import express, { Request, Response } from 'express'
-
-dotenv.config()
 const app = express()
 const port = process.env.PORT
 
@@ -13,9 +13,10 @@ app.use(express.json())
 
 // Routes
 app.get('/', (req: Request, res: Response) => {
-  res.send('Hello from TypeScript backend!')
+  const user: User = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
+  userRepository.save(user)
+  buildResponse(res, { data: user, message: 'ok' })
 })
-
 // Email routes
 // app.use('/api/v1/', emailRoutes);
 

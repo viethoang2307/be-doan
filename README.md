@@ -16,6 +16,10 @@ $ npm start
 > **Note**
 > If you're using Linux Bash for Windows, [see this guide](https://www.howtogeek.com/261575/how-to-run-graphical-linux-desktop-applications-from-windows-10s-bash-shell/) or use `node` from the command prompt
 
+## Database
+
+[See this guide](https://railway.com/invite/6H286-nAPqv)
+
 ## Document
 
 [See this guide](https://www.notion.so/Coding-Standards-2612c45c31c180cfa8b7f7a901604527?source=copy_link)
