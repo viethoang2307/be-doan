@@ -1,19 +1,19 @@
 import { buildResponse } from '@/exceptions/api'
-import { User } from '@/models/entity/user.entity'
+import { UserEntity } from '@/models/entity/user.entity'
 import { connectDB } from '@/repository/db'
 import { userRepository } from '@/repository/repository'
 import cors from 'cors'
 import express, { Request, Response } from 'express'
+import 'reflect-metadata'
 const app = express()
 const port = process.env.PORT
 
 // Middleware
 app.use(cors())
 app.use(express.json())
-
 // Routes
 app.get('/', (req: Request, res: Response) => {
-  const user: User = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
+  const user: UserEntity = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
   userRepository.save(user)
   buildResponse(res, { data: user, message: 'ok' })
 })
