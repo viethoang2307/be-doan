@@ -1,12 +1,14 @@
 import { buildResponse } from '@/exceptions/api'
+import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
 import { UserEntity } from '@/models/entity/user.entity'
 import { connectDB } from '@/repository/db'
 import { userRepository } from '@/repository/repository'
 import cors from 'cors'
 import express, { Request, Response } from 'express'
 import 'reflect-metadata'
+
 const app = express()
-const port = process.env.PORT
+const port = Number.parseInt(process.env.PORT ?? '3000', 10) || 3000
 
 // Middleware
 app.use(cors())
@@ -17,6 +19,8 @@ app.get('/', (req: Request, res: Response) => {
   userRepository.save(user)
   buildResponse(res, { data: user, message: 'ok' })
 })
+
+app.use('/api/v1/challenges', challengeRoutes)
 // Email routes
 // app.use('/api/v1/', emailRoutes);
 

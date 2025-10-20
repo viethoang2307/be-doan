@@ -40,6 +40,36 @@ const RESPONSE = {
     PROFILE_FETCHED: 'Lấy thông tin hồ sơ thành công'
   },
 
+  // ==== Thử thách / Challenges ====
+  CHALLENGE: {
+    LIST_FETCHED: 'Lấy danh sách thử thách thành công',
+    DETAIL_FETCHED: 'Lấy thông tin thử thách thành công',
+    NOT_FOUND: 'Không tìm thấy thử thách',
+    OVERVIEW_FETCHED: 'Lấy thông tin tổng quan thử thách thành công',
+    OVERVIEW_NOT_FOUND: 'Không tìm thấy tổng quan thử thách',
+    DATA_FETCHED: 'Lấy thông tin dữ liệu thử thách thành công',
+    DATA_NOT_FOUND: 'Không tìm thấy dữ liệu thử thách',
+    CODE_FETCHED: 'Lấy thông tin code thử thách thành công',
+    CODE_NOT_FOUND: 'Không tìm thấy thông tin code thử thách',
+    MODEL_FETCHED: 'Lấy thông tin model thử thách thành công',
+    MODEL_NOT_FOUND: 'Không tìm thấy thông tin model thử thách',
+    DISCUSSION_FETCHED: 'Lấy danh sách thảo luận thành công',
+    DISCUSSION_NOT_FOUND: 'Không tìm thấy thảo luận cho thử thách này',
+    LEADERBOARD_FETCHED: 'Lấy leaderboard thử thách thành công',
+    LEADERBOARD_NOT_FOUND: 'Không tìm thấy leaderboard cho thử thách này',
+    RULES_FETCHED: 'Lấy thông tin điều lệ thử thách thành công',
+    RULES_NOT_FOUND: 'Không tìm thấy điều lệ thử thách',
+    SUBMISSION_FETCHED: 'Lấy danh sách submission thành công',
+    TEAM_FETCHED: 'Lấy thông tin đội thi thành công',
+    TEAM_NOT_FOUND: 'Không tìm thấy đội thi cho thử thách này'
+  },
+
+  NOTEBOOK: {
+    LIST_FETCHED: 'Lấy danh sách notebook thành công',
+    DETAIL_FETCHED: 'Lấy thông tin notebook thành công',
+    NOT_FOUND: 'Không tìm thấy notebook cho thử thách này'
+  },
+
   // ==== Upload / File ====
   FILE: {
     UPLOAD_SUCCESS: 'Tải tệp lên thành công',
