@@ -1,0 +1,33 @@
+import { Challenge } from '@/models/entity/challenge.entity'
+import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
+
+@Entity({ name: 'challenge_leaderboard' })
+@Index('idx_challenge_leaderboard_rank', ['challengeId', 'rank'], { unique: true })
+export class ChallengeLeaderboardEntry {
+  @PrimaryGeneratedColumn()
+  id: number
+
+  @Column({ name: 'challenge_id', type: 'varchar', length: 120 })
+  challengeId: string
+
+  @Column({ name: 'display_name', type: 'varchar', length: 255 })
+  displayName: string
+
+  @Column({ name: 'avatar_url', type: 'text', nullable: true })
+  avatarUrl?: string
+
+  @Column({ type: 'smallint' })
+  rank: number
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date
+
+  @ManyToOne(() => Challenge, (challenge) => challenge.leaderboard, {
+    onDelete: 'CASCADE'
+  })
+  @JoinColumn({ name: 'challenge_id', referencedColumnName: 'id' })
+  challenge: Challenge
+}
