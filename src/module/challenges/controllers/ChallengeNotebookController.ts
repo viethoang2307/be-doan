@@ -14,6 +14,13 @@ import { ChallengeNotebookService } from '@/module/challenges/services/Challenge
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 
+type NotebookMedalFilter = 'gold' | 'silver' | 'bronze' | 'none'
+type NotebookPinnedFilter = 'pinned' | 'unpinned'
+
+const VISIBILITY_FILTERS: NotebookVisibility[] = ['all', 'yours', 'shared', 'bookmarks']
+const MEDAL_FILTERS: NotebookMedalFilter[] = ['gold', 'silver', 'bronze', 'none']
+const PINNED_FILTERS: NotebookPinnedFilter[] = ['pinned', 'unpinned']
+
 interface NotebookListItemDto {
   id: string
   challengeId: string
@@ -74,13 +81,59 @@ const toDetailDto = (notebook: ChallengeNotebook): NotebookDetailDto => ({
   comments: notebook.commentsData ?? null
 })
 
+const parseVisibilityFilter = (value: unknown): NotebookVisibility | undefined => {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+
+  const normalized = value.toLowerCase() as NotebookVisibility
+  if (!VISIBILITY_FILTERS.includes(normalized)) {
+    return undefined
+  }
+
+  return normalized === 'all' ? undefined : normalized
+}
+
+const parseMedalFilters = (value: unknown): NotebookMedalFilter[] => {
+  if (value === undefined || value === null) {
+    return []
+  }
+
+  const candidates = Array.isArray(value) ? value : String(value).split(',')
+
+  return candidates
+    .map((entry) => entry?.toString().trim().toLowerCase())
+    .filter((entry): entry is NotebookMedalFilter => MEDAL_FILTERS.includes(entry as NotebookMedalFilter))
+}
+
+const parsePinnedFilter = (value: unknown): NotebookPinnedFilter | undefined => {
+  if (value === undefined || value === null) {
+    return undefined
+  }
+
+  const candidate = Array.isArray(value) ? value[0] : value
+  const normalized = candidate?.toString().trim().toLowerCase() as NotebookPinnedFilter
+
+  return PINNED_FILTERS.find((option) => option === normalized)
+}
+
 export class ChallengeNotebookController {
   private readonly notebookService = new ChallengeNotebookService()
 
   public listNotebooks = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = req.params
-      const notebooks = await this.notebookService.getChallengeNotebooks(id)
+      const searchQuery = typeof req.query.search === 'string' ? req.query.search : undefined
+      const visibilityFilter = parseVisibilityFilter(req.query.visibility)
+      const medalFilters = parseMedalFilters(req.query.medals)
+      const pinnedFilter = parsePinnedFilter(req.query.pinned)
+
+      const notebooks = await this.notebookService.getChallengeNotebooks(id, {
+        search: searchQuery,
+        visibility: visibilityFilter,
+        medals: medalFilters.length ? medalFilters : undefined,
+        pinned: pinnedFilter
+      })
 
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
