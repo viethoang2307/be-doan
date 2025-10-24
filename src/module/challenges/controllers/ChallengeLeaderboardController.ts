@@ -45,7 +45,9 @@ export class ChallengeLeaderboardController {
   public getLeaderboard = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = req.params
-      const entries = await this.leaderboardService.getLeaderboardForChallenge(id)
+      const searchParam = typeof req.query.search === 'string' ? req.query.search.trim() : ''
+      const search = searchParam.length ? searchParam : undefined
+      const entries = await this.leaderboardService.getLeaderboardForChallenge(id, search)
 
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,

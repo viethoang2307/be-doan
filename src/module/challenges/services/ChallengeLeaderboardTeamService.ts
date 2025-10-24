@@ -128,28 +128,54 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardTeam[] = [
 ] as ChallengeLeaderboardTeam[]
 
 export class ChallengeLeaderboardTeamService {
-  public async getLeaderboardForChallenge(challengeId: string): Promise<ChallengeLeaderboardTeam[]> {
+  public async getLeaderboardForChallenge(
+    challengeId: string,
+    search?: string
+  ): Promise<ChallengeLeaderboardTeam[]> {
     const repository = getChallengeLeaderboardTeamRepository()
+    const normalizedSearch = search?.trim().toLowerCase() ?? ''
+
     try {
       const entries = await repository.find({
         where: { challengeId },
         order: { rank: 'ASC' }
       })
 
-      if (entries.length) {
-        return entries
+      const filteredEntries = normalizedSearch
+        ? entries.filter((entry) => this.matchesSearch(entry, normalizedSearch))
+        : entries
+
+      if (filteredEntries.length) {
+        return filteredEntries
       }
 
-      return this.getFallback(challengeId)
+      return this.getFallback(challengeId, normalizedSearch)
     } catch (error) {
       if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '42P01') {
-        return this.getFallback(challengeId)
+        return this.getFallback(challengeId, normalizedSearch)
       }
       throw error
     }
   }
 
-  private getFallback(challengeId: string): ChallengeLeaderboardTeam[] {
-    return FALLBACK_LEADERBOARD.filter((entry) => entry.challengeId === challengeId)
+  private matchesSearch(entry: ChallengeLeaderboardTeam, search: string): boolean {
+    if (!search) {
+      return true
+    }
+
+    if (entry.teamName.toLowerCase().includes(search)) {
+      return true
+    }
+
+    return (entry.members ?? []).some((member) => member.name?.toLowerCase().includes(search))
+  }
+
+  private getFallback(challengeId: string, search: string): ChallengeLeaderboardTeam[] {
+    const candidates = FALLBACK_LEADERBOARD.filter((entry) => entry.challengeId === challengeId)
+    if (!search) {
+      return candidates
+    }
+
+    return candidates.filter((entry) => this.matchesSearch(entry, search))
   }
 }
