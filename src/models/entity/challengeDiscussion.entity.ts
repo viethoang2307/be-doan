@@ -82,6 +82,10 @@ export class ChallengeDiscussionTopic {
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   comments: ChallengeDiscussionComment[]
 
+  owned?: boolean
+
+  bookmarked?: boolean
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date
 

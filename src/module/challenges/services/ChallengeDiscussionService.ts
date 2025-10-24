@@ -7,6 +7,13 @@ export interface ChallengeDiscussionListResult {
   topics: ChallengeDiscussionTopic[]
 }
 
+type DiscussionViewFilter = 'owned' | 'bookmarks'
+
+interface DiscussionTopicFilters {
+  search?: string
+  view?: DiscussionViewFilter
+}
+
 const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
   {
     id: 'ml-sprint-intro-thread',
@@ -22,6 +29,7 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
     votes: 21,
     pinned: true,
     postedAgo: 'Posted 3 days ago',
+    owned: true,
     body: [
       {
         type: 'paragraph',
@@ -94,6 +102,7 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
     votes: 146,
     pinned: true,
     postedAgo: 'Posted 2 years ago',
+    bookmarked: true,
     body: [
       {
         type: 'paragraph',
@@ -186,6 +195,7 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
     votes: 0,
     pinned: false,
     postedAgo: 'Posted 21 days ago',
+    bookmarked: true,
     body: [
       {
         type: 'paragraph',
@@ -201,7 +211,10 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
 ] as ChallengeDiscussionTopic[]
 
 export class ChallengeDiscussionService {
-  public async getDiscussionTopics(challengeId: string): Promise<ChallengeDiscussionListResult | null> {
+  public async getDiscussionTopics(
+    challengeId: string,
+    filters: DiscussionTopicFilters = {}
+  ): Promise<ChallengeDiscussionListResult | null> {
     const repository = getChallengeDiscussionRepository()
     try {
       const topics = await repository.find({
@@ -210,16 +223,14 @@ export class ChallengeDiscussionService {
       })
 
       if (!topics.length) {
-        return this.getFallbackTopics(challengeId)
+        return this.getFallbackTopics(challengeId, filters)
       }
 
-      return {
-        pinned: topics.filter((topic) => topic.pinned),
-        topics: topics.filter((topic) => !topic.pinned)
-      }
+      const filtered = this.applyFilters(topics, filters)
+      return this.partitionTopics(filtered)
     } catch (error) {
-      if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '42P01') {
-        return this.getFallbackTopics(challengeId)
+      if (this.shouldFallback(error)) {
+        return this.getFallbackTopics(challengeId, filters)
       }
       throw error
     }
@@ -234,22 +245,90 @@ export class ChallengeDiscussionService {
       }
       return this.getFallbackTopic(challengeId, topicId)
     } catch (error) {
-      if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '42P01') {
+      if (this.shouldFallback(error)) {
         return this.getFallbackTopic(challengeId, topicId)
       }
       throw error
     }
   }
 
-  private getFallbackTopics(challengeId: string): ChallengeDiscussionListResult {
+  private getFallbackTopics(
+    challengeId: string,
+    filters: DiscussionTopicFilters
+  ): ChallengeDiscussionListResult {
     const topics = FALLBACK_DISCUSSION_TOPICS.filter((topic) => topic.challengeId === challengeId)
+    const filtered = this.applyFilters(topics, filters)
+    return this.partitionTopics(filtered)
+  }
+
+  private getFallbackTopic(challengeId: string, topicId: string): ChallengeDiscussionTopic | null {
+    return FALLBACK_DISCUSSION_TOPICS.find((topic) => topic.challengeId === challengeId && topic.id === topicId) ?? null
+  }
+
+  private partitionTopics(topics: ChallengeDiscussionTopic[]): ChallengeDiscussionListResult {
     return {
       pinned: topics.filter((topic) => topic.pinned),
       topics: topics.filter((topic) => !topic.pinned)
     }
   }
 
-  private getFallbackTopic(challengeId: string, topicId: string): ChallengeDiscussionTopic | null {
-    return FALLBACK_DISCUSSION_TOPICS.find((topic) => topic.challengeId === challengeId && topic.id === topicId) ?? null
+  private applyFilters(
+    topics: ChallengeDiscussionTopic[],
+    filters: DiscussionTopicFilters
+  ): ChallengeDiscussionTopic[] {
+    const normalizedSearch = filters.search?.trim().toLowerCase() ?? ''
+    const view = filters.view
+
+    return topics.filter((topic) => this.matchesView(topic, view) && this.matchesSearch(topic, normalizedSearch))
+  }
+
+  private matchesView(topic: ChallengeDiscussionTopic, view?: DiscussionViewFilter): boolean {
+    if (!view) {
+      return true
+    }
+
+    if (view === 'owned') {
+      if (topic.owned) {
+        return true
+      }
+
+      const badge = topic.author?.roleBadge?.toLowerCase() ?? ''
+      return badge.includes('host') || badge.includes('organizer') || badge.includes('team')
+    }
+
+    if (view === 'bookmarks') {
+      return Boolean(topic.bookmarked)
+    }
+
+    return true
+  }
+
+  private matchesSearch(topic: ChallengeDiscussionTopic, search: string): boolean {
+    if (!search) {
+      return true
+    }
+
+    const haystacks = [
+      topic.title,
+      topic.meta,
+      topic.author?.name,
+      topic.body?.map((block) => block.content).join(' ') ?? ''
+    ]
+
+    return haystacks.some((value) => (value ?? '').toLowerCase().includes(search))
+  }
+
+  private shouldFallback(error: unknown): boolean {
+    if (error instanceof QueryFailedError) {
+      const driverError = error.driverError as { code?: string; message?: string } | undefined
+      if (driverError?.code === '42P01') {
+        return true
+      }
+      const message = driverError?.message ?? error.message
+      if (message && /relation .* does not exist/i.test(message)) {
+        return true
+      }
+    }
+    return false
   }
 }

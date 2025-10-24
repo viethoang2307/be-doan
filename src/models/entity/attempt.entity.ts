@@ -1,7 +1,7 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm'
 import { BaseEntity } from '../base.entity'
 import { AttemptCodeEntity } from './attemptCode.entity'
-import { ChallengeEntity } from './challenge.entity'
+import { Challenge } from './challenge.entity'
 import { SubmissionEntity } from './submission.entity'
 import { UserEntity } from './user.entity'
 
@@ -25,9 +25,9 @@ export class AttemptEntity extends BaseEntity {
   @Column({ type: 'timestamp', nullable: true })
   finishedAt: Date
 
-  @ManyToOne(() => ChallengeEntity, (ch) => ch.attempts)
+  @ManyToOne(() => Challenge)
   @JoinColumn({ name: 'challengeId' })
-  challenge: ChallengeEntity
+  challenge: Challenge
 
   @ManyToOne(() => UserEntity)
   @JoinColumn({ name: 'userId' })

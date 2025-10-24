@@ -3,13 +3,40 @@ import { ChallengeDiscussionService } from '@/module/challenges/services/Challen
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 
+const DISCUSSION_VIEW_FILTERS = ['all', 'owned', 'bookmarks'] as const
+type DiscussionViewFilter = (typeof DISCUSSION_VIEW_FILTERS)[number]
+
+const parseViewFilter = (value: unknown): 'owned' | 'bookmarks' | undefined => {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+
+  const normalized = value.trim().toLowerCase() as DiscussionViewFilter
+  if (!DISCUSSION_VIEW_FILTERS.includes(normalized)) {
+    return undefined
+  }
+
+  if (normalized === 'owned' || normalized === 'bookmarks') {
+    return normalized
+  }
+
+  return undefined
+}
+
 export class ChallengeDiscussionController {
   private readonly discussionService = new ChallengeDiscussionService()
 
   public getDiscussionTopics = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = req.params
-      const result = await this.discussionService.getDiscussionTopics(id)
+      const search =
+        typeof req.query.search === 'string' && req.query.search.trim().length ? req.query.search : undefined
+      const view = parseViewFilter(req.query.view)
+
+      const result = await this.discussionService.getDiscussionTopics(id, {
+        search,
+        view
+      })
 
       if (!result) {
         buildResponse(res, {
