@@ -7,9 +7,7 @@ import { ChallengeData } from '@/models/entity/challengeData.entity'
 import { ChallengeCodeMeta } from '@/models/entity/challengeCode.entity'
 import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
-import { ChallengeLeaderboardTeam } from '@/models/entity/challengeLeaderboardTeam.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
-import { ChallengeTeam } from '@/models/entity/challengeTeam.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { AppDataSource } from '@/repository/data-source'
 import { Repository } from 'typeorm'
@@ -80,28 +78,12 @@ export const getChallengeDiscussionRepository = (): Repository<ChallengeDiscussi
   return AppDataSource.getRepository(ChallengeDiscussionTopic)
 }
 
-export const getChallengeLeaderboardTeamRepository = (): Repository<ChallengeLeaderboardTeam> => {
-  if (!AppDataSource.isInitialized) {
-    throw new Error('Data source has not been initialized')
-  }
-
-  return AppDataSource.getRepository(ChallengeLeaderboardTeam)
-}
-
 export const getChallengeRulesRepository = (): Repository<ChallengeRules> => {
   if (!AppDataSource.isInitialized) {
     throw new Error('Data source has not been initialized')
   }
 
   return AppDataSource.getRepository(ChallengeRules)
-}
-
-export const getChallengeTeamRepository = (): Repository<ChallengeTeam> => {
-  if (!AppDataSource.isInitialized) {
-    throw new Error('Data source has not been initialized')
-  }
-
-  return AppDataSource.getRepository(ChallengeTeam)
 }
 
 export const getChallengeSubmissionRepository = (): Repository<ChallengeSubmission> => {

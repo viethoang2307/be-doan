@@ -16,8 +16,20 @@ export class ChallengeLeaderboardEntry {
   @Column({ name: 'avatar_url', type: 'text', nullable: true })
   avatarUrl?: string
 
+  @Column({ type: 'text', nullable: true })
+  score?: string | null
+
+  @Column({ type: 'integer', default: 0 })
+  entries: number
+
   @Column({ type: 'smallint' })
   rank: number
+
+  @Column({ name: 'last_submission', type: 'text', nullable: true })
+  lastSubmission?: string | null
+
+  @Column({ type: 'text', nullable: true })
+  joined?: string | null
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date

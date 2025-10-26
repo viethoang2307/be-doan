@@ -12,7 +12,6 @@ import { ChallengeModelItem, ChallengeModelMeta } from '@/models/entity/challeng
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import {
   ChallengeNotebook,
-  NotebookCommentsDetail,
   NotebookDetail,
   NotebookInputDataset,
   NotebookInputFile,
@@ -38,8 +37,16 @@ interface ChallengeSeed {
   isFeatured: boolean
   overviewContent?: Partial<ChallengeOverviewContent>
   dataResources?: Partial<ChallengeDataResources>
-  rulesContent?: Partial<ChallengeRulesContent>
-  leaderboard?: Array<{ displayName: string; avatarUrl?: string; rank: number }>
+  rulesContent?: RulesSectionOverrides
+  leaderboard?: Array<{
+    displayName: string
+    avatarUrl?: string
+    rank: number
+    score?: string | null
+    entries?: number | null
+    lastSubmission?: string | null
+    joined?: string | null
+  }>
   notebooks?: ChallengeNotebookSeed[]
   code?: ChallengeCodeSeed
   models?: ChallengeModelSeed
@@ -56,7 +63,6 @@ interface ChallengeNotebookSeed {
   }
   output?: NotebookOutputDetail | null
   logs?: NotebookLogsDetail | null
-  comments?: NotebookCommentsDetail | null
 }
 
 interface ChallengeCodeSeed {
@@ -103,7 +109,7 @@ MSZoning: Identifies the general zoning classification of the sale.`
 const DEFAULT_OVERVIEW_CONTENT: ChallengeOverviewContent = {
   tagline: 'Khám phá phòng thí nghiệm dữ liệu chuyên sâu',
   summary:
-    'Các thử thách được thiết kế theo tình huống thật, giúp đội thi xây dựng pipeline hoàn chỉnh từ thu thập dữ liệu đến tối ưu mô hình.',
+    'Các thử thách được thiết kế theo tình huống thực tế, giúp đội thi xây dựng pipeline hoàn chỉnh từ thu thập dữ liệu đến tối ưu mô hình.',
   overviewParagraphs: [
     'Ban tổ chức cung cấp dữ liệu chuẩn hóa cùng hướng dẫn chi tiết cho từng vòng thi.',
     'Tất cả bài nộp được chấm tự động và phản hồi ngay để đội thi cải thiện chiến lược.'
@@ -124,53 +130,22 @@ const DEFAULT_OVERVIEW_CONTENT: ChallengeOverviewContent = {
       description: 'Yêu cầu báo cáo rõ ràng, trích dẫn nguồn và khả năng tái lập kết quả.'
     }
   ],
-  timeline: [
-    {
-      title: 'Khởi động',
-      date: '2024-01-01',
-      status: 'completed',
-      description: 'Công bố đề bài, phát hành bộ dữ liệu và tài liệu hướng dẫn.'
-    },
-    {
-      title: 'Vòng chính',
-      date: '2024-02-01',
-      status: 'active',
-      description: 'Các đội hoàn thiện pipeline, gửi bài nộp và nhận phản hồi chấm điểm.'
-    },
-    {
-      title: 'Chung kết',
-      date: '2024-03-01',
-      status: 'upcoming',
-      description: 'Đánh giá cuối cùng và trao giải cho các đội có thành tích cao nhất.'
-    }
-  ],
-  codeRequirements: [
-    'Nộp đầy đủ notebook hoặc mã nguồn tái hiện được kết quả.',
-    'Đảm bảo đặt random seed và mô tả rõ hyperparameter.',
-    'Không hard-code đáp án hoặc sử dụng dữ liệu ngoài phạm vi cho phép.'
-  ],
   awards: [
     {
       title: 'Giải Nhất',
-      prize: '100.000.000₫',
+      prize: '100.000.000đ',
       description: 'Đội có tổng điểm cao nhất và báo cáo đáp ứng chuẩn kỹ thuật.'
     },
     {
       title: 'Giải Nhì',
-      prize: '50.000.000₫',
+      prize: '50.000.000đ',
       description: 'Đội đứng thứ hai với giải pháp ổn định, tài liệu rõ ràng.'
     },
     {
       title: 'Giải Ba',
-      prize: '30.000.000₫',
-      description: 'Đội đứng thứ ba với ý tưởng đổi mới, trình bày thuyết phục.'
+      prize: '30.000.000đ',
+      description: 'Đội đứng thứ ba với ý tưởng tương đối mới, trình bày thuyết phục.'
     }
-  ],
-  metrics: [
-    { label: 'Đội đăng ký', value: '500+', helper: 'Tổng đội hợp lệ' },
-    { label: 'Bài nộp', value: '3.200', helper: 'Được chấm tự động' },
-    { label: 'Thời lượng', value: '6 tuần' },
-    { label: 'Các vòng', value: '3 vòng kỹ thuật' }
   ],
   verification: {
     required: true,
@@ -178,11 +153,30 @@ const DEFAULT_OVERVIEW_CONTENT: ChallengeOverviewContent = {
     cta: 'Xác minh ngay'
   },
   host: 'Phòng Thí Nghiệm Dữ Liệu',
-  prizePool: '180.000.000₫',
+  prizePool: '180.000.000đ',
   startDate: '2024-01-01',
   closeDate: '2024-03-01',
   mergerDate: '2024-02-20'
 }
+
+const withOverviewDefaults = (overrides: Partial<ChallengeOverviewContent> = {}): ChallengeOverviewContent => ({
+  ...DEFAULT_OVERVIEW_CONTENT,
+  ...overrides,
+  tagline: overrides.tagline ?? DEFAULT_OVERVIEW_CONTENT.tagline,
+  summary: overrides.summary ?? DEFAULT_OVERVIEW_CONTENT.summary,
+  overviewParagraphs: overrides.overviewParagraphs ?? DEFAULT_OVERVIEW_CONTENT.overviewParagraphs,
+  descriptionParagraphs: overrides.descriptionParagraphs ?? DEFAULT_OVERVIEW_CONTENT.descriptionParagraphs,
+  evaluationCriteria: overrides.evaluationCriteria ?? DEFAULT_OVERVIEW_CONTENT.evaluationCriteria,
+  awards: overrides.awards ?? DEFAULT_OVERVIEW_CONTENT.awards,
+  verification: overrides.verification
+    ? { ...DEFAULT_OVERVIEW_CONTENT.verification, ...overrides.verification }
+    : DEFAULT_OVERVIEW_CONTENT.verification,
+  host: overrides.host ?? DEFAULT_OVERVIEW_CONTENT.host,
+  prizePool: overrides.prizePool ?? DEFAULT_OVERVIEW_CONTENT.prizePool,
+  startDate: overrides.startDate ?? DEFAULT_OVERVIEW_CONTENT.startDate,
+  closeDate: overrides.closeDate ?? DEFAULT_OVERVIEW_CONTENT.closeDate,
+  mergerDate: overrides.mergerDate ?? DEFAULT_OVERVIEW_CONTENT.mergerDate
+})
 
 const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
   datasetDescription:
@@ -215,7 +209,7 @@ const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
   downloadCommand: 'kaggle competitions download -c data-lab-2025',
   banner: {
     title: 'Điều khoản dữ liệu',
-    description: 'Bạn cần đồng ý điều khoản chia sẻ dữ liệu để tải trọn bộ dataset.',
+    description: 'Bạn cần đồng ý điều khoản chia sẻ dữ liệu để tải trên bộ dataset.',
     buttonLabel: 'Đồng ý & tải xuống'
   },
   actions: {
@@ -224,50 +218,123 @@ const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
   }
 }
 
-const DEFAULT_RULES_CONTENT: ChallengeRulesContent = {
-  summary: 'Các đội thi phải tuân thủ quy định bảo mật dữ liệu và chuẩn mực cộng đồng.',
-  reportNotice: {
-    title: 'Báo cáo vi phạm',
-    description: 'Liên hệ ban tổ chức khi phát hiện hành vi gian lận hoặc vi phạm quy ước.',
-    actionLabel: 'Gửi báo cáo'
-  },
-  participationRules: [
-    'Mỗi đội tối đa 3 thành viên, đăng ký bằng email hợp lệ.',
-    'Giới hạn 5 lần nộp bài mỗi ngày, lấy điểm cao nhất.',
-    'Báo cáo phải mô tả rõ phương pháp, không sử dụng dữ liệu bị cấm.'
-  ],
-  ethics: [
-    'Không tấn công cơ sở hạ tầng hoặc gây ảnh hưởng đến đội khác.',
-    'Không sao chép bài nộp từ nguồn không được phép.',
-    'Tôn trọng quyết định cuối cùng của ban tổ chức.'
-  ],
-  commitments: [
-    { title: 'Tuân thủ điều khoản', description: 'Đồng ý xử lý dữ liệu theo quy định và luật pháp.' },
-    { title: 'Chia sẻ kiến thức', description: 'Sẵn sàng xuất bản notebook đạt giải trong vòng 48 giờ.' }
-  ]
+interface RulesSectionOverrides {
+  description?: string
+  summary?: string
+  participationRules?: string[]
+  ethics?: string[]
+  commitments?: Array<{ title?: string; description?: string }>
+  reportNotice?: { description?: string; contactEmail?: string }
 }
 
-const withOverviewDefaults = (overrides: Partial<ChallengeOverviewContent> = {}): ChallengeOverviewContent => ({
-  ...DEFAULT_OVERVIEW_CONTENT,
-  ...overrides,
-  tagline: overrides.tagline ?? DEFAULT_OVERVIEW_CONTENT.tagline,
-  summary: overrides.summary ?? DEFAULT_OVERVIEW_CONTENT.summary,
-  overviewParagraphs: overrides.overviewParagraphs ?? DEFAULT_OVERVIEW_CONTENT.overviewParagraphs,
-  descriptionParagraphs: overrides.descriptionParagraphs ?? DEFAULT_OVERVIEW_CONTENT.descriptionParagraphs,
-  evaluationCriteria: overrides.evaluationCriteria ?? DEFAULT_OVERVIEW_CONTENT.evaluationCriteria,
-  timeline: overrides.timeline ?? DEFAULT_OVERVIEW_CONTENT.timeline,
-  codeRequirements: overrides.codeRequirements ?? DEFAULT_OVERVIEW_CONTENT.codeRequirements,
-  awards: overrides.awards ?? DEFAULT_OVERVIEW_CONTENT.awards,
-  metrics: overrides.metrics ?? DEFAULT_OVERVIEW_CONTENT.metrics,
-  verification: overrides.verification
-    ? { ...DEFAULT_OVERVIEW_CONTENT.verification, ...overrides.verification }
-    : DEFAULT_OVERVIEW_CONTENT.verification,
-  host: overrides.host ?? DEFAULT_OVERVIEW_CONTENT.host,
-  prizePool: overrides.prizePool ?? DEFAULT_OVERVIEW_CONTENT.prizePool,
-  startDate: overrides.startDate ?? DEFAULT_OVERVIEW_CONTENT.startDate,
-  closeDate: overrides.closeDate ?? DEFAULT_OVERVIEW_CONTENT.closeDate,
-  mergerDate: overrides.mergerDate ?? DEFAULT_OVERVIEW_CONTENT.mergerDate
-})
+const escapeRulesHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+const composeRulesHtml = (input: RulesSectionOverrides): string => {
+  if (input.description) {
+    return input.description
+  }
+
+  const parts: string[] = []
+
+  if (input.summary) {
+    parts.push('<p>' + escapeRulesHtml(input.summary) + '</p>')
+  }
+
+  if (input.participationRules?.length) {
+    const items = input.participationRules
+      .map((rule) => '<li>' + escapeRulesHtml(rule) + '</li>')
+      .join('')
+    parts.push('<h3>Quy định tham gia</h3><ul>' + items + '</ul>')
+  }
+
+  if (input.ethics?.length) {
+    const items = input.ethics.map((rule) => '<li>' + escapeRulesHtml(rule) + '</li>').join('')
+    parts.push('<h3>Đạo đức & ứng xử</h3><ul>' + items + '</ul>')
+  }
+
+  if (input.commitments?.length) {
+    const items = input.commitments
+      .map((item) => {
+        const title = item.title ? '<strong>' + escapeRulesHtml(item.title) + '</strong>' : ''
+        const description = item.description ? escapeRulesHtml(item.description) : ''
+        const body = [title, description].filter(Boolean).join('<br />')
+        return '<li>' + body + '</li>'
+      })
+      .join('')
+    parts.push('<h3>Cam kết</h3><ul>' + items + '</ul>')
+  }
+
+  if (input.reportNotice?.description) {
+    const contact = input.reportNotice.contactEmail
+      ? ' Liên hệ: <a href="mailto:' +
+        escapeRulesHtml(input.reportNotice.contactEmail) +
+        '">' +
+        escapeRulesHtml(input.reportNotice.contactEmail) +
+        '</a>.'
+      : ''
+    parts.push(
+      '<h3>Báo cáo vi phạm</h3><p>' + escapeRulesHtml(input.reportNotice.description) + contact + '</p>'
+    )
+  }
+
+  return parts.join('').trim()
+}
+
+const DEFAULT_RULES_SECTIONS: RulesSectionOverrides = {
+  summary: 'Keep every team aligned with the rules so the competition stays fair, transparent, and safe.',
+  participationRules: [
+    'Teams are limited to three members and must finish registration and identity verification before the deadline.',
+    'Each day you can submit at most five times; the leaderboard records your best score.',
+    'Do not share private test data or use assets that violate copyright.',
+    'Winning notebooks must be published within 48 hours after results are announced.'
+  ],
+  ethics: [
+    'Respect intellectual property and cite all sources clearly.',
+    'Do not attack the platform or attempt to manipulate the leaderboard.',
+    'The organizing committee may request reproductions of your results at any time.',
+    'Violations can lead to disqualification and suspension from future seasons.'
+  ],
+  commitments: [
+    {
+      title: 'Team commitments',
+      description: 'Participating means you accept all rules and responsibilities defined by the host.'
+    },
+    {
+      title: 'Respect host decisions',
+      description: "All disputes are resolved according to the published challenge rules and the host's final review."
+    }
+  ],
+  reportNotice: {
+    description: 'Report suspicious activities to the organizers so they can respond quickly.',
+    contactEmail: 'compliance@ai-lab.vn'
+  }
+}
+
+const DEFAULT_RULES_CONTENT: ChallengeRulesContent = {
+  description: composeRulesHtml(DEFAULT_RULES_SECTIONS)
+}
+
+const withRulesDefaults = (overrides: RulesSectionOverrides = {}): ChallengeRulesContent => {
+  if (overrides.description) {
+    return { description: overrides.description }
+  }
+
+  const merged: RulesSectionOverrides = {
+    summary: overrides.summary ?? DEFAULT_RULES_SECTIONS.summary,
+    participationRules: overrides.participationRules ?? DEFAULT_RULES_SECTIONS.participationRules,
+    ethics: overrides.ethics ?? DEFAULT_RULES_SECTIONS.ethics,
+    commitments: overrides.commitments ?? DEFAULT_RULES_SECTIONS.commitments,
+    reportNotice: overrides.reportNotice
+      ? { ...DEFAULT_RULES_SECTIONS.reportNotice, ...overrides.reportNotice }
+      : DEFAULT_RULES_SECTIONS.reportNotice
+  }
+
+  return { description: composeRulesHtml(merged) }
+}
 
 const withDataResourcesDefaults = (
   overrides: Partial<ChallengeDataResources> = {}
@@ -285,18 +352,6 @@ const withDataResourcesDefaults = (
   actions: overrides.actions
     ? { ...DEFAULT_DATA_RESOURCES.actions, ...overrides.actions }
     : DEFAULT_DATA_RESOURCES.actions
-})
-
-const withRulesDefaults = (overrides: Partial<ChallengeRulesContent> = {}): ChallengeRulesContent => ({
-  ...DEFAULT_RULES_CONTENT,
-  ...overrides,
-  summary: overrides.summary ?? DEFAULT_RULES_CONTENT.summary,
-  reportNotice: overrides.reportNotice
-    ? { ...DEFAULT_RULES_CONTENT.reportNotice, ...overrides.reportNotice }
-    : DEFAULT_RULES_CONTENT.reportNotice,
-  participationRules: overrides.participationRules ?? DEFAULT_RULES_CONTENT.participationRules,
-  ethics: overrides.ethics ?? DEFAULT_RULES_CONTENT.ethics,
-  commitments: overrides.commitments ?? DEFAULT_RULES_CONTENT.commitments
 })
 
 const DEFAULT_CODE_META: ChallengeCodeSeed = {
@@ -334,7 +389,7 @@ const withCodeDefaults = (overrides: ChallengeCodeSeed = {}): Required<Challenge
 })
 
 const DEFAULT_MODEL_META: ChallengeModelSeed = {
-  description: 'Khám phá và tái sử dụng các mô hình tốt nhất cho thử thách {challengeName}.',
+  description: 'Khám phá và tải sử dụng các mô hình tốt nhất cho thử thách {challengeName}.',
   searchPlaceholder: 'Search models',
   primaryButtons: { create: '+ Create Model', filters: 'Filters' },
   tabs: [
@@ -372,12 +427,12 @@ const NOTEBOOK_INPUT_FILES: NotebookInputFile[] = [
 const NOTEBOOK_INPUT_DATASETS: NotebookInputDataset[] = [
   {
     name: 'train.csv',
-    description: 'Training data · 1,460 rows · 81 columns (Id + SalePrice + features)',
+    description: 'Training data  1,460 rows  81 columns (Id + SalePrice + features)',
     size: '671.15 kB'
   },
   {
     name: 'test.csv',
-    description: 'Test data · 1,458 rows · 80 feature columns (no SalePrice)',
+    description: 'Test data  1,458 rows  80 feature columns (no SalePrice)',
     size: '270.56 kB'
   },
   {
@@ -404,7 +459,7 @@ const NOTEBOOK_OUTPUTS: Record<string, NotebookOutputDetail> = {
         name: 'submission_tfdf.csv',
         size: '34.28 kB',
         type: 'csv',
-        description: 'File dự đoán SalePrice đã chuẩn hoá để nộp lên leaderboard.',
+        description: 'File dự đoán SalePrice đã chuẩn hóa để nộp lên leaderboard.',
         updatedAt: 'Cập nhật cùng lần chạy notebook gần nhất.'
       },
       {
@@ -448,82 +503,34 @@ const NOTEBOOK_LOGS: Record<string, NotebookLogsDetail> = {
     runtime: '00:01:24',
     accelerator: 'CPU (2 cores)',
     environment: {
-      name: 'Kaggle Python 3.7 · TPU disabled',
+      name: 'Kaggle Python 3.7  TPU disabled',
       linkLabel: 'Môi trường notebook',
       linkUrl: 'https://www.kaggle.com/code/gusthema/house-prices-prediction-using-tfdf/settings'
     },
     outputSize: '42.17 kB',
     downloadUrl: 'https://www.kaggle.com/code/gusthema/house-prices-prediction-using-tfdf/log',
     entries: [
-      { time: '0.0s', step: 1, message: '[KaggleKernel] Starting execution in public mode…' },
+      { time: '0.0s', step: 1, message: '[KaggleKernel] Starting execution in public mode' },
       { time: '2.4s', step: 2, message: 'Installing tensorflow-decision-forests==1.8.1' },
       { time: '19.8s', step: 3, message: 'Importing libraries and loading dataset (1,460 rows, 81 columns)' },
-      { time: '48.2s', step: 4, message: 'Training RandomForestModel with 300 trees…' },
-      { time: '71.5s', step: 5, message: 'Out-of-bag evaluation: RMSE 0.123, R² 0.91' },
+      { time: '48.2s', step: 4, message: 'Training RandomForestModel with 300 trees' },
+      { time: '71.5s', step: 5, message: 'Out-of-bag evaluation: RMSE 0.123, R 0.91' },
       { time: '83.9s', step: 6, message: 'Writing submission_tfdf.csv and feature_importance.png to /kaggle/working' }
     ]
   },
   torch: {
     status: 'running',
     statusMessage: 'Queued for execution on GPU - expected start in ~2 minutes',
-    runtime: '—',
+    runtime: '',
     accelerator: 'GPU T4 (requested)',
     environment: {
-      name: 'Kaggle Python 3.10 · PyTorch / TensorFlow',
+      name: 'Kaggle Python 3.10  PyTorch / TensorFlow',
       linkLabel: 'Thông tin môi trường',
       linkUrl: 'https://www.kaggle.com/code/jenny-kim/house-price-prediction-dual-pipeline/settings'
     },
-    outputSize: '—',
+    outputSize: '',
     entries: [
-      { time: '0.0s', step: 1, message: 'Notebook queued. Waiting for available GPU worker…' }
-    ]
-  }
-}
-
-const NOTEBOOK_COMMENTS: Record<string, NotebookCommentsDetail> = {
-  tfdf: {
-    total: 4,
-    appreciationTotal: 2,
-    comments: [
-      {
-        id: 'mustafa-emre-gok',
-        author: { name: 'Mustafa Emre Gök', avatarUrl: 'https://i.pravatar.cc/120?img=48' },
-        postedAgo: 'Đăng 4 tháng trước',
-        version: 'Version 2 of 2',
-        content: 'Notebook rất hữu ích, rõ ràng từng bước. Cảm ơn tác giả!',
-        likes: 5,
-        reactions: [
-          { type: 'heart', count: 1 },
-          { type: 'celebrate', count: 1 }
-        ],
-        replies: [
-          {
-            id: 'gusthema',
-            author: { name: 'Gusthema', avatarUrl: 'https://i.pravatar.cc/120?img=27' },
-            postedAgo: 'Đăng 3 tháng trước',
-            version: 'Version 2 of 2',
-            content: 'Cảm ơn bạn đã ghé xem và phản hồi!',
-            likes: 2
-          }
-        ]
-      },
-      {
-        id: 'tamanna-fardusy',
-        author: { name: 'Tamanna Fardusy', avatarUrl: 'https://i.pravatar.cc/120?img=25' },
-        postedAgo: 'Đăng 2 năm trước',
-        version: 'Version 2 of 2',
-        content: 'Đúng thứ mình cần để nhập môn Decision Forests.',
-        likes: 6,
-        reactions: [{ type: 'heart', count: 3 }]
-      },
-      {
-        id: 'wriloant',
-        author: { name: 'Wriloant', avatarUrl: 'https://i.pravatar.cc/120?img=16' },
-        postedAgo: 'Đăng 4 tháng trước',
-        version: 'Version 2 of 2',
-        content: 'Bạn có thử fine-tune số lượng cây chưa? Mình muốn giảm thời gian train.',
-        likes: 0
-      }
+      { time: '0.0s', step: 1, message: 'Notebook queued. Waiting for available GPU worker' }
     ]
   }
 }
@@ -532,17 +539,13 @@ const NOTEBOOK_DETAILS: Record<string, NotebookDetail> = {
   tfdf: {
     id: 'tfdf',
     title: 'House Prices Prediction using TFDF',
-    author: 'Carlos Muñoz',
+    author: 'Carlos Muoz',
     updatedAt: 'Cập nhật 2 năm trước',
-    comments: 660,
     score: '12.8k',
     medal: 'gold',
     pinned: true,
     visibility: 'all',
     avatarUrl: 'https://i.pravatar.cc/120?img=15',
-    competition: 'House Prices - Advanced Regression Techniques',
-    views: '504,403 lượt xem',
-    votes: '12,856',
     runtime: '18s',
     language: 'Python',
     tags: ['TensorFlow', 'Decision Forests', 'Tabular'],
@@ -577,7 +580,7 @@ data.head(3)`,
         id: 'eda',
         heading: 'Quick EDA',
         type: 'markdown',
-        content: 'Tạo biểu đồ phân phối SalePrice, kiểm tra missing value và chuẩn hoá dữ liệu trước khi huấn luyện.'
+        content: 'Tạo biểu đồ phân phối SalePrice, kiểm tra missing value và chuẩn hóa dữ liệu trước khi huấn luyện.'
       },
       {
         id: 'train',
@@ -600,23 +603,15 @@ model.make_inspector().evaluation()`,
         content: 'Sau khi huấn luyện, tạo submission_tfdf.csv bằng cách dự đoán trên tập test và ghi file CSV.'
       }
     ],
-    collaborators: [
-      { name: 'Gusthema', role: 'Owner', avatarUrl: 'https://i.pravatar.cc/120?img=27' },
-      { name: 'Kin', role: 'Editor', avatarUrl: 'https://i.pravatar.cc/120?img=45' }
-    ]
   },
   torch: {
     id: 'torch',
-    title: 'House price prediction - PyTorch và TensorFlow',
+    title: 'House price prediction - PyTorch v TensorFlow',
     author: 'Jenny Kim',
     updatedAt: 'Cập nhật 1 ngày trước',
-    comments: 0,
     score: '3.4k',
     visibility: ['all', 'shared'],
     avatarUrl: 'https://i.pravatar.cc/120?img=24',
-    competition: 'House Prices - Advanced Regression Techniques',
-    views: '25,301 lượt xem',
-    votes: '3,412',
     runtime: '32s',
     language: 'Python',
     tags: ['PyTorch', 'TensorFlow', 'Ensemble'],
@@ -626,7 +621,7 @@ model.make_inspector().evaluation()`,
         id: 'overview',
         heading: 'Overview',
         type: 'markdown',
-        content: 'Thiết lập hai pipeline độc lập, sau đó ensemble kết quả dự đoán.'
+        content: 'Thiết lập hai pipeline độc lập, sau đó ensemble kết quả để dự đoán.'
       },
       {
         id: 'imports',
@@ -652,20 +647,15 @@ for epoch in range(25):
     optimizer.step()`
       }
     ],
-    collaborators: [{ name: 'Jenny Kim', role: 'Owner', avatarUrl: 'https://i.pravatar.cc/120?img=24' }]
   },
   'decision-trees': {
     id: 'decision-trees',
     title: 'cs209-week-6-decision-trees',
     author: 'Trần Anh',
     updatedAt: 'Cập nhật 2 ngày trước',
-    comments: 0,
     score: '2.1k',
     visibility: ['all', 'yours'],
     avatarUrl: 'https://i.pravatar.cc/120?img=32',
-    competition: 'House Prices - Advanced Regression Techniques',
-    views: '12,200 lượt xem',
-    votes: '1,120',
     runtime: '11s',
     language: 'Python',
     tags: ['Scikit-Learn', 'Decision Tree'],
@@ -691,20 +681,15 @@ grid.best_params_`,
         language: 'python'
       }
     ],
-    collaborators: [{ name: 'CS209 Teaching Team', role: 'Reviewer' }]
   },
   top80: {
     id: 'top80',
     title: 'Notebook - House Price Prediction (Top 80 Rank)',
     author: 'Evelyn Zhou',
     updatedAt: 'Cập nhật 4 ngày trước',
-    comments: 1,
     score: '11',
     visibility: ['all', 'bookmarks'],
     avatarUrl: 'https://i.pravatar.cc/120?img=40',
-    competition: 'House Prices - Advanced Regression Techniques',
-    views: '4,520 lượt xem',
-    votes: '387',
     runtime: '24s',
     language: 'Python',
     tags: ['Gradient Boosting', 'Feature Engineering'],
@@ -728,24 +713,19 @@ model.best_iteration`,
         language: 'python'
       }
     ],
-    collaborators: [{ name: 'Evelyn Zhou', role: 'Owner', avatarUrl: 'https://i.pravatar.cc/120?img=40' }]
   },
   'vision-baseline': {
     id: 'vision-baseline',
     title: 'PCB Vision Baseline - YOLOv8',
     author: 'Lan Anh',
     updatedAt: 'Cập nhật 2 ngày trước',
-    comments: 8,
     score: '2.6k',
     visibility: ['all', 'yours'],
     avatarUrl: 'https://i.pravatar.cc/120?img=70',
-    competition: 'PRIVATE - AI LAB SPRINT 2025',
-    views: '9,420 lượt xem',
-    votes: '1,204',
     runtime: '11m 24s',
     language: 'Python',
     tags: ['YOLOv8', 'Computer Vision', 'MLOps'],
-    summary: 'Baseline chuẩn hoá pipeline huấn luyện YOLOv8 trên dữ liệu lỗi PCB với augmentations và metrics nội bộ.',
+    summary: 'Baseline chuẩn hóa pipeline huấn luyện YOLOv8 trên dữ liệu lỗi PCB với augmentations và metrics nội bộ.',
     sections: [
       {
         id: 'setup',
@@ -768,23 +748,15 @@ model.best_iteration`,
         content: 'Sau khi đạt mAP 0.956, export sang onnx để phục vụ inference thời gian thực.'
       }
     ],
-    collaborators: [
-      { name: 'Lan Anh', role: 'Owner', avatarUrl: 'https://i.pravatar.cc/120?img=70' },
-      { name: 'Huyền Lab', role: 'Evaluator', avatarUrl: 'https://i.pravatar.cc/120?img=72' }
-    ]
   },
   'deployment-playbook': {
     id: 'deployment-playbook',
     title: 'Deployment Playbook - Jetson Inference',
     author: 'Ngọc Lê',
     updatedAt: 'Cập nhật 10 giờ trước',
-    comments: 3,
     score: '940',
     visibility: ['all', 'shared'],
     avatarUrl: 'https://i.pravatar.cc/120?img=74',
-    competition: 'PRIVATE - AI LAB SPRINT 2025',
-    views: '4,102 lượt xem',
-    votes: '612',
     runtime: '6m 40s',
     language: 'Python',
     tags: ['Deployment', 'MLOps', 'Jetson'],
@@ -810,10 +782,6 @@ model.best_iteration`,
         content: 'Prometheus exporter theo dõi FPS, latency, GPU utilisation và gửi cảnh báo Slack.'
       }
     ],
-    collaborators: [
-      { name: 'Ngọc Lê', role: 'Owner', avatarUrl: 'https://i.pravatar.cc/120?img=74' },
-      { name: 'AI Ops Team', role: 'Reviewer' }
-    ]
   }
 }
 
@@ -834,7 +802,7 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: true,
     overviewContent: {
-      tagline: 'Chung kết lập trình tuổi trẻ - bứt phá ý tưởng công nghệ',
+      tagline: 'Chung kết lập trình tuổi trẻ - bứt phá tương lai công nghệ',
       summary:
         'Top 20 đội xuất sắc toàn quốc hội tụ tại TP.HCM để hoàn thiện sản phẩm giải quyết bài toán giáo dục số thực tế do ban tổ chức đưa ra.',
       overviewParagraphs: [
@@ -853,51 +821,20 @@ const challenges: ChallengeSeed[] = [
           description: 'Khả năng xử lý dữ liệu người học, độ chính xác của mô hình gợi ý và chất lượng mã nguồn.'
         },
         {
-          title: 'Tính trải nghiệm',
+          title: 'Trải nghiệm',
           weight: '25%',
           description: 'Giao diện trực quan, câu chuyện sản phẩm rõ ràng và khả năng mở rộng.'
         },
         {
           title: 'Thuyết trình',
           weight: '15%',
-          description: 'Nội dung slide, phong thái trình bày và câu trả lời phản biện.'
+          description: 'Nội dung slide, phong thái trình bày và cấu trúc trả lời phản biện.'
         }
-      ],
-      timeline: [
-        {
-          title: 'Khởi động & đăng ký',
-          date: '2025-04-10',
-          status: 'completed',
-          description: 'Công bố đề thi sơ loại trực tuyến và nhận hồ sơ đội thi trên toàn quốc.'
-        },
-        {
-          title: 'Bootcamp kỹ thuật',
-          date: '2025-06-05',
-          status: 'completed',
-          description: '12 workshop trực tuyến giúp đội thi chuẩn bị kỹ năng dữ liệu và thiết kế sản phẩm.'
-        },
-        {
-          title: 'Chung kết trực tiếp',
-          date: '2025-07-25',
-          status: 'completed',
-          description: 'Trình bày sản phẩm trước hội đồng cùng phiên networking với doanh nghiệp edtech.'
-        }
-      ],
-      codeRequirements: [
-        'Nộp repository GitHub chứa mã nguồn backend, frontend và notebook mô hình.',
-        'Đính kèm tài liệu hướng dẫn triển khai trong thư mục docs.',
-        'Cung cấp tập dữ liệu giả lập (<=5MB) minh họa luồng xử lý chính.'
       ],
       awards: [
-        { title: 'Hạng Nhất', prize: '120.000.000₫', description: 'Đội đạt điểm tổng cao nhất và có sản phẩm chạy ổn định.' },
-        { title: 'Ý tưởng sáng tạo', prize: '30.000.000₫', description: 'Tôn vinh giải pháp có góc tiếp cận mới, giải quyết đúng pain-point.' },
-        { title: 'Trình bày ấn tượng', prize: '20.000.000₫', description: 'Đội có phần demo và slide thuyết phục nhất.' }
-      ],
-      metrics: [
-        { label: 'Đội tham gia', value: '342', helper: 'Từ 58 tỉnh thành' },
-        { label: 'Workshop hỗ trợ', value: '12 buổi' },
-        { label: 'Số mentor đồng hành', value: '25' },
-        { label: 'Tỉ lệ hoàn thành', value: '89%' }
+        { title: 'Hạng Nhất', prize: '120.000.000đ', description: 'Đội đạt điểm tổng cao nhất và có sản phẩm chạy ổn định.' },
+        { title: 'Ý tưởng sáng tạo', prize: '30.000.000đ', description: 'Tôn vinh giải pháp có góc tiếp cận mới, giải quyết đúng pain-point.' },
+        { title: 'Trình bày ấn tượng', prize: '20.000.000đ', description: 'Đội có phần demo và slide thuyết phục nhất.' }
       ],
       verification: {
         required: true,
@@ -905,13 +842,13 @@ const challenges: ChallengeSeed[] = [
         cta: 'Gửi minh chứng'
       },
       host: 'Sở Giáo Dục TP.HCM & Phòng Thí Nghiệm Dữ Liệu',
-      prizePool: '170.000.000₫',
+      prizePool: '170.000.000đ',
       startDate: '2025-06-01',
       closeDate: '2025-07-26',
       mergerDate: '2025-07-20'
     },
     dataResources: {
-      datasetDescription: 'Gồm dữ liệu hành vi học tập giả lập (CSV), bộ câu hỏi chuẩn hóa và API mô phỏng trường học.',
+      datasetDescription: 'Gồm dữ liệu hành vi học tập giờ lên lớp (CSV), bộ câu hỏi chuẩn hóa và API mô phỏng trường học.',
       datasetFiles: [
         { name: 'student_progress.csv', description: 'Dữ liệu tiến độ học tập của 5.000 học sinh.' },
         { name: 'content_bank.csv', description: 'Ngân hàng nội dung học tập phân loại theo cấp độ.' },
@@ -926,7 +863,7 @@ const challenges: ChallengeSeed[] = [
     },
     rulesContent: {
       participationRules: [
-        'Mỗi đội tối đa 4 thành viên, có cố vấn giáo viên.',
+        'Mỗi đội tối đa 4 thành viên, có cả vấn giáo viên.',
         'Đội phải nộp cam kết sử dụng dữ liệu học sinh mẫu, không chứa thông tin cá nhân thật.',
         'Bản quyền sản phẩm thuộc về đội thi, nhưng ban tổ chức có quyền truyền thông kết quả.'
       ],
@@ -956,7 +893,6 @@ const challenges: ChallengeSeed[] = [
         },
         output: NOTEBOOK_OUTPUTS.tfdf,
         logs: NOTEBOOK_LOGS.tfdf,
-        comments: NOTEBOOK_COMMENTS.tfdf ?? null
       },
       {
         id: 'torch',
@@ -969,7 +905,6 @@ const challenges: ChallengeSeed[] = [
         },
         output: NOTEBOOK_OUTPUTS.torch ?? null,
         logs: NOTEBOOK_LOGS.torch ?? null,
-        comments: NOTEBOOK_COMMENTS.torch ?? null
       },
       {
         id: 'decision-trees',
@@ -982,7 +917,6 @@ const challenges: ChallengeSeed[] = [
         },
         output: null,
         logs: null,
-        comments: null
       },
       {
         id: 'top80',
@@ -995,17 +929,16 @@ const challenges: ChallengeSeed[] = [
         },
         output: null,
         logs: null,
-        comments: null
       }
     ]
   },
   {
     id: 'duong-dua-2025-vong-bu-pha',
-    name: 'ĐƯỜNG ĐUA LẬP TRÌNH 2024-2025 - Vòng Bứt Phá',
+    name: 'U?NG UA L?P TRNH 2024-2025 - Vng B?t Ph',
     description:
-      'Top 200 đội tranh tài bứt phá với các bài toán thuật toán nâng cao và giải pháp ứng dụng trên dữ liệu mở của thành phố.',
+      'Top 200 d?i tranh ti b?t ph với cc bi ton thu?t ton nng cao v gi?i php ?ng d?ng trn dữ liệu m? c?a thnh ph?.',
     organizer: 'Phòng Thí Nghiệm Dữ Liệu',
-    phase: 'Vòng 2 - Bứt phá',
+    phase: 'Vng 2 - B?t ph',
     bannerImage: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1523475472560-d2df97ec485c?auto=format&fit=crop&w=96&q=80',
     tags: ['C++', 'Python', 'Java'],
@@ -1015,43 +948,17 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: false,
     overviewContent: {
-      tagline: 'Đường đua bứt phá - tối ưu giải pháp dữ liệu đô thị',
+      tagline: 'u?ng dua b?t ph - t?i uu gi?i php dữ liệu d th?',
       summary:
-        'Các đội được cung cấp bộ dữ liệu giao thông, môi trường và dân cư để xây dựng dashboard dự báo và đề xuất tối ưu vận hành.',
+        'Cc d?i du?c cung c?p b? dữ liệu giao thng, mi tru?ng v dn cu d? xy d?ng dashboard d? bo v đề xuất t?i uu v?n hnh.',
       overviewParagraphs: [
-        'Bài toán chính: dự đoán lưu lượng giao thông theo giờ và đề xuất phân luồng thông minh dựa trên dữ liệu cảm biến.',
-        'Các đội cần kết hợp mô hình học máy với trực quan hoá để hội đồng có thể ra quyết định nhanh.'
-      ],
-      timeline: [
-        {
-          title: 'Khởi động',
-          date: '2024-11-20',
-          status: 'completed',
-          description: 'Công bố đề thi sơ loại, mở cổng nhận dữ liệu đô thị.'
-        },
-        {
-          title: 'Checkpoint kỹ thuật',
-          date: '2025-03-10',
-          status: 'completed',
-          description: 'Review tiến độ mô hình và chất lượng báo cáo giữa kỳ.'
-        },
-        {
-          title: 'Pitching day',
-          date: '2025-04-12',
-          status: 'completed',
-          description: 'Demo và pitching trước hội đồng Sở GTVT.'
-        }
-      ],
-      metrics: [
-        { label: 'Đội vào vòng 2', value: '200' },
-        { label: 'Giờ dữ liệu cảm biến', value: '18.000' },
-        { label: 'Thành viên tham gia', value: '620' },
-        { label: 'Tỉ lệ hoàn thành', value: '82%' }
+        'Bi ton chnh: d? don luu lu?ng giao thng theo gi? v đề xuất phn lu?ng thng minh d?a trn dữ liệu c?m bi?n.',
+        'Cc d?i c?n k?t h?p m hnh h?c my với tr?c quan ho d? h?i d?ng c th? ra quy?t d?nh nhanh.'
       ],
       verification: {
         required: true,
-        message: 'Xác minh lý lịch và ký cam kết bảo mật dữ liệu đô thị.',
-        cta: 'Hoàn tất NDA'
+        message: 'Xc minh l l?ch v k cam k?t b?o m?t dữ liệu d th?.',
+        cta: 'Hon t?t NDA'
       },
       startDate: '2025-02-01',
       closeDate: '2025-04-13',
@@ -1059,10 +966,10 @@ const challenges: ChallengeSeed[] = [
     },
     dataResources: {
       datasetDescription:
-        'Bộ dữ liệu gồm traffic_flow.csv, environment_index.csv và bộ mô phỏng sự kiện đặc biệt do thành phố cung cấp.',
+        'B? dữ liệu g?m traffic_flow.csv, environment_index.csv v b? m ph?ng s? ki?n d?c bi?t do thnh ph? cung c?p.',
       metadata: [
-        { label: 'Nguồn', value: 'Sở GTVT TP.HCM' },
-        { label: 'Cập nhật', value: 'Theo giờ' }
+        { label: 'Ngu?n', value: 'S? GTVT TP.HCM' },
+        { label: 'Cập nhật', value: 'Theo gi?' }
       ]
     },
     leaderboard: [
@@ -1075,9 +982,9 @@ const challenges: ChallengeSeed[] = [
     id: 'private-ml-sprint',
     name: 'PRIVATE - AI LAB SPRINT 2025',
     description:
-      'Sprint nội bộ 14 ngày của AI Lab tập trung vào việc triển khai mô hình thị giác cho sản phẩm nhận diện lỗi dây chuyền.',
+      'Internal 14-day AI Lab sprint focused on deploying a defect detection pipeline for the production assembly line.',
     organizer: 'AI Lab',
-    phase: 'Sprint mùa xuân 2025',
+    phase: 'Spring Sprint 2025',
     bannerImage: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1581091870622-3401b4f9c71b?auto=format&fit=crop&w=96&q=80',
     tags: ['Private', 'Machine Learning', 'Vision'],
@@ -1087,89 +994,90 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ONGOING,
     isFeatured: false,
     overviewContent: {
-      tagline: '14 ngày tối ưu pipeline nhận diện lỗi linh kiện',
+      tagline: '14-day sprint to optimize the defect detection pipeline',
       summary:
-        'Ba squad liên chức năng phối hợp xây dựng hệ thống phát hiện lỗi bề mặt PCB với yêu cầu độ chính xác 97% và tốc độ inference < 60ms.',
+        'Three cross-functional squads are aligned to ship a PCB defect detection stack that sustains 97% accuracy with inference below 60 ms.',
       overviewParagraphs: [
-        'Sprint chia thành các mốc: chuẩn hoá annotation, huấn luyện mô hình, tối ưu triển khai và bàn giao cho đội sản phẩm.',
-        'Mỗi ngày có checkpoint ngắn và báo cáo burn-down chart để đảm bảo tiến độ.'
+        'The sprint is structured into three workstreams: annotation readiness, model experimentation, and deployment hand-off.',
+        'Daily checkpoints and burn-down charts keep every squad accountable and unblock dependencies quickly.'
       ],
       evaluationCriteria: [
         {
-          title: 'Độ chính xác mô hình',
+          title: 'Model accuracy',
           weight: '50%',
-          description: 'mAP@0.5, recall cho lớp lỗi hiếm và khả năng phát hiện trong điều kiện ánh sáng khác nhau.'
+          description:
+            'Evaluated by mAP@0.5 and recall across rare defect classes under mixed lighting environments.'
         },
         {
-          title: 'Khả năng triển khai',
+          title: 'Deployment readiness',
           weight: '30%',
-          description: 'Thời gian inference, dung lượng model và compatibility với NVIDIA Jetson.'
+          description:
+            'Inference latency, model footprint, and compatibility with the NVIDIA Jetson deployment target.'
         },
         {
-          title: 'Tài liệu & vận hành',
+          title: 'Documentation & operations',
           weight: '20%',
-          description: 'Hướng dẫn bàn giao, checklist kiểm thử và kịch bản fallback.'
+          description:
+            'Handover guides, validation checklists, and fallback runbooks for the production operations team.'
         }
-      ],
-      timeline: [
-        {
-          title: 'Kickoff sprint',
-          date: '2025-04-20',
-          status: 'completed',
-          description: 'Chốt OKR sprint, phân chia squad và xác định tiêu chí hoàn thành.'
-        },
-        {
-          title: 'Mốc mô hình v1',
-          date: '2025-04-27',
-          status: 'completed',
-          description: 'Hoàn thành baseline YOLOv8, xây dựng pipeline huấn luyện tự động.'
-        },
-        {
-          title: 'Đánh giá hiện trường',
-          date: '2025-05-12',
-          status: 'active',
-          description: 'Deploy bản candidate tại xưởng thử nghiệm, thu thập log để tối ưu vòng cuối.'
-        }
-      ],
-      metrics: [
-        { label: 'Ảnh gán nhãn', value: '18.400' },
-        { label: 'Loại lỗi', value: '9 lớp' },
-        { label: 'Độ chính xác hiện tại', value: '95.6%' },
-        { label: 'Tốc độ inference', value: '74 ms/frame' }
       ],
       verification: {
         required: true,
-        message: 'Chỉ thành viên AI Lab có quyền truy cập kho dữ liệu.',
-        cta: 'Yêu cầu quyền'
+        message: 'Only AI Lab members with active NDA can access the internal dataset.',
+        cta: 'Request access'
       },
       host: 'AI Lab - Internal',
-      prizePool: 'Nội bộ theo OKR',
+      prizePool: 'Internal goals only',
       startDate: '2025-04-20',
       closeDate: '2025-05-18',
       mergerDate: '2025-05-16'
     },
     dataResources: {
       datasetDescription:
-        'Dataset nội bộ gồm ảnh camera công nghiệp độ phân giải 4K, chia thành train/val/test với phân bố lỗi chênh lệch.',
+        'Internal industrial-camera dataset at 4K resolution split into train/val/test with intentionally skewed defect ratios.',
       datasetFiles: [
-        { name: 'train-tiles.zip', description: 'Ảnh lát gói theo dây chuyền sản xuất (~15GB).' },
-        { name: 'val-tiles.zip', description: 'Ảnh validate cân bằng từng lớp lỗi.' },
-        { name: 'gt_annotations.json', description: 'Annotation polygon và phân loại lỗi.' }
+        { name: 'train-tiles.zip', description: 'Production line image tiles (~15 GB).' },
+        { name: 'val-tiles.zip', description: 'Balanced validation split across defect classes.' },
+        { name: 'gt_annotations.json', description: 'Polygon annotations and defect taxonomy.' }
       ],
       downloadCommand: 'aws s3 sync s3://ai-lab-private/ml-sprint-2025 ./datasets --profile ai-lab'
     },
     rulesContent: {
-      summary: 'Tuân thủ NDA nội bộ và quy trình xử lý dữ liệu nhạy cảm.',
+      summary: 'Follow internal NDA policies and sensitive data handling procedures.',
       participationRules: [
-        'Không đưa dữ liệu nội bộ ra khỏi mạng nội bộ.',
-        'Source code phải nằm trên GitLab của công ty.',
-        'Log inference cần được ghi nhận để phục vụ truy vết.'
+        'Do not copy internal datasets outside of the protected network.',
+        'Source code must remain in the corporate GitLab group.',
+        'Inference logs must be retained to support audits and traceability.'
       ]
     },
     leaderboard: [
-      { displayName: 'lananh.ai', avatarUrl: 'https://i.pravatar.cc/100?img=70', rank: 1 },
-      { displayName: 'huyennn.lab', avatarUrl: 'https://i.pravatar.cc/100?img=72', rank: 2 },
-      { displayName: 'ngocle.ai', avatarUrl: 'https://i.pravatar.cc/100?img=74', rank: 3 }
+      {
+        displayName: 'lananh.ai',
+        avatarUrl: 'https://i.pravatar.cc/100?img=70',
+        rank: 1,
+        score: '0.00044',
+        entries: 18,
+        lastSubmission: 'Updated 2 hours ago',
+        joined: 'Joined 2023-05-12'
+      },
+      {
+        displayName: 'huyennn.lab',
+        avatarUrl: 'https://i.pravatar.cc/100?img=72',
+        rank: 2,
+        score: '0.00046',
+        entries: 16,
+        lastSubmission: 'Updated 5 hours ago',
+        joined: 'Joined 2023-11-02'
+      },
+      {
+        displayName: 'ngocle.ai',
+        avatarUrl: 'https://i.pravatar.cc/100?img=74',
+        rank: 3,
+        score: '0.00048',
+        entries: 14,
+        lastSubmission: 'Updated 1 day ago',
+        joined: 'Joined 2024-01-20'
+      }
     ],
     notebooks: [
       {
@@ -1188,7 +1096,7 @@ const challenges: ChallengeSeed[] = [
           datasets: [
             {
               name: 'train-tiles.zip',
-              description: 'Ảnh train đã lát gạch 1024x1024 kèm label defect/no-defect.',
+              description: 'Ảnh train dạng lát gạch 1024x1024 kèm label defect/no-defect.',
               size: '36.5 GB'
             },
             {
@@ -1197,7 +1105,7 @@ const challenges: ChallengeSeed[] = [
               size: '7.1 GB'
             }
           ],
-          preview: 'DefectClass,Description\nscratch,Tách lớp bề mặt\nmissing_component,Thiếu linh kiện\nmisalignment,Lệch chân hàn'
+          preview: 'DefectClass,Description\nscratch,Trầy lớp bề mặt\nmissing_component,Thiếu linh kiện\nmisalignment,Lệch chân hàn'
         },
         output: {
           description: 'Model checkpoint và báo cáo metrics cho sprint vòng 2.',
@@ -1228,29 +1136,15 @@ const challenges: ChallengeSeed[] = [
           runtime: '01:11:35',
           accelerator: 'NVIDIA A100',
           environment: {
-            name: 'Internal Kubeflow · PyTorch 2.2',
+            name: 'Internal Kubeflow  PyTorch 2.2',
             linkLabel: 'Xem job',
             linkUrl: 'https://kubeflow.ai-lab/jobs/vision-baseline'
           },
           outputSize: '1.2 GB',
           entries: [
-            { time: '00:05', step: 1, message: 'Mounting S3 dataset shards…' },
+            { time: '00:05', step: 1, message: 'Mounting S3 dataset shards' },
             { time: '07:42', step: 58, message: 'Epoch 10/80: mAP 0.912 (best so far)' },
             { time: '61:27', step: 456, message: 'Exporting best weights to /mnt/output' }
-          ]
-        },
-        comments: {
-          total: 3,
-          appreciationTotal: 1,
-          comments: [
-            {
-              id: 'huyennn.lab',
-              author: { name: 'Huyền Lab', avatarUrl: 'https://i.pravatar.cc/120?img=72' },
-              postedAgo: 'Đăng 20 giờ trước',
-              version: 'v4',
-              content: 'Baseline ngon, suggest thử batch size 16 xem tốc độ inference cải thiện không.',
-              likes: 2
-            }
           ]
         }
       },
@@ -1276,21 +1170,7 @@ const challenges: ChallengeSeed[] = [
           preview: 'FROM nvcr.io/nvidia/l4t-base:r35.3.1\nRUN apt-get update && apt-get install -y python3-pip\nCOPY . /app'
         },
         output: null,
-        logs: null,
-        comments: {
-          total: 2,
-          appreciationTotal: 0,
-          comments: [
-            {
-              id: 'ai-ops-team',
-              author: { name: 'AI Ops Team' },
-              postedAgo: 'Đăng 5 giờ trước',
-              version: 'v2',
-              content: 'Đã sync vào runbook, cần bổ sung phần auto-scaling metrics.',
-              likes: 1
-            }
-          ]
-        }
+        logs: null
       }
     ]
     ,
@@ -1298,7 +1178,7 @@ const challenges: ChallengeSeed[] = [
       description: 'Notebook sprint nội bộ AI Lab: quản lý baseline thị giác máy tính và playbook triển khai.'
     },
     models: {
-      description: 'Thư viện mô hình nội bộ đã kiểm thử cho sprint {challengeName}.',
+      description: 'Thư viện mô hình nội bộ để kiểm thử cho sprint {challengeName}.',
       models: [
         {
           id: 'yolov8m-production',
@@ -1338,9 +1218,9 @@ const challenges: ChallengeSeed[] = [
     id: 'private-security-hackathon',
     name: 'PRIVATE - SECURITY HACKATHON 2024',
     description:
-      'Hackathon nội bộ tập trung vào mô phỏng tấn công và phòng thủ hệ thống, phát hiện lỗ hổng trong kiến trúc microservice.',
+      'Hackathon n?i b? t?p trung vo m ph?ng t?n cng v phng th? h? th?ng, pht hi?n l? h?ng trong ki?n trc microservice.',
     organizer: 'Security Guild',
-    phase: 'Hackathon quý 4',
+    phase: 'Hackathon qu 4',
     bannerImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80',
     tags: ['Private', 'Security', 'DevSecOps'],
@@ -1350,39 +1230,13 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.UPCOMING,
     isFeatured: false,
     overviewContent: {
-      tagline: '48 giờ Red Team vs Blue Team trên kiến trúc microservice',
+      tagline: '48 gi? Red Team vs Blue Team trn ki?n trc microservice',
       summary:
-        'Các đội chia thành Red/Blue Team để mô phỏng tấn công chuỗi cung ứng, kiểm thử bảo mật và lập kế hoạch ứng cứu sự cố.',
-      timeline: [
-        {
-          title: 'Chuẩn bị hạ tầng',
-          date: '2024-11-15',
-          status: 'upcoming',
-          description: 'Cài đặt môi trường lab, phát hành tài liệu game day.'
-        },
-        {
-          title: 'Ngày thi',
-          date: '2024-12-10',
-          status: 'upcoming',
-          description: 'Red Team tiến hành khai thác, Blue Team giám sát và phản ứng.'
-        },
-        {
-          title: 'Retrospective',
-          date: '2024-12-12',
-          status: 'upcoming',
-          description: 'Tổng kết kịch bản, cập nhật runbook phòng thủ.'
-        }
-      ],
-      metrics: [
-        { label: 'Dịch vụ mô phỏng', value: '28' },
-        { label: 'LOG/giờ', value: '5 triệu sự kiện' },
-        { label: 'Thành viên', value: '48' },
-        { label: 'Thời lượng', value: '48 giờ' }
-      ],
+        'Cc d?i chia thnh Red/Blue Team d? m ph?ng t?n cng chu?i cung ?ng, ki?m th? b?o m?t v l?p k? ho?ch ?ng c?u s? c?.',
       verification: {
         required: true,
-        message: 'Cần xác minh quyền truy cập SOC và ký cam kết bảo mật.',
-        cta: 'Đăng ký tham gia'
+        message: 'C?n xc minh quy?n truy c?p SOC v k cam k?t b?o m?t.',
+        cta: 'ang k tham gia'
       },
       startDate: '2024-11-01',
       closeDate: '2024-12-12',
@@ -1390,17 +1244,17 @@ const challenges: ChallengeSeed[] = [
     },
     dataResources: {
       datasetDescription:
-        'Bao gồm log mạng, log ứng dụng và dataset sự kiện giả lập phục vụ phân tích bất thường.'
+        'Bao g?m log m?ng, log ?ng d?ng v dataset s? ki?n gi? l?p ph?c v? phn tch b?t thu?ng.'
     },
     rulesContent: {
       participationRules: [
-        'Không tấn công ngoài phạm vi sandbox.',
-        'Báo cáo mọi phát hiện zero-day ngay cho Ban tổ chức.',
-        'Tuân thủ chính sách xử lý dữ liệu nhạy cảm.'
+        'Khng t?n cng ngoi ph?m vi sandbox.',
+        'Bo co m?i pht hi?n zero-day ngay cho Ban t? ch?c.',
+        'Tun th? chnh sch x? l dữ liệu nh?y c?m.'
       ],
       ethics: [
-        'Không tiết lộ thông tin lỗ hổng ra bên ngoài.',
-        'Tuân thủ luật pháp và chính sách CNTT nội bộ.'
+        'Khng ti?t l? thng tin l? h?ng ra bn ngoi.',
+        'Tun th? lu?t php v chnh sch CNTT n?i b?.'
       ]
     },
     leaderboard: [
@@ -1411,11 +1265,11 @@ const challenges: ChallengeSeed[] = [
   },
   {
     id: 'duong-dua-2025-vong-chay-da',
-    name: 'ĐƯỜNG ĐUA LẬP TRÌNH 2024-2025 - Vòng Chạy Đà',
+    name: 'U?NG UA L?P TRNH 2024-2025 - Vng Ch?y ',
     description:
-      'Vòng mở màn của chuỗi đường đua lập trình, tập trung vào kỹ năng thuật toán cơ bản, SQL và visualisation.',
+      'Vng m? mn c?a chu?i du?ng dua l?p trnh, t?p trung vo k? nang thu?t ton co b?n, SQL v visualisation.',
     organizer: 'Phòng Thí Nghiệm Dữ Liệu',
-    phase: 'Vòng 1 - Khởi động',
+    phase: 'Vng 1 - Kh?i d?ng',
     bannerImage: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=96&q=80',
     tags: ['Python', 'Java', 'C++'],
@@ -1425,43 +1279,17 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: false,
     overviewContent: {
-      tagline: 'Khởi động đường đua - củng cố nền tảng thuật toán & dữ liệu',
+      tagline: 'Kh?i d?ng du?ng dua - c?ng c? n?n t?ng thu?t ton & dữ liệu',
       summary:
-        'Vòng chạy đà kéo dài 10 tuần giúp đội thi làm quen với format cuộc thi, từ bài toán warm-up đến miniproject phân tích dữ liệu.',
+        'Vng ch?y d ko di 10 tu?n gip d?i thi lm quen với format cu?c thi, t? bi ton warm-up d?n miniproject phn tch dữ liệu.',
       overviewParagraphs: [
-        'Mỗi tuần phát hành 2 bài thuật toán và 1 thử thách phân tích dữ liệu nhỏ.',
-        'Các đội tích điểm liên tục để tích luỹ lợi thế trước khi bước vào vòng bứt phá.'
-      ],
-      timeline: [
-        {
-          title: 'Tuần 1 - Thuật toán cơ bản',
-          date: '2024-11-01',
-          status: 'completed',
-          description: 'Các bài toán về cấu trúc dữ liệu cơ bản, tối ưu hoá O(n log n).'
-        },
-        {
-          title: 'Tuần 5 - SQL nâng cao',
-          date: '2024-12-05',
-          status: 'completed',
-          description: 'Xử lý dữ liệu lớn, window function và tối ưu truy vấn.'
-        },
-        {
-          title: 'Tuần 10 - Demo cuối',
-          date: '2025-02-20',
-          status: 'completed',
-          description: 'Trình bày miniproject phân tích dữ liệu doanh thu bán lẻ.'
-        }
-      ],
-      metrics: [
-        { label: 'Số thử thách', value: '28 bài' },
-        { label: 'Bài nộp', value: '10.580' },
-        { label: 'Luyện tập trung bình', value: '6 giờ/tuần' },
-        { label: 'Đội vào vòng 2', value: '220' }
+        'M?i tu?n pht hnh 2 bi thu?t ton v 1 thử thách phn tch dữ liệu nh?.',
+        'Cc d?i tch di?m lin t?c d? tch lu? l?i th? tru?c khi bu?c vo vng b?t ph.'
       ],
       verification: {
         required: true,
-        message: 'Xác nhận thông tin đội trước khi chuyển sang vòng bứt phá.',
-        cta: 'Xác nhận đội hình'
+        message: 'Xc nh?n thng tin d?i tru?c khi chuy?n sang vng b?t ph.',
+        cta: 'Xc nh?n d?i hnh'
       },
       startDate: '2024-11-01',
       closeDate: '2025-02-23',
@@ -1475,10 +1303,10 @@ const challenges: ChallengeSeed[] = [
   },
   {
     id: 'codewar-week-4',
-    name: 'CODEWAR MID SCHOOL EDITION - Tuần 4',
-    description: 'Bảng đấu tuần #4 CODEWAR dành cho học sinh THCS với chủ đề “Game logic & Simulation”.',
+    name: 'CODEWAR MID SCHOOL EDITION - Tu?n 4',
+    description: 'B?ng d?u tu?n #4 CODEWAR dnh cho h?c sinh THCS với ch? d? Game logic & Simulation.',
     organizer: 'Phòng Thí Nghiệm Dữ Liệu',
-    phase: 'Tuần 4',
+    phase: 'Tu?n 4',
     bannerImage: 'https://images.unsplash.com/photo-1587620931276-d97f4253cdee?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=96&q=80',
     tags: ['Python', 'Algorithm', 'Game'],
@@ -1488,39 +1316,13 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: false,
     overviewContent: {
-      tagline: 'Tuần 4 - Mô phỏng game và chiến thuật năng lượng',
+      tagline: 'Tu?n 4 - M ph?ng game v chi?n thu?t nang lu?ng',
       summary:
-        'Các đội giải bài toán mô phỏng trò chơi thu thập năng lượng, với yêu cầu viết thuật toán heuristic và tối ưu chiến lược.',
-      timeline: [
-        {
-          title: 'Release đề',
-          date: '2024-03-10',
-          status: 'completed',
-          description: 'Phát hành sandbox Python và bộ kiểm thử.'
-        },
-        {
-          title: 'Coaching livestream',
-          date: '2024-03-13',
-          status: 'completed',
-          description: 'Chia sẻ chiến thuật xây dựng bot và tối ưu turn.'
-        },
-        {
-          title: 'Đóng bảng',
-          date: '2024-04-14',
-          status: 'completed',
-          description: 'Lock leaderboard, xác minh code.'
-        }
-      ],
-      metrics: [
-        { label: 'Bot nộp', value: '650' },
-        { label: 'Lượt mô phỏng', value: '18.200' },
-        { label: 'Số giờ stream', value: '6h' },
-        { label: 'Đội có điểm', value: '192' }
-      ],
+        'Cc d?i gi?i bi ton m ph?ng tr choi thu th?p nang lu?ng, với yu c?u vi?t thu?t ton heuristic v t?i uu chi?n lu?c.',
       verification: {
         required: true,
-        message: 'Gửi mã nguồn bot để ban tổ chức kiểm tra trước khi công bố giải.',
-        cta: 'Nộp mã nguồn'
+        message: 'G?i m ngu?n bot d? ban t? ch?c ki?m tra tru?c khi cng b? gi?i.',
+        cta: 'N?p m ngu?n'
       }
     },
     leaderboard: [
@@ -1531,10 +1333,10 @@ const challenges: ChallengeSeed[] = [
   },
   {
     id: 'codewar-week-3',
-    name: 'CODEWAR MID SCHOOL EDITION - Tuần 3',
-    description: 'Bảng đấu tuần #3 CODEWAR với chủ đề AI & lập trình Python.',
+    name: 'CODEWAR MID SCHOOL EDITION - Tu?n 3',
+    description: 'B?ng d?u tu?n #3 CODEWAR với ch? d? AI & l?p trnh Python.',
     organizer: 'Phòng Thí Nghiệm Dữ Liệu',
-    phase: 'Tuần 3',
+    phase: 'Tu?n 3',
     bannerImage: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=96&q=80',
     tags: ['Python', 'JavaScript', 'AI'],
@@ -1544,35 +1346,9 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: false,
     overviewContent: {
-      tagline: 'Tuần 3 - AI cơ bản và tư duy lập trình',
+      tagline: 'Tu?n 3 - AI co b?n v tu duy l?p trnh',
       summary:
-        'Bài toán chính: xây dựng bộ phân loại cảm xúc văn bản tiếng Việt bằng các kỹ thuật học máy nền tảng.',
-      timeline: [
-        {
-          title: 'Tập huấn trực tuyến',
-          date: '2024-02-18',
-          status: 'completed',
-          description: 'Giới thiệu NLP cơ bản và notebook baseline.'
-        },
-        {
-          title: 'Checkpoint mô hình',
-          date: '2024-03-15',
-          status: 'completed',
-          description: 'Ban tổ chức review submit và góp ý cải thiện.'
-        },
-        {
-          title: 'Demo & Q&A',
-          date: '2024-04-05',
-          status: 'completed',
-          description: 'Các đội trình bày pipeline và cách tránh overfit.'
-        }
-      ],
-      metrics: [
-        { label: 'Mẫu huấn luyện', value: '12.000 câu' },
-        { label: 'Độ chính xác top', value: '88.5%' },
-        { label: 'Notebook chia sẻ', value: '34' },
-        { label: 'Đội đạt chuẩn', value: '180' }
-      ],
+        'Bi ton chnh: xy d?ng b? phn lo?i c?m xc van b?n ti?ng Vi?t b?ng cc k? thu?t h?c my n?n t?ng.',
       verification: {
         required: false,
         message: '',
@@ -1588,9 +1364,9 @@ const challenges: ChallengeSeed[] = [
   {
     id: 'sasuke-codewar-67',
     name: 'SASUKE CODEWAR #67',
-    description: 'Thử thách lập trình hàng tuần dành cho cộng đồng CODEWAR, tập trung vào giải thuật tối ưu.',
+    description: 'Th? thch l?p trnh hng tu?n dnh cho c?ng d?ng CODEWAR, t?p trung vo gi?i thu?t t?i uu.',
     organizer: 'Phòng Thí Nghiệm Dữ Liệu',
-    phase: 'Tuần 67',
+    phase: 'Tu?n 67',
     bannerImage: 'https://images.unsplash.com/photo-1517430816045-df4b7de11d1d?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1534308143481-c55f00be8bd7?auto=format&fit=crop&w=96&q=80',
     tags: ['Sasuke', 'Java', 'Python'],
@@ -1600,35 +1376,9 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: false,
     overviewContent: {
-      tagline: 'Sasuke #67 - Nâng cao kỹ năng thuật toán tối ưu',
+      tagline: 'Sasuke #67 - Nng cao k? nang thu?t ton t?i uu',
       summary:
-        'Các bài toán xoay quanh chủ đề dynamic programming, đồ thị trọng số lớn và tối ưu hoá truy vấn online.',
-      timeline: [
-        {
-          title: 'Release bài toán',
-          date: '2021-09-20',
-          status: 'completed',
-          description: '4 bài toán chính, 1 bonus với dataset ẩn.'
-        },
-        {
-          title: 'Editorial live',
-          date: '2021-10-01',
-          status: 'completed',
-          description: 'Phân tích lời giải chuẩn và kỹ thuật tối ưu.'
-        },
-        {
-          title: 'Kết thúc mùa',
-          date: '2021-10-25',
-          status: 'completed',
-          description: 'Trao badge Sasuke và công bố leaderboard cuối.'
-        }
-      ],
-      metrics: [
-        { label: 'Bài toán', value: '5' },
-        { label: 'Giải pháp hợp lệ', value: '312' },
-        { label: 'Người đạt full score', value: '18' },
-        { label: 'Thời gian trung bình', value: '2h 45m' }
-      ],
+        'Cc bi ton xoay quanh ch? d? dynamic programming, d? th? tr?ng s? l?n v t?i uu ho truy v?n online.',
       verification: {
         required: false,
         message: '',
@@ -1645,9 +1395,9 @@ const challenges: ChallengeSeed[] = [
     id: 'code-challenger-july-2021',
     name: 'CODE CHALLENGER JULY 2021',
     description:
-      'Cuộc thi lập trình tháng 7/2021 với chủ đề xây dựng hệ thống đề xuất sản phẩm cho ngành bán lẻ.',
+      'Cu?c thi l?p trnh thng 7/2021 với ch? d? xy d?ng h? th?ng đề xuất s?n ph?m cho ngnh bn l?.',
     organizer: 'Phòng Thí Nghiệm Dữ Liệu',
-    phase: 'Tháng 7/2021',
+    phase: 'Thng 7/2021',
     bannerImage: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=96&q=80',
     tags: ['Challenger', 'Code', 'C#', 'C++', 'Java', 'Python'],
@@ -1657,69 +1407,43 @@ const challenges: ChallengeSeed[] = [
     status: ChallengeStatus.ENDED,
     isFeatured: false,
     overviewContent: {
-      tagline: 'Xây dựng hệ thống gợi ý sản phẩm cho chuỗi bán lẻ toàn quốc',
+      tagline: 'Xy d?ng h? th?ng g?i  s?n ph?m cho chu?i bn l? ton qu?c',
       summary:
-        'Mỗi đội phát triển pipeline ETL, mô hình gợi ý và dashboard KPI nhằm tăng doanh thu giỏ hàng chéo.',
+        'M?i d?i pht tri?n pipeline ETL, m hnh g?i  v dashboard KPI nh?m tang doanh thu gi? hng cho.',
       overviewParagraphs: [
-        'Bộ dữ liệu chứa giao dịch 6 tháng của 1,2 triệu khách hàng từ 120 cửa hàng.',
-        'Yêu cầu xây dựng hai mô-đun: dự đoán sản phẩm mua kèm và cá nhân hoá voucher.'
+        'B? dữ liệu ch?a giao d?ch 6 thng c?a 1,2 tri?u khch hng t? 120 c?a hng.',
+        'Yu c?u xy d?ng hai m-dun: d? don s?n ph?m mua km v c nhn ho voucher.'
       ],
       evaluationCriteria: [
         {
-          title: 'Chỉ số mô hình',
+          title: 'Ch? s? m hnh',
           weight: '55%',
-          description: 'MAP@10, precision mẫu push notification và uplift doanh thu giả lập.'
+          description: 'MAP@10, precision m?u push notification v uplift doanh thu gi? l?p.'
         },
         {
-          title: 'Giải pháp vận hành',
+          title: 'Gi?i php v?n hnh',
           weight: '25%',
-          description: 'Thiết kế pipeline ETL, batch vs realtime và kế hoạch giám sát.'
+          description: 'Thi?t k? pipeline ETL, batch vs realtime v k? ho?ch gim st.'
         },
         {
           title: 'Business Impact',
           weight: '20%',
-          description: 'Mức độ phù hợp KPI, kế hoạch triển khai thực tế và tính minh bạch.'
+          description: 'M?c d? ph h?p KPI, k? ho?ch tri?n khai th?c t? v tnh minh b?ch.'
         }
-      ],
-      timeline: [
-        {
-          title: 'Khởi động',
-          date: '2021-07-01',
-          status: 'completed',
-          description: 'Phát hành dataset, baseline và hướng dẫn business.'
-        },
-        {
-          title: 'Submit giữa kỳ',
-          date: '2021-07-15',
-          status: 'completed',
-          description: 'Ban tổ chức góp ý mô hình và chiến lược thử nghiệm.'
-        },
-        {
-          title: 'Demo day',
-          date: '2021-07-30',
-          status: 'completed',
-          description: 'Trình bày giải pháp với ban lãnh đạo chuỗi bán lẻ.'
-        }
-      ],
-      metrics: [
-        { label: 'Khách hàng', value: '1.200.000' },
-        { label: 'Đơn hàng', value: '15 triệu' },
-        { label: 'Thành viên', value: '856' },
-        { label: 'Voucher test', value: '45 mẫu' }
       ],
       verification: {
         required: true,
-        message: 'Cần ký thỏa thuận xử lý dữ liệu khách hàng giả lập.',
-        cta: 'Ký thỏa thuận'
+        message: 'C?n k th?a thu?n x? l dữ liệu khch hng gi? l?p.',
+        cta: 'K th?a thu?n'
       },
-      prizePool: '300.000.000₫'
+      prizePool: '300.000.000?'
     },
     dataResources: {
-      datasetDescription: 'Bao gồm giao dịch POS, dữ liệu khách hàng CRM và bảng sản phẩm.',
+      datasetDescription: 'Bao g?m giao d?ch POS, dữ liệu khch hng CRM v b?ng s?n ph?m.',
       datasetFiles: [
-        { name: 'transactions.parquet', description: 'Giao dịch từng sản phẩm (Parquet).' },
-        { name: 'customers.csv', description: 'Thông tin khách hàng giả lập.' },
-        { name: 'products.csv', description: 'Danh mục sản phẩm chuẩn hoá.' }
+        { name: 'transactions.parquet', description: 'Giao d?ch t?ng s?n ph?m (Parquet).' },
+        { name: 'customers.csv', description: 'Thng tin khch hng gi? l?p.' },
+        { name: 'products.csv', description: 'Danh m?c s?n ph?m chu?n ho.' }
       ],
       downloadCommand: 'kaggle competitions download -c code-challenger-july-2021'
     },
@@ -1771,7 +1495,16 @@ export const seedChallenges = async (): Promise<void> => {
 
       if (leaderboard.length > 0) {
         const entries = leaderboard.map((entry) =>
-          leaderboardRepository.create({ ...entry, challengeId: seed.id })
+          leaderboardRepository.create({
+            challengeId: seed.id,
+            displayName: entry.displayName,
+            avatarUrl: entry.avatarUrl ?? undefined,
+            rank: entry.rank,
+            score: entry.score ?? null,
+            entries: entry.entries ?? 0,
+            lastSubmission: entry.lastSubmission ?? null,
+            joined: entry.joined ?? null
+          })
         )
         await leaderboardRepository.save(entries)
       }
@@ -1785,10 +1518,7 @@ export const seedChallenges = async (): Promise<void> => {
           overviewParagraphs: fullOverview.overviewParagraphs,
           descriptionParagraphs: fullOverview.descriptionParagraphs,
           evaluationCriteria: fullOverview.evaluationCriteria,
-          timeline: fullOverview.timeline,
-          codeRequirements: fullOverview.codeRequirements,
           awards: fullOverview.awards,
-          metrics: fullOverview.metrics,
           verification: fullOverview.verification,
           host: fullOverview.host,
           prizePool: fullOverview.prizePool,
@@ -1828,7 +1558,6 @@ export const seedChallenges = async (): Promise<void> => {
             inputPreview: notebook.input?.preview ?? null,
             outputData: notebook.output ?? null,
             logsData: notebook.logs ?? null,
-            commentsData: notebook.comments ?? null
           })
         )
 
@@ -1866,3 +1595,8 @@ export const seedChallenges = async (): Promise<void> => {
     }
   })
 }
+
+
+
+
+

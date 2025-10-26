@@ -5,9 +5,7 @@ import { ChallengeData } from '@/models/entity/challengeData.entity'
 import { ChallengeCodeMeta } from '@/models/entity/challengeCode.entity'
 import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
-import { ChallengeLeaderboardTeam } from '@/models/entity/challengeLeaderboardTeam.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
-import { ChallengeTeam } from '@/models/entity/challengeTeam.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
 import { Column, CreateDateColumn, Entity, Index, OneToMany, PrimaryColumn, UpdateDateColumn } from 'typeorm'
 
@@ -23,10 +21,7 @@ export interface ChallengeOverviewContent {
   overviewParagraphs: string[]
   descriptionParagraphs: string[]
   evaluationCriteria: Array<{ title: string; weight?: string; description: string }>
-  timeline: Array<{ title: string; date: string; status: 'completed' | 'active' | 'upcoming'; description: string }>
-  codeRequirements: string[]
   awards: Array<{ title: string; prize: string; description: string }>
-  metrics: Array<{ label: string; value: string; helper?: string }>
   verification: { required: boolean; message: string; cta: string }
   host: string
   prizePool: string
@@ -48,11 +43,7 @@ export interface ChallengeDataResources {
 }
 
 export interface ChallengeRulesContent {
-  summary?: string
-  reportNotice?: { title: string; description: string; actionLabel: string }
-  participationRules: string[]
-  ethics: string[]
-  commitments?: Array<{ title: string; description: string }>
+  description: string
 }
 
 @Entity({ name: 'challenge' })
@@ -156,23 +147,11 @@ export class Challenge {
   })
   discussionTopics: ChallengeDiscussionTopic[]
 
-  @OneToMany(() => ChallengeLeaderboardTeam, (team) => team.challenge, {
-    cascade: false,
-    eager: false
-  })
-  leaderboardTeams: ChallengeLeaderboardTeam[]
-
   @OneToMany(() => ChallengeRules, (rules) => rules.challenge, {
     cascade: false,
     eager: false
   })
   rulesEntries: ChallengeRules[]
-
-  @OneToMany(() => ChallengeTeam, (team) => team.challenge, {
-    cascade: false,
-    eager: false
-  })
-  teams: ChallengeTeam[]
 
   @OneToMany(() => ChallengeSubmission, (submission) => submission.challenge, {
     cascade: false,

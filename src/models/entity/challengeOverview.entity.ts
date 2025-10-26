@@ -21,23 +21,10 @@ export interface ChallengeEvaluationCriterion {
   description: string
 }
 
-export interface ChallengeTimelineItem {
-  title: string
-  date: string
-  status: 'completed' | 'active' | 'upcoming'
-  description: string
-}
-
 export interface ChallengeAward {
   title: string
   prize: string
   description: string
-}
-
-export interface ChallengeMetric {
-  label: string
-  value: string
-  helper?: string
 }
 
 @Entity({ name: 'challenge_overview' })
@@ -67,16 +54,7 @@ export class ChallengeOverview {
   evaluationCriteria: ChallengeEvaluationCriterion[]
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  timeline: ChallengeTimelineItem[]
-
-  @Column({ name: 'code_requirements', type: 'jsonb', default: () => "'[]'::jsonb" })
-  codeRequirements: string[]
-
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   awards: ChallengeAward[]
-
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  metrics: ChallengeMetric[]
 
   @Column({ type: 'jsonb', nullable: true })
   verification?: ChallengeVerificationInfo | null

@@ -6,11 +6,11 @@ BEGIN;
 DROP TABLE IF EXISTS challenge_submission CASCADE;
 DROP TABLE IF EXISTS challenge_discussion_topic CASCADE;
 DROP TABLE IF EXISTS challenge_rules CASCADE;
-DROP TABLE IF EXISTS challenge_leaderboard_team CASCADE;
 DROP TABLE IF EXISTS challenge_model CASCADE;
 DROP TABLE IF EXISTS challenge_data CASCADE;
 DROP TABLE IF EXISTS challenge_overview CASCADE;
 DROP TABLE IF EXISTS challenge_leaderboard CASCADE;
+DROP TABLE IF EXISTS challenge_code CASCADE;
 DROP TABLE IF EXISTS challenge_notebook CASCADE;
 DROP TABLE IF EXISTS challenge CASCADE;
 DROP TYPE IF EXISTS challenge_status CASCADE;
@@ -46,20 +46,9 @@ CREATE TABLE challenge_leaderboard (
     challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
     display_name VARCHAR(255) NOT NULL,
     avatar_url TEXT,
-    rank SMALLINT NOT NULL CHECK (rank BETWEEN 1 AND 3),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE challenge_leaderboard_team (
-    id SERIAL PRIMARY KEY,
-    challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
-    team_name VARCHAR(255) NOT NULL,
-    team_avatar_url TEXT,
-    members JSONB NOT NULL DEFAULT '[]'::jsonb,
-    rank SMALLINT NOT NULL CHECK (rank > 0),
-    score TEXT NOT NULL,
+    score TEXT,
     entries INTEGER NOT NULL DEFAULT 0 CHECK (entries >= 0),
+    rank SMALLINT NOT NULL CHECK (rank > 0),
     last_submission TEXT,
     joined TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -68,16 +57,7 @@ CREATE TABLE challenge_leaderboard_team (
 
 CREATE TABLE challenge_rules (
     challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
-    summary TEXT,
-    report_notice JSONB,
-    participation_rules JSONB NOT NULL DEFAULT '[]'::jsonb,
-    ethics JSONB NOT NULL DEFAULT '[]'::jsonb,
-    commitments JSONB NOT NULL DEFAULT '[]'::jsonb,
-    compliance JSONB,
-    faq JSONB,
-    resources JSONB,
-    version TEXT,
-    last_reviewed TEXT,
+    description TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -89,10 +69,7 @@ CREATE TABLE challenge_overview (
     overview_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
     description_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
     evaluation_criteria JSONB NOT NULL DEFAULT '[]'::jsonb,
-    timeline JSONB NOT NULL DEFAULT '[]'::jsonb,
-    code_requirements JSONB NOT NULL DEFAULT '[]'::jsonb,
     awards JSONB NOT NULL DEFAULT '[]'::jsonb,
-    metrics JSONB NOT NULL DEFAULT '[]'::jsonb,
     verification JSONB,
     host TEXT,
     prize_pool TEXT,
@@ -114,19 +91,6 @@ CREATE TABLE challenge_data (
     download_command TEXT,
     banner JSONB,
     actions JSONB,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE challenge_code (
-    challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
-    description TEXT,
-    tabs JSONB NOT NULL DEFAULT '[]'::jsonb,
-    actions JSONB NOT NULL DEFAULT '[]'::jsonb,
-    primary_buttons JSONB,
-    modal_title TEXT,
-    modal_description TEXT,
-    search_placeholder TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -175,22 +139,6 @@ CREATE TABLE challenge_submission (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Notebooks shared for each challenge
-CREATE TABLE challenge_notebook (
-    id VARCHAR(120) PRIMARY KEY,
-    challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
-    detail JSONB NOT NULL,
-    input_summary JSONB,
-    input_files JSONB,
-    input_datasets JSONB,
-    input_preview TEXT,
-    output_data JSONB,
-    logs_data JSONB,
-    comments_data JSONB,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
 -- Helpful indexes
 CREATE INDEX idx_challenge_status ON challenge (status);
 CREATE INDEX idx_challenge_end_date ON challenge (end_date);
@@ -198,15 +146,11 @@ CREATE INDEX idx_challenge_is_featured ON challenge (is_featured) WHERE is_featu
 CREATE UNIQUE INDEX idx_challenge_leaderboard_rank ON challenge_leaderboard (challenge_id, rank);
 CREATE INDEX idx_challenge_overview_challenge ON challenge_overview (challenge_id);
 CREATE INDEX idx_challenge_data_challenge ON challenge_data (challenge_id);
-CREATE INDEX idx_challenge_code_challenge ON challenge_code (challenge_id);
 CREATE INDEX idx_challenge_model_challenge ON challenge_model (challenge_id);
-CREATE INDEX idx_challenge_leaderboard_team_challenge ON challenge_leaderboard_team (challenge_id);
-CREATE UNIQUE INDEX idx_challenge_leaderboard_team_rank ON challenge_leaderboard_team (challenge_id, rank);
 CREATE INDEX idx_challenge_submission_challenge ON challenge_submission (challenge_id);
 CREATE UNIQUE INDEX idx_challenge_submission_submission_id ON challenge_submission (submission_id);
 CREATE INDEX idx_challenge_rules_challenge ON challenge_rules (challenge_id);
 CREATE INDEX idx_challenge_discussion_challenge ON challenge_discussion_topic (challenge_id);
-CREATE INDEX idx_challenge_notebook_challenge ON challenge_notebook (challenge_id);
 
 -- Reuse the common updated_at trigger
 CREATE TRIGGER update_challenge_updated_at
@@ -229,20 +173,12 @@ CREATE TRIGGER update_challenge_data_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
-CREATE TRIGGER update_challenge_code_updated_at
-    BEFORE UPDATE ON challenge_code
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
 
 CREATE TRIGGER update_challenge_model_updated_at
     BEFORE UPDATE ON challenge_model
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
-CREATE TRIGGER update_challenge_leaderboard_team_updated_at
-    BEFORE UPDATE ON challenge_leaderboard_team
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
 
 CREATE TRIGGER update_challenge_submission_updated_at
     BEFORE UPDATE ON challenge_submission
@@ -263,102 +199,102 @@ CREATE TRIGGER update_challenge_discussion_updated_at
 WITH config AS (
     SELECT
         $${
-  "tagline": "Chinh phục phòng thí nghiệm dữ liệu thực chiến",
-  "summary": "Chuỗi thử thách gồm nhiều phòng giúp bạn tăng tốc kỹ năng làm sạch dữ liệu, xây dựng mô hình và tối ưu hóa giải pháp.",
+  "tagline": "Chinh phá»¥c phÃ²ng thÃ­ nghiá»m dá»¯ liá»u thá»±c chiáº¿n",
+  "summary": "Chuá»i thá»­ thÃ¡ch gá»m nhiá»u phÃ²ng giÃºp báº¡n tÄng tá»c ká»¹ nÄng lÃ m sáº¡ch dá»¯ liá»u, xÃ¢y dá»±ng mÃ´ hÃ¬nh vÃ  tá»i Æ°u hÃ³a giáº£i phÃ¡p.",
   "overviewParagraphs": [
-    "Các phòng được thiết kế mô phỏng tình huống dữ liệu từ doanh nghiệp đến sản phẩm AI.",
-    "Hệ thống chấm điểm tự động phản hồi tức thời giúp đội thi điều chỉnh chiến lược."
+    "CÃ¡c phÃ²ng ÄÆ°á»£c thiáº¿t káº¿ mÃ´ phá»ng tÃ¬nh huá»ng dá»¯ liá»u tá»« doanh nghiá»p Äáº¿n sáº£n pháº©m AI.",
+    "Há» thá»ng cháº¥m Äiá»m tá»± Äá»ng pháº£n há»i tá»©c thá»i giÃºp Äá»i thi Äiá»u chá»nh chiáº¿n lÆ°á»£c."
   ],
   "descriptionParagraphs": [
-    "Phòng 1 – Data Cleaning: Làm sạch và tái cấu trúc tập dữ liệu orders_dirty.csv.",
-    "Phòng 2 – KPI Analytics: Tính toán chỉ số kinh doanh chuẩn xác và trực quan.",
-    "Phòng 3 – Visualization Lab: Xây dựng biểu đồ tương tác thể hiện insight quan trọng.",
-    "Phòng 4 – Machine Learning: Huấn luyện mô hình dự đoán đạt ngưỡng tối thiểu hệ thống quy định.",
-    "Phòng 5 – Optimization: Tối ưu truy vấn dữ liệu lớn với yêu cầu hiệu năng nghiêm ngặt."
+    "PhÃ²ng 1 â Data Cleaning: LÃ m sáº¡ch vÃ  tÃ¡i cáº¥u trÃºc táº­p dá»¯ liá»u orders_dirty.csv.",
+    "PhÃ²ng 2 â KPI Analytics: TÃ­nh toÃ¡n chá» sá» kinh doanh chuáº©n xÃ¡c vÃ  trá»±c quan.",
+    "PhÃ²ng 3 â Visualization Lab: XÃ¢y dá»±ng biá»u Äá» tÆ°Æ¡ng tÃ¡c thá» hiá»n insight quan trá»ng.",
+    "PhÃ²ng 4 â Machine Learning: Huáº¥n luyá»n mÃ´ hÃ¬nh dá»± ÄoÃ¡n Äáº¡t ngÆ°á»¡ng tá»i thiá»u há» thá»ng quy Äá»nh.",
+    "PhÃ²ng 5 â Optimization: Tá»i Æ°u truy váº¥n dá»¯ liá»u lá»n vá»i yÃªu cáº§u hiá»u nÄng nghiÃªm ngáº·t."
   ],
   "evaluationCriteria": [
     {
-      "title": "Hệ thống chấm đa phòng",
-      "weight": "Clean 30% · KPI 20% · Viz 10% · ML 30% · Big Data 10%",
-      "description": "Điểm được tính theo từng phòng, yêu cầu vượt ngưỡng tối thiểu để mở khóa thử thách tiếp theo."
+      "title": "Há» thá»ng cháº¥m Äa phÃ²ng",
+      "weight": "Clean 30% Â· KPI 20% Â· Viz 10% Â· ML 30% Â· Big Data 10%",
+      "description": "Äiá»m ÄÆ°á»£c tÃ­nh theo tá»«ng phÃ²ng, yÃªu cáº§u vÆ°á»£t ngÆ°á»¡ng tá»i thiá»u Äá» má» khÃ³a thá»­ thÃ¡ch tiáº¿p theo."
     },
     {
-      "title": "Đánh giá cộng đồng & host",
-      "description": "Ban tổ chức kiểm tra manuscript, notebook và báo cáo bảo đảm tính minh bạch."
+      "title": "ÄÃ¡nh giÃ¡ cá»ng Äá»ng & host",
+      "description": "Ban tá» chá»©c kiá»m tra manuscript, notebook vÃ  bÃ¡o cÃ¡o báº£o Äáº£m tÃ­nh minh báº¡ch."
     }
   ],
   "timeline": [
     {
-      "title": "Khởi động & đăng ký",
+      "title": "Khá»i Äá»ng & ÄÄng kÃ½",
       "date": "2024-01-15",
       "status": "completed",
-      "description": "Công bố đề bài, mở đăng ký và chia sẻ tài liệu khởi động."
+      "description": "CÃ´ng bá» Äá» bÃ i, má» ÄÄng kÃ½ vÃ  chia sáº» tÃ i liá»u khá»i Äá»ng."
     },
     {
-      "title": "Giai đoạn tăng tốc",
+      "title": "Giai Äoáº¡n tÄng tá»c",
       "date": "2024-05-10",
       "status": "active",
-      "description": "Các đội hoàn thiện pipeline và gửi bản nộp thử nghiệm."
+      "description": "CÃ¡c Äá»i hoÃ n thiá»n pipeline vÃ  gá»­i báº£n ná»p thá»­ nghiá»m."
     },
     {
-      "title": "Chung kết & trao giải",
+      "title": "Chung káº¿t & trao giáº£i",
       "date": "2024-07-26",
       "status": "upcoming",
-      "description": "Khóa hệ thống nộp bài, thẩm định kết quả và công bố bảng xếp hạng cuối."
+      "description": "KhÃ³a há» thá»ng ná»p bÃ i, tháº©m Äá»nh káº¿t quáº£ vÃ  cÃ´ng bá» báº£ng xáº¿p háº¡ng cuá»i."
     }
   ],
   "codeRequirements": [
-    "Notebook phải tái hiện được toàn bộ pipeline thường trực.",
-    "Tất cả tham số quan trọng cần giải thích rõ ràng trong báo cáo nộp.",
-    "Kết quả cuối cùng phải có hướng dẫn nhân bản trong README."
+    "Notebook pháº£i tÃ¡i hiá»n ÄÆ°á»£c toÃ n bá» pipeline thÆ°á»ng trá»±c.",
+    "Táº¥t cáº£ tham sá» quan trá»ng cáº§n giáº£i thÃ­ch rÃµ rÃ ng trong bÃ¡o cÃ¡o ná»p.",
+    "Káº¿t quáº£ cuá»i cÃ¹ng pháº£i cÃ³ hÆ°á»ng dáº«n nhÃ¢n báº£n trong README."
   ],
   "awards": [
     {
-      "title": "Giải nhất",
-      "prize": "120.000.000₫",
-      "description": "Trao cho đội đạt tổng điểm cao nhất và báo cáo đầy đủ."
+      "title": "Giáº£i nháº¥t",
+      "prize": "120.000.000â«",
+      "description": "Trao cho Äá»i Äáº¡t tá»ng Äiá»m cao nháº¥t vÃ  bÃ¡o cÃ¡o Äáº§y Äá»§."
     },
     {
-      "title": "Giải nhì",
-      "prize": "80.000.000₫",
-      "description": "Dành cho đội có giải pháp ổn định và thời gian xử lý tối ưu."
+      "title": "Giáº£i nhÃ¬",
+      "prize": "80.000.000â«",
+      "description": "DÃ nh cho Äá»i cÃ³ giáº£i phÃ¡p á»n Äá»nh vÃ  thá»i gian xá»­ lÃ½ tá»i Æ°u."
     },
     {
-      "title": "Giải đề xuất sáng tạo",
-      "prize": "30.000.000₫",
-      "description": "Vinh danh đội có ý tưởng độc đáo, đột phá."
+      "title": "Giáº£i Äá» xuáº¥t sÃ¡ng táº¡o",
+      "prize": "30.000.000â«",
+      "description": "Vinh danh Äá»i cÃ³ Ã½ tÆ°á»ng Äá»c ÄÃ¡o, Äá»t phÃ¡."
     }
   ],
   "metrics": [
-    { "label": "Đội tham gia", "value": "1.200+", "helper": "Số đội đăng ký hợp lệ" },
-    { "label": "Bài nộp", "value": "9.500", "helper": "Được chấm bởi host" },
-    { "label": "Thời gian trung bình", "value": "02g 15p", "helper": "Pipeline đầy đủ" }
+    { "label": "Äá»i tham gia", "value": "1.200+", "helper": "Sá» Äá»i ÄÄng kÃ½ há»£p lá»" },
+    { "label": "BÃ i ná»p", "value": "9.500", "helper": "ÄÆ°á»£c cháº¥m bá»i host" },
+    { "label": "Thá»i gian trung bÃ¬nh", "value": "02g 15p", "helper": "Pipeline Äáº§y Äá»§" }
   ],
   "verification": {
     "required": true,
-    "message": "Bạn cần hoàn tất xác minh danh tính để xem dữ liệu hạn chế và nộp bài.",
-    "cta": "Bắt đầu xác minh"
+    "message": "Báº¡n cáº§n hoÃ n táº¥t xÃ¡c minh danh tÃ­nh Äá» xem dá»¯ liá»u háº¡n cháº¿ vÃ  ná»p bÃ i.",
+    "cta": "Báº¯t Äáº§u xÃ¡c minh"
   },
-  "host": "Phòng Thí Nghiệm Dữ Liệu",
-  "prizePool": "300.000.000₫",
+  "host": "PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u",
+  "prizePool": "300.000.000â«",
   "startDate": "2024-01-15",
   "closeDate": "2024-07-26",
   "mergerDate": "2024-07-25"
 }$$::jsonb AS overview_content,
         $${
-  "datasetDescription": "Bộ dữ liệu bao gồm tập train/test, mô tả trường và submission mẫu giúp bạn khởi động nhanh.",
+  "datasetDescription": "Bá» dá»¯ liá»u bao gá»m táº­p train/test, mÃ´ táº£ trÆ°á»ng vÃ  submission máº«u giÃºp báº¡n khá»i Äá»ng nhanh.",
   "datasetFiles": [
-    { "name": "train.csv", "description": "Tập huấn luyện gồm các đặc trưng và giá trị mục tiêu." },
-    { "name": "test.csv", "description": "Tập kiểm tra dành cho bước dự đoán cuối cùng." },
-    { "name": "data_description.txt", "description": "Giải thích chi tiết từng trường dữ liệu." },
-    { "name": "sample_submission.csv", "description": "Ví dụ định dạng file nộp bài." }
+    { "name": "train.csv", "description": "Táº­p huáº¥n luyá»n gá»m cÃ¡c Äáº·c trÆ°ng vÃ  giÃ¡ trá» má»¥c tiÃªu." },
+    { "name": "test.csv", "description": "Táº­p kiá»m tra dÃ nh cho bÆ°á»c dá»± ÄoÃ¡n cuá»i cÃ¹ng." },
+    { "name": "data_description.txt", "description": "Giáº£i thÃ­ch chi tiáº¿t tá»«ng trÆ°á»ng dá»¯ liá»u." },
+    { "name": "sample_submission.csv", "description": "VÃ­ dá»¥ Äá»nh dáº¡ng file ná»p bÃ i." }
   ],
   "dataFields": [
-    { "name": "SalePrice", "description": "Giá bán của bất động sản (biến mục tiêu)." },
-    { "name": "MSZoning", "description": "Phân loại khu vực quy hoạch." },
-    { "name": "LotArea", "description": "Diện tích lô đất (feet vuông)." },
-    { "name": "Neighborhood", "description": "Phân khu địa lý trong thành phố." },
-    { "name": "OverallQual", "description": "Chất lượng hoàn thiện tổng thể." }
+    { "name": "SalePrice", "description": "GiÃ¡ bÃ¡n cá»§a báº¥t Äá»ng sáº£n (biáº¿n má»¥c tiÃªu)." },
+    { "name": "MSZoning", "description": "PhÃ¢n loáº¡i khu vá»±c quy hoáº¡ch." },
+    { "name": "LotArea", "description": "Diá»n tÃ­ch lÃ´ Äáº¥t (feet vuÃ´ng)." },
+    { "name": "Neighborhood", "description": "PhÃ¢n khu Äá»a lÃ½ trong thÃ nh phá»." },
+    { "name": "OverallQual", "description": "Cháº¥t lÆ°á»£ng hoÃ n thiá»n tá»ng thá»." }
   ],
   "dataExplorerFiles": [
     { "name": "data_description.txt", "type": "TXT", "size": "13.37 kB" },
@@ -379,7 +315,7 @@ WITH config AS (
   "downloadCommand": "kaggle competitions download -c house-prices-advanced-regression-techniques",
   "banner": {
     "title": "Competition Rules",
-    "description": "Bạn cần đồng ý với điều khoản của cuộc thi để xem toàn bộ dữ liệu và nộp bài.",
+    "description": "Báº¡n cáº§n Äá»ng Ã½ vá»i Äiá»u khoáº£n cá»§a cuá»c thi Äá» xem toÃ n bá» dá»¯ liá»u vÃ  ná»p bÃ i.",
     "buttonLabel": "Join the competition"
   },
   "actions": {
@@ -388,27 +324,27 @@ WITH config AS (
   }
 }$$::jsonb AS data_resources,
         $${
-  "summary": "Đảm bảo mọi đội chơi tuân thủ điều lệ để giữ sân chơi công bằng và minh bạch.",
+  "summary": "Äáº£m báº£o má»i Äá»i chÆ¡i tuÃ¢n thá»§ Äiá»u lá» Äá» giá»¯ sÃ¢n chÆ¡i cÃ´ng báº±ng vÃ  minh báº¡ch.",
   "reportNotice": {
-    "title": "Report vi phạm",
-    "description": "Nếu phát hiện hành vi bất thường, hãy báo cáo ngay để ban tổ chức xử lý kịp thời.",
-    "actionLabel": "Gửi báo cáo"
+    "title": "Report vi pháº¡m",
+    "description": "Náº¿u phÃ¡t hiá»n hÃ nh vi báº¥t thÆ°á»ng, hÃ£y bÃ¡o cÃ¡o ngay Äá» ban tá» chá»©c xá»­ lÃ½ ká»p thá»i.",
+    "actionLabel": "Gá»­i bÃ¡o cÃ¡o"
   },
   "participationRules": [
-    "Mỗi đội tối đa 3 thành viên, phải đăng ký và xác minh danh tính trước hạn chót.",
-    "Mỗi ngày được nộp tối đa 5 lần, hệ thống ghi nhận điểm cao nhất.",
-    "Không chia sẻ dữ liệu test hoặc sử dụng dữ liệu vi phạm bản quyền.",
-    "Notebook đoạt giải phải công khai trong vòng 48 giờ sau công bố kết quả."
+    "Má»i Äá»i tá»i Äa 3 thÃ nh viÃªn, pháº£i ÄÄng kÃ½ vÃ  xÃ¡c minh danh tÃ­nh trÆ°á»c háº¡n chÃ³t.",
+    "Má»i ngÃ y ÄÆ°á»£c ná»p tá»i Äa 5 láº§n, há» thá»ng ghi nháº­n Äiá»m cao nháº¥t.",
+    "KhÃ´ng chia sáº» dá»¯ liá»u test hoáº·c sá»­ dá»¥ng dá»¯ liá»u vi pháº¡m báº£n quyá»n.",
+    "Notebook Äoáº¡t giáº£i pháº£i cÃ´ng khai trong vÃ²ng 48 giá» sau cÃ´ng bá» káº¿t quáº£."
   ],
   "ethics": [
-    "Tôn trọng quyền sở hữu trí tuệ và trích dẫn nguồn rõ ràng.",
-    "Không tấn công hệ thống hoặc can thiệp bảng xếp hạng.",
-    "Ban tổ chức có quyền yêu cầu tái hiện kết quả bất cứ lúc nào.",
-    "Vi phạm sẽ bị hủy kết quả và cấm tham gia các mùa tiếp theo."
+    "TÃ´n trá»ng quyá»n sá» há»¯u trÃ­ tuá» vÃ  trÃ­ch dáº«n nguá»n rÃµ rÃ ng.",
+    "KhÃ´ng táº¥n cÃ´ng há» thá»ng hoáº·c can thiá»p báº£ng xáº¿p háº¡ng.",
+    "Ban tá» chá»©c cÃ³ quyá»n yÃªu cáº§u tÃ¡i hiá»n káº¿t quáº£ báº¥t cá»© lÃºc nÃ o.",
+    "Vi pháº¡m sáº½ bá» há»§y káº¿t quáº£ vÃ  cáº¥m tham gia cÃ¡c mÃ¹a tiáº¿p theo."
   ],
   "commitments": [
-    { "title": "Cam kết của đội thi", "description": "Tham gia đồng nghĩa với việc bạn đồng ý tuân thủ mọi điều lệ của host." },
-    { "title": "Tôn trọng quyết định host", "description": "Mọi tranh chấp đều dựa trên luật thi đã công bố." }
+    { "title": "Cam káº¿t cá»§a Äá»i thi", "description": "Tham gia Äá»ng nghÄ©a vá»i viá»c báº¡n Äá»ng Ã½ tuÃ¢n thá»§ má»i Äiá»u lá» cá»§a host." },
+    { "title": "TÃ´n trá»ng quyáº¿t Äá»nh host", "description": "Má»i tranh cháº¥p Äá»u dá»±a trÃªn luáº­t thi ÄÃ£ cÃ´ng bá»." }
   ]
 }$$::jsonb AS rules_content
 )
@@ -432,15 +368,15 @@ SELECT
     config.rules_content
 FROM (
     VALUES
-        ('lap-trinh-tre-2025-final', 'Lập Trình Trẻ', 'Các thí sinh sẽ hoàn thành các bài tập do ban tổ chức đưa ra, rèn luyện tư duy sáng tạo và kỹ năng lập trình.', 'Phòng Thí Nghiệm Dữ Liệu', 'Vòng 3 - Chung kết - Khối THCS', 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=1600&q=80', 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80', ARRAY['C++', 'Python', 'Java'], 342, DATE '2025-06-01', DATE '2025-07-26', 'ended', TRUE),
-        ('duong-dua-2025-vong-bu-pha', 'ĐƯỜNG ĐUA LẬP TRÌNH 2024-2025 - Vòng Bứt Phá', 'Các thí sinh sẽ hoàn thành các bài tập mà ban tổ chức đưa ra, từ đó rèn luyện tư duy sáng tạo và kỹ năng lập trình.', 'Phòng Thí Nghiệm Dữ Liệu', 'Vòng 2 - Bứt phá', 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1523475472560-d2df97ec485c?auto=format&fit=crop&w=96&q=80', ARRAY['C++', 'Python', 'Java'], 342, DATE '2025-02-01', DATE '2025-04-13', 'ended', FALSE),
-        ('private-ml-sprint', 'PRIVATE - AI LAB SPRINT 2025', 'Cuộc thi nội bộ nhằm đánh giá kỹ năng xây dựng mô hình AI của nhóm nghiên cứu, gồm ba vòng thi trong hai tuần.', 'AI Lab', 'Sprint mùa xuân 2025', 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1581091870622-3401b4f9c71b?auto=format&fit=crop&w=96&q=80', ARRAY['Private', 'Machine Learning', 'Vision'], 24, DATE '2025-04-20', DATE '2025-05-18', 'ongoing', FALSE),
-        ('private-security-hackathon', 'PRIVATE - SECURITY HACKATHON 2024', 'Hackathon nội bộ về bảo mật hệ thống, tập trung vào phân tích lỗ hổng và thực hành vá lỗi trong thời gian thực.', 'Security Guild', 'Hackathon quý 4', 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80', ARRAY['Private', 'Security', 'DevSecOps'], 48, DATE '2024-11-01', DATE '2024-12-12', 'upcoming', FALSE),
-        ('duong-dua-2025-vong-chay-da', 'ĐƯỜNG ĐUA LẬP TRÌNH 2024-2025 - Vòng Chạy Đà', 'Các thí sinh sẽ hoàn thành các bài tập mà ban tổ chức đưa ra, từ đó rèn luyện tư duy sáng tạo và kỹ năng lập trình.', 'Phòng Thí Nghiệm Dữ Liệu', 'Vòng 1 - Khởi động', 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=96&q=80', ARRAY['Python', 'Java', 'C++'], 1170, DATE '2024-11-01', DATE '2025-02-23', 'ended', FALSE),
-        ('codewar-week-4', 'CODEWAR MID SCHOOL EDITION - Tuần 4', 'Bảng đấu tuần #4 CODEWAR - Cuộc thi lập trình dành cho học sinh THCS.', 'Phòng Thí Nghiệm Dữ Liệu', 'Tuần 4', 'https://images.unsplash.com/photo-1587620931276-d97f4253cdee?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=96&q=80', ARRAY['Python', 'Algorithm', 'Game'], 222, DATE '2024-03-10', DATE '2024-04-14', 'ended', FALSE),
-        ('codewar-week-3', 'CODEWAR MID SCHOOL EDITION - Tuần 3', 'Bảng đấu tuần #3 CODEWAR - Cuộc thi lập trình dành cho học sinh THCS.', 'Phòng Thí Nghiệm Dữ Liệu', 'Tuần 3', 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=96&q=80', ARRAY['Python', 'JavaScript', 'AI'], 219, DATE '2024-02-15', DATE '2024-04-07', 'ended', FALSE),
-        ('sasuke-codewar-67', 'SASUKE CODEWAR #67', 'Cuộc thi lập trình hàng tuần dành cho người yêu thích lập trình tại Phòng Thí Nghiệm Dữ Liệu.', 'Phòng Thí Nghiệm Dữ Liệu', 'Tuần 67', 'https://images.unsplash.com/photo-1517430816045-df4b7de11d1d?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1534308143481-c55f00be8bd7?auto=format&fit=crop&w=96&q=80', ARRAY['Sasuke', 'Java', 'Python'], 132, DATE '2021-09-20', DATE '2021-10-25', 'ended', FALSE),
-        ('code-challenger-july-2021', 'CODE CHALLENGER JULY 2021', 'Cuộc thi lập trình dành cho người yêu thích lập trình tại Phòng Thí Nghiệm Dữ Liệu.', 'Phòng Thí Nghiệm Dữ Liệu', 'Tháng 7/2021', 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=96&q=80', ARRAY['Challenger', 'Code', 'C#', 'C++', 'Java', 'Python'], 856, DATE '2021-07-01', DATE '2021-07-30', 'ended', FALSE)
+        ('lap-trinh-tre-2025-final', 'Láº­p TrÃ¬nh Tráº»', 'CÃ¡c thÃ­ sinh sáº½ hoÃ n thÃ nh cÃ¡c bÃ i táº­p do ban tá» chá»©c ÄÆ°a ra, rÃ¨n luyá»n tÆ° duy sÃ¡ng táº¡o vÃ  ká»¹ nÄng láº­p trÃ¬nh.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'VÃ²ng 3 - Chung káº¿t - Khá»i THCS', 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=1600&q=80', 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80', ARRAY['C++', 'Python', 'Java'], 342, DATE '2025-06-01', DATE '2025-07-26', 'ended', TRUE),
+        ('duong-dua-2025-vong-bu-pha', 'ÄÆ¯á»NG ÄUA Láº¬P TRÃNH 2024-2025 - VÃ²ng Bá»©t PhÃ¡', 'CÃ¡c thÃ­ sinh sáº½ hoÃ n thÃ nh cÃ¡c bÃ i táº­p mÃ  ban tá» chá»©c ÄÆ°a ra, tá»« ÄÃ³ rÃ¨n luyá»n tÆ° duy sÃ¡ng táº¡o vÃ  ká»¹ nÄng láº­p trÃ¬nh.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'VÃ²ng 2 - Bá»©t phÃ¡', 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1523475472560-d2df97ec485c?auto=format&fit=crop&w=96&q=80', ARRAY['C++', 'Python', 'Java'], 342, DATE '2025-02-01', DATE '2025-04-13', 'ended', FALSE),
+        ('private-ml-sprint', 'PRIVATE - AI LAB SPRINT 2025', 'Cuá»c thi ná»i bá» nháº±m ÄÃ¡nh giÃ¡ ká»¹ nÄng xÃ¢y dá»±ng mÃ´ hÃ¬nh AI cá»§a nhÃ³m nghiÃªn cá»©u, gá»m ba vÃ²ng thi trong hai tuáº§n.', 'AI Lab', 'Sprint mÃ¹a xuÃ¢n 2025', 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1581091870622-3401b4f9c71b?auto=format&fit=crop&w=96&q=80', ARRAY['Private', 'Machine Learning', 'Vision'], 24, DATE '2025-04-20', DATE '2025-05-18', 'ongoing', FALSE),
+        ('private-security-hackathon', 'PRIVATE - SECURITY HACKATHON 2024', 'Hackathon ná»i bá» vá» báº£o máº­t há» thá»ng, táº­p trung vÃ o phÃ¢n tÃ­ch lá» há»ng vÃ  thá»±c hÃ nh vÃ¡ lá»i trong thá»i gian thá»±c.', 'Security Guild', 'Hackathon quÃ½ 4', 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80', ARRAY['Private', 'Security', 'DevSecOps'], 48, DATE '2024-11-01', DATE '2024-12-12', 'upcoming', FALSE),
+        ('duong-dua-2025-vong-chay-da', 'ÄÆ¯á»NG ÄUA Láº¬P TRÃNH 2024-2025 - VÃ²ng Cháº¡y ÄÃ ', 'CÃ¡c thÃ­ sinh sáº½ hoÃ n thÃ nh cÃ¡c bÃ i táº­p mÃ  ban tá» chá»©c ÄÆ°a ra, tá»« ÄÃ³ rÃ¨n luyá»n tÆ° duy sÃ¡ng táº¡o vÃ  ká»¹ nÄng láº­p trÃ¬nh.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'VÃ²ng 1 - Khá»i Äá»ng', 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=96&q=80', ARRAY['Python', 'Java', 'C++'], 1170, DATE '2024-11-01', DATE '2025-02-23', 'ended', FALSE),
+        ('codewar-week-4', 'CODEWAR MID SCHOOL EDITION - Tuáº§n 4', 'Báº£ng Äáº¥u tuáº§n #4 CODEWAR - Cuá»c thi láº­p trÃ¬nh dÃ nh cho há»c sinh THCS.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'Tuáº§n 4', 'https://images.unsplash.com/photo-1587620931276-d97f4253cdee?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=96&q=80', ARRAY['Python', 'Algorithm', 'Game'], 222, DATE '2024-03-10', DATE '2024-04-14', 'ended', FALSE),
+        ('codewar-week-3', 'CODEWAR MID SCHOOL EDITION - Tuáº§n 3', 'Báº£ng Äáº¥u tuáº§n #3 CODEWAR - Cuá»c thi láº­p trÃ¬nh dÃ nh cho há»c sinh THCS.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'Tuáº§n 3', 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=96&q=80', ARRAY['Python', 'JavaScript', 'AI'], 219, DATE '2024-02-15', DATE '2024-04-07', 'ended', FALSE),
+        ('sasuke-codewar-67', 'SASUKE CODEWAR #67', 'Cuá»c thi láº­p trÃ¬nh hÃ ng tuáº§n dÃ nh cho ngÆ°á»i yÃªu thÃ­ch láº­p trÃ¬nh táº¡i PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'Tuáº§n 67', 'https://images.unsplash.com/photo-1517430816045-df4b7de11d1d?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1534308143481-c55f00be8bd7?auto=format&fit=crop&w=96&q=80', ARRAY['Sasuke', 'Java', 'Python'], 132, DATE '2021-09-20', DATE '2021-10-25', 'ended', FALSE),
+        ('code-challenger-july-2021', 'CODE CHALLENGER JULY 2021', 'Cuá»c thi láº­p trÃ¬nh dÃ nh cho ngÆ°á»i yÃªu thÃ­ch láº­p trÃ¬nh táº¡i PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u.', 'PhÃ²ng ThÃ­ Nghiá»m Dá»¯ Liá»u', 'ThÃ¡ng 7/2021', 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=96&q=80', ARRAY['Challenger', 'Code', 'C#', 'C++', 'Java', 'Python'], 856, DATE '2021-07-01', DATE '2021-07-30', 'ended', FALSE)
 ) AS v(id, name, description, organizer, phase, banner_image, logo, tags, participants_count, start_date, end_date, status, is_featured)
 CROSS JOIN config;
 
@@ -451,10 +387,7 @@ INSERT INTO challenge_overview (
     overview_paragraphs,
     description_paragraphs,
     evaluation_criteria,
-    timeline,
-    code_requirements,
     awards,
-    metrics,
     verification,
     host,
     prize_pool,
@@ -469,10 +402,7 @@ SELECT
     overview_content->'overviewParagraphs',
     overview_content->'descriptionParagraphs',
     overview_content->'evaluationCriteria',
-    overview_content->'timeline',
-    overview_content->'codeRequirements',
     overview_content->'awards',
-    overview_content->'metrics',
     overview_content->'verification',
     overview_content->>'host',
     overview_content->>'prizePool',
@@ -486,10 +416,7 @@ ON CONFLICT (challenge_id) DO UPDATE SET
     overview_paragraphs = EXCLUDED.overview_paragraphs,
     description_paragraphs = EXCLUDED.description_paragraphs,
     evaluation_criteria = EXCLUDED.evaluation_criteria,
-    timeline = EXCLUDED.timeline,
-    code_requirements = EXCLUDED.code_requirements,
     awards = EXCLUDED.awards,
-    metrics = EXCLUDED.metrics,
     verification = EXCLUDED.verification,
     host = EXCLUDED.host,
     prize_pool = EXCLUDED.prize_pool,
@@ -536,42 +463,76 @@ ON CONFLICT (challenge_id) DO UPDATE SET
 
 INSERT INTO challenge_rules (
     challenge_id,
-    summary,
-    report_notice,
-    participation_rules,
-    ethics,
-    commitments,
-    compliance,
-    faq,
-    resources,
-    version,
-    last_reviewed
+    description
 )
 SELECT
     id,
-    rules_content->>'summary',
-    rules_content->'reportNotice',
-    COALESCE(rules_content->'participationRules', '[]'::jsonb),
-    COALESCE(rules_content->'ethics', '[]'::jsonb),
-    COALESCE(rules_content->'commitments', '[]'::jsonb),
-    NULL::jsonb,
-    NULL::jsonb,
-    NULL::jsonb,
-    NULL::text,
-    NULL::text
+    NULLIF(
+      CONCAT(
+        COALESCE('<p>' || rules_content->>'summary' || '</p>', ''),
+        CASE
+          WHEN jsonb_array_length(COALESCE(rules_content->'participationRules', '[]'::jsonb)) > 0 THEN
+            '<h3>Quy định tham gia</h3><ul>' ||
+            COALESCE(
+              (
+                SELECT string_agg('<li>' || value || '</li>', '')
+                FROM jsonb_array_elements_text(COALESCE(rules_content->'participationRules', '[]'::jsonb)) AS pr(value)
+              ),
+              ''
+            ) ||
+            '</ul>'
+          ELSE ''
+        END,
+        CASE
+          WHEN jsonb_array_length(COALESCE(rules_content->'ethics', '[]'::jsonb)) > 0 THEN
+            '<h3>Đạo đức & ứng xử</h3><ul>' ||
+            COALESCE(
+              (
+                SELECT string_agg('<li>' || value || '</li>', '')
+                FROM jsonb_array_elements_text(COALESCE(rules_content->'ethics', '[]'::jsonb)) AS et(value)
+              ),
+              ''
+            ) ||
+            '</ul>'
+          ELSE ''
+        END,
+        CASE
+          WHEN jsonb_array_length(COALESCE(rules_content->'commitments', '[]'::jsonb)) > 0 THEN
+            '<h3>Cam kết</h3><ul>' ||
+            COALESCE(
+              (
+                SELECT string_agg(
+                  '<li><strong>' || COALESCE(item->>'title', '') || '</strong><br />' ||
+                  COALESCE(item->>'description', '') || '</li>',
+                  ''
+                )
+                FROM jsonb_array_elements(COALESCE(rules_content->'commitments', '[]'::jsonb)) AS ct(item)
+              ),
+              ''
+            ) ||
+            '</ul>'
+          ELSE ''
+        END,
+        CASE
+          WHEN jsonb_typeof(rules_content->'reportNotice') = 'object' THEN
+            '<h3>Báo cáo vi phạm</h3><p>' ||
+            COALESCE((rules_content->'reportNotice')->>'description', '') ||
+            CASE
+              WHEN (rules_content->'reportNotice')->>'contactEmail' IS NOT NULL THEN
+                ' Liên hệ: <a href="mailto:' || (rules_content->'reportNotice')->>'contactEmail' || '">' ||
+                (rules_content->'reportNotice')->>'contactEmail' || '</a>.'
+              ELSE ''
+            END ||
+            '</p>'
+          ELSE ''
+        END
+      ),
+      ''
+    )
 FROM challenge
 WHERE rules_content IS NOT NULL
 ON CONFLICT (challenge_id) DO UPDATE SET
-    summary = EXCLUDED.summary,
-    report_notice = EXCLUDED.report_notice,
-    participation_rules = EXCLUDED.participation_rules,
-    ethics = EXCLUDED.ethics,
-    commitments = EXCLUDED.commitments,
-    compliance = EXCLUDED.compliance,
-    faq = EXCLUDED.faq,
-    resources = EXCLUDED.resources,
-    version = EXCLUDED.version,
-    last_reviewed = EXCLUDED.last_reviewed,
+    description = EXCLUDED.description,
     updated_at = CURRENT_TIMESTAMP;
 
 UPDATE challenge_rules
@@ -579,63 +540,63 @@ SET
     compliance = $${
       "checks": [
         {
-          "title": "Xác minh danh tính",
-          "description": "Mỗi thành viên cần hoàn tất xác minh tài khoản nội bộ trước khi truy cập dữ liệu private.",
-          "responsible": "Ban điều phối sprint"
+          "title": "XÃ¡c minh danh tÃ­nh",
+          "description": "Má»i thÃ nh viÃªn cáº§n hoÃ n táº¥t xÃ¡c minh tÃ i khoáº£n ná»i bá» trÆ°á»c khi truy cáº­p dá»¯ liá»u private.",
+          "responsible": "Ban Äiá»u phá»i sprint"
         },
         {
-          "title": "Kiểm tra notebook",
-          "description": "Notebook lọt top 10 sẽ được review reproducibility bởi AI Ops trong vòng 24 giờ.",
+          "title": "Kiá»m tra notebook",
+          "description": "Notebook lá»t top 10 sáº½ ÄÆ°á»£c review reproducibility bá»i AI Ops trong vÃ²ng 24 giá».",
           "responsible": "AI Ops Team"
         },
         {
-          "title": "Kiểm soát dữ liệu",
-          "description": "Log truy cập S3 và Kubeflow được giám sát để phát hiện hành vi tải xuống bất thường.",
+          "title": "Kiá»m soÃ¡t dá»¯ liá»u",
+          "description": "Log truy cáº­p S3 vÃ  Kubeflow ÄÆ°á»£c giÃ¡m sÃ¡t Äá» phÃ¡t hiá»n hÃ nh vi táº£i xuá»ng báº¥t thÆ°á»ng.",
           "responsible": "Security Guild"
         }
       ],
       "penalties": [
         {
-          "level": "Cảnh cáo",
-          "description": "Vi phạm nhẹ sẽ bị trừ 10% tổng điểm và phải công khai khắc phục.",
-          "appliesTo": "Thiếu tài liệu tái hiện, mô tả kết quả không chính xác"
+          "level": "Cáº£nh cÃ¡o",
+          "description": "Vi pháº¡m nháº¹ sáº½ bá» trá»« 10% tá»ng Äiá»m vÃ  pháº£i cÃ´ng khai kháº¯c phá»¥c.",
+          "appliesTo": "Thiáº¿u tÃ i liá»u tÃ¡i hiá»n, mÃ´ táº£ káº¿t quáº£ khÃ´ng chÃ­nh xÃ¡c"
         },
         {
-          "level": "Loại khỏi sprint",
-          "description": "Chia sẻ dữ liệu private hoặc tấn công hệ thống sẽ bị loại ngay lập tức.",
-          "appliesTo": "Rò rỉ dữ liệu, phá hoại cơ sở hạ tầng chấm điểm"
+          "level": "Loáº¡i khá»i sprint",
+          "description": "Chia sáº» dá»¯ liá»u private hoáº·c táº¥n cÃ´ng há» thá»ng sáº½ bá» loáº¡i ngay láº­p tá»©c.",
+          "appliesTo": "RÃ² rá» dá»¯ liá»u, phÃ¡ hoáº¡i cÆ¡ sá» háº¡ táº§ng cháº¥m Äiá»m"
         }
       ],
       "escalation": {
         "contact": "compliance@ai-lab.vn",
-        "sla": "Phản hồi trong vòng 8 giờ làm việc"
+        "sla": "Pháº£n há»i trong vÃ²ng 8 giá» lÃ m viá»c"
       }
     }$$::jsonb,
     faq = $${[
       {
-        "question": "Có thể sử dụng mô hình pre-trained nội bộ không?",
-        "answer": "Được phép nếu mô hình nằm trong danh sách được host phê duyệt và ghi rõ nguồn trong notebook."
+        "question": "CÃ³ thá» sá»­ dá»¥ng mÃ´ hÃ¬nh pre-trained ná»i bá» khÃ´ng?",
+        "answer": "ÄÆ°á»£c phÃ©p náº¿u mÃ´ hÃ¬nh náº±m trong danh sÃ¡ch ÄÆ°á»£c host phÃª duyá»t vÃ  ghi rÃµ nguá»n trong notebook."
       },
       {
-        "question": "Khi nào bảng xếp hạng bị khóa?",
-        "answer": "Bảng xếp hạng public khóa vào 23:59 ngày 25/05, sau đó chỉ nhận submission final."
+        "question": "Khi nÃ o báº£ng xáº¿p háº¡ng bá» khÃ³a?",
+        "answer": "Báº£ng xáº¿p háº¡ng public khÃ³a vÃ o 23:59 ngÃ y 25/05, sau ÄÃ³ chá» nháº­n submission final."
       },
       {
-        "question": "Đội thi có thể xin thêm quota GPU?",
-        "answer": "Gửi yêu cầu qua kênh #ml-sprint-helpdesk trên Slack, AI Ops sẽ phản hồi trong 4 giờ."
+        "question": "Äá»i thi cÃ³ thá» xin thÃªm quota GPU?",
+        "answer": "Gá»­i yÃªu cáº§u qua kÃªnh #ml-sprint-helpdesk trÃªn Slack, AI Ops sáº½ pháº£n há»i trong 4 giá»."
       }
     ]}$$::jsonb,
     resources = $${[
       {
-        "label": "Quy định bảo mật nội bộ",
+        "label": "Quy Äá»nh báº£o máº­t ná»i bá»",
         "href": "https://internal.ai-lab.vn/policies/security"
       },
       {
-        "label": "Biểu mẫu báo cáo sự cố",
+        "label": "Biá»u máº«u bÃ¡o cÃ¡o sá»± cá»",
         "href": "https://forms.gle/report-ml-sprint"
       },
       {
-        "label": "Checklist submission cuối",
+        "label": "Checklist submission cuá»i",
         "href": "https://internal.ai-lab.vn/ml-sprint/checklist"
       }
     ]}$$::jsonb,
@@ -655,12 +616,12 @@ INSERT INTO challenge_code (
 )
 SELECT
     id,
-    'Khám phá notebook nổi bật của cộng đồng cho thử thách này, sao chép để chỉnh sửa và theo dõi các bài bạn đã lưu.'::text,
+    'KhÃ¡m phÃ¡ notebook ná»i báº­t cá»§a cá»ng Äá»ng cho thá»­ thÃ¡ch nÃ y, sao chÃ©p Äá» chá»nh sá»­a vÃ  theo dÃµi cÃ¡c bÃ i báº¡n ÄÃ£ lÆ°u.'::text,
     '[{"value":"all","label":"All"},{"value":"yours","label":"Your Work"},{"value":"shared","label":"Shared With You"},{"value":"bookmarks","label":"Bookmarks"}]'::jsonb,
     '[{"type":"copy_edit","label":"Copy and edit in notebooks"},{"type":"download","label":"Download"},{"type":"add_collection","label":"Add to collection"},{"type":"bookmark","label":"Bookmark"}]'::jsonb,
     '{"newNotebook":"+ New Notebook","filters":"Filters"}'::jsonb,
     'Notebook actions',
-    'Choose what you want to do với notebook này.',
+    'Choose what you want to do vá»i notebook nÃ y.',
     'Search notebooks'
 FROM challenge
 ON CONFLICT (challenge_id) DO UPDATE SET
@@ -686,13 +647,13 @@ INSERT INTO challenge_model (
 )
 SELECT
     id,
-    'Khám phá và tái sử dụng các mô hình tốt nhất cho thử thách {challengeName}.'::text,
+    'KhÃ¡m phÃ¡ vÃ  tÃ¡i sá»­ dá»¥ng cÃ¡c mÃ´ hÃ¬nh tá»t nháº¥t cho thá»­ thÃ¡ch {challengeName}.'::text,
     'Search models',
     '{"create":"+ Create Model","filters":"Filters"}'::jsonb,
     '[{"value":"all","label":"All"},{"value":"yours","label":"Your Work"},{"value":"shared","label":"Shared With You"}]'::jsonb,
     '[{"type":"new_model","label":"New notebook"},{"type":"download","label":"Download"}]'::jsonb,
     'Model actions',
-    'Thao tác với {modelName}.',
+    'Thao tÃ¡c vá»i {modelName}.',
     '[]'::jsonb
 FROM challenge
 ON CONFLICT (challenge_id) DO UPDATE SET
@@ -708,7 +669,7 @@ ON CONFLICT (challenge_id) DO UPDATE SET
 
 UPDATE challenge_model
 SET
-    description = 'Thư viện mô hình nội bộ đã kiểm thử cho sprint {challengeName}.',
+    description = 'ThÆ° viá»n mÃ´ hÃ¬nh ná»i bá» ÄÃ£ kiá»m thá»­ cho sprint {challengeName}.',
     models = '[{"id":"yolov8m-production","name":"YOLOv8m Production","owner":"Vision Squad","framework":"Ultralytics","updatedAt":"Updated 6 hours ago","usage":"42 runs","visibility":["all","shared"],"avatarUrl":"https://i.pravatar.cc/120?img=52","pinned":true},{"id":"tabnet-drift-monitor","name":"TabNet Drift Monitor","owner":"AI Ops Team","framework":"PyTorch Lightning","updatedAt":"Updated 1 day ago","usage":"18 runs","visibility":["all","yours"],"avatarUrl":"https://i.pravatar.cc/120?img=58"},{"id":"ensemble-v3","name":"Ensemble V3 - Vision + Tabular","owner":"Lan Anh","framework":"Hybrid","updatedAt":"Updated 3 hours ago","usage":"11 runs","visibility":"all","avatarUrl":"https://i.pravatar.cc/120?img=70"}]'::jsonb
 WHERE challenge_id = 'private-ml-sprint';
 
@@ -751,9 +712,9 @@ VALUES
           {"type":"paragraph","content":"I hope you'll join us to chat on Discord soon!"}
         ]}$$::jsonb,
         $${[
-          {"label":"Thanks","count":5,"emoji":"👏"},
-          {"label":"Party","count":8,"emoji":"🎉"},
-          {"label":"Cheer","count":6,"emoji":"😊"}
+          {"label":"Thanks","count":5,"emoji":"ð"},
+          {"label":"Party","count":8,"emoji":"ð"},
+          {"label":"Cheer","count":6,"emoji":"ð"}
         ]}$$::jsonb,
         $${[
           {
@@ -811,8 +772,8 @@ VALUES
           {"type":"paragraph","content":"Feel free to share suggestions for improving this format in the replies below."}
         ]}$$::jsonb,
         $${[
-          {"label":"Useful","count":12,"emoji":"💡"},
-          {"label":"Thanks","count":3,"emoji":"🙏"}
+          {"label":"Useful","count":12,"emoji":"ð¡"},
+          {"label":"Thanks","count":3,"emoji":"ð"}
         ]}$$::jsonb,
         $${[
           {
@@ -871,7 +832,7 @@ VALUES
           {"type":"paragraph","content":"This notebook is designed for new joiners. It covers EDA, feature preprocessing, and baseline models."}
         ]}$$::jsonb,
         $${[
-          {"label":"Helpful","count":4,"emoji":"🤝"}
+          {"label":"Helpful","count":4,"emoji":"ð¤"}
         ]}$$::jsonb,
         '[]'::jsonb
     ),
@@ -921,7 +882,7 @@ VALUES
           {"type":"paragraph","content":"Detailed tutorial covering Optuna search space and stacking ensemble used to reach 0.12."}
         ]}$$::jsonb,
         $${[
-          {"label":"Thanks","count":2,"emoji":"👏"}
+          {"label":"Thanks","count":2,"emoji":"ð"}
         ]}$$::jsonb,
         '[]'::jsonb
     ),
@@ -930,33 +891,33 @@ VALUES
         'private-ml-sprint',
         'Sprint kickoff: share your first impressions and blockers',
         $${"name":"Trang Bui","avatarUrl":"https://i.pravatar.cc/120?img=31","roleBadge":"Host"}$$::jsonb,
-        'Pinned 3d ago • Last reply by Vision Squad',
+        'Pinned 3d ago â¢ Last reply by Vision Squad',
         9,
         21,
         TRUE,
         'Posted 3 days ago',
         $${[
-          {"type":"paragraph","content":"Chào cả đội! Đây là luồng thảo luận để mọi người cập nhật tiến độ, các khó khăn gặp phải và đề xuất hỗ trợ."},
-          {"type":"heading","content":"Checklist gợi ý"},
-          {"type":"paragraph","content":"1. Đã truy cập được dataset nội bộ chưa?\n2. Pipeline hiện tại đang dừng ở bước nào?\n3. Cần mentor hỗ trợ về compute hay modeling?"}
+          {"type":"paragraph","content":"ChÃ o cáº£ Äá»i! ÄÃ¢y lÃ  luá»ng tháº£o luáº­n Äá» má»i ngÆ°á»i cáº­p nháº­t tiáº¿n Äá», cÃ¡c khÃ³ khÄn gáº·p pháº£i vÃ  Äá» xuáº¥t há» trá»£."},
+          {"type":"heading","content":"Checklist gá»£i Ã½"},
+          {"type":"paragraph","content":"1. ÄÃ£ truy cáº­p ÄÆ°á»£c dataset ná»i bá» chÆ°a?\n2. Pipeline hiá»n táº¡i Äang dá»«ng á» bÆ°á»c nÃ o?\n3. Cáº§n mentor há» trá»£ vá» compute hay modeling?"}
         ]}$$::jsonb,
         $${[
-          {"label":"Support","count":6,"emoji":"🤝"},
-          {"label":"Coffee","count":3,"emoji":"☕"}
+          {"label":"Support","count":6,"emoji":"ð¤"},
+          {"label":"Coffee","count":3,"emoji":"â"}
         ]}$$::jsonb,
         $${[
           {
             "id":"vision-squad",
             "author":{"name":"Vision Squad","avatarUrl":"https://i.pravatar.cc/120?img=88","roleBadge":"Team"},
-            "postedAgo":"Đăng 8 giờ trước",
-            "content":"Pipeline detection đã chạy ổn, nhưng GPU queue hơi chậm. Có thể tăng thêm 2 node không?",
+            "postedAgo":"ÄÄng 8 giá» trÆ°á»c",
+            "content":"Pipeline detection ÄÃ£ cháº¡y á»n, nhÆ°ng GPU queue hÆ¡i cháº­m. CÃ³ thá» tÄng thÃªm 2 node khÃ´ng?",
             "likes":4,
             "replies":[
               {
                 "id":"ops-lead",
                 "author":{"name":"Huu An","avatarUrl":"https://i.pravatar.cc/120?img=45","roleBadge":"Ops Lead"},
-                "postedAgo":"Đăng 4 giờ trước",
-                "content":"Đã scale lên thêm 1 node, vui lòng thử lại chiều nay nhé!",
+                "postedAgo":"ÄÄng 4 giá» trÆ°á»c",
+                "content":"ÄÃ£ scale lÃªn thÃªm 1 node, vui lÃ²ng thá»­ láº¡i chiá»u nay nhÃ©!",
                 "likes":3
               }
             ]
@@ -964,8 +925,8 @@ VALUES
           {
             "id":"data-guild",
             "author":{"name":"Data Guild","avatarUrl":"https://i.pravatar.cc/120?img=92"},
-            "postedAgo":"Đăng 1 ngày trước",
-            "content":"Chia sẻ bộ feature store chuẩn hóa cho cả đội tại s3://ai-lab-private/ml-sprint-2025/features.",
+            "postedAgo":"ÄÄng 1 ngÃ y trÆ°á»c",
+            "content":"Chia sáº» bá» feature store chuáº©n hÃ³a cho cáº£ Äá»i táº¡i s3://ai-lab-private/ml-sprint-2025/features.",
             "likes":5
           }
         ]}$$::jsonb
@@ -973,7 +934,7 @@ VALUES
     (
         'ensemble-vs-single',
         'private-ml-sprint',
-        'Bạn đang dùng ensemble hay single model cho vòng submission cuối?',
+        'Báº¡n Äang dÃ¹ng ensemble hay single model cho vÃ²ng submission cuá»i?',
         $${"name":"Khoa Tran","avatarUrl":"https://i.pravatar.cc/120?img=29"}$$::jsonb,
         'Posted 12h ago',
         3,
@@ -981,147 +942,27 @@ VALUES
         FALSE,
         'Posted 12 hours ago',
         $${[
-          {"type":"paragraph","content":"Team mình cân nhắc giữa việc đẩy một mô hình TabNet tối ưu hay thử stacking với gradient boosting. Mọi người đang theo chiến lược nào?"}
+          {"type":"paragraph","content":"Team mÃ¬nh cÃ¢n nháº¯c giá»¯a viá»c Äáº©y má»t mÃ´ hÃ¬nh TabNet tá»i Æ°u hay thá»­ stacking vá»i gradient boosting. Má»i ngÆ°á»i Äang theo chiáº¿n lÆ°á»£c nÃ o?"}
         ]}$$::jsonb,
         $${[
-          {"label":"Ensemble FTW","count":2,"emoji":"🧠"}
+          {"label":"Ensemble FTW","count":2,"emoji":"ð§ "}
         ]}$$::jsonb,
         $${[
           {
             "id":"lan-anh",
             "author":{"name":"Lan Anh","avatarUrl":"https://i.pravatar.cc/120?img=70","roleBadge":"Host"},
-            "postedAgo":"Đăng 2 giờ trước",
-            "content":"Ensemble vẫn cho điểm cao hơn ~0.004. Tuy nhiên nhớ kiểm tra thời gian inference trước khi nộp nhé!",
+            "postedAgo":"ÄÄng 2 giá» trÆ°á»c",
+            "content":"Ensemble váº«n cho Äiá»m cao hÆ¡n ~0.004. Tuy nhiÃªn nhá» kiá»m tra thá»i gian inference trÆ°á»c khi ná»p nhÃ©!",
             "likes":3
           },
           {
             "id":"minh-ng",
             "author":{"name":"Minh Ng","avatarUrl":"https://i.pravatar.cc/120?img=18"},
-            "postedAgo":"Đăng 1 giờ trước",
-            "content":"Single model + feature store ổn định để tránh rủi ro, tụi mình sẽ merge kết quả nếu còn thời gian.",
+            "postedAgo":"ÄÄng 1 giá» trÆ°á»c",
+            "content":"Single model + feature store á»n Äá»nh Äá» trÃ¡nh rá»§i ro, tá»¥i mÃ¬nh sáº½ merge káº¿t quáº£ náº¿u cÃ²n thá»i gian.",
             "likes":2
           }
         ]}$$::jsonb
-    );
-
-INSERT INTO challenge_leaderboard_team (
-    challenge_id,
-    team_name,
-    team_avatar_url,
-    members,
-    rank,
-    score,
-    entries,
-    last_submission,
-    joined
-) VALUES
-    (
-        'private-ml-sprint',
-        'Linear Wizards',
-        'https://i.pravatar.cc/180?img=20',
-        $${[
-          {"name":"Ahmed Awad","avatarUrl":"https://i.pravatar.cc/120?img=20"},
-          {"name":"Nina Tran","avatarUrl":"https://i.pravatar.cc/120?img=40"}
-        ]}$$::jsonb,
-        1,
-        '0.00044',
-        2,
-        'Nộp lần cuối: 2 tháng trước',
-        'Tham gia: 3 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'Rye The Guy',
-        'https://i.pravatar.cc/180?img=52',
-        $${[
-          {"name":"Rye Nguyen","avatarUrl":"https://i.pravatar.cc/120?img=52"}
-        ]}$$::jsonb,
-        2,
-        '0.00046',
-        3,
-        'Nộp lần cuối: 2 tháng trước',
-        'Tham gia: 3 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'Ilya Mahrooghi',
-        'https://i.pravatar.cc/180?img=60',
-        $${[
-          {"name":"Ilya Mahrooghi","avatarUrl":"https://i.pravatar.cc/120?img=60"}
-        ]}$$::jsonb,
-        3,
-        '0.00048',
-        10,
-        'Nộp lần cuối: 2 tháng trước',
-        'Tham gia: 2 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'SiataraKoutani',
-        'https://i.pravatar.cc/180?img=23',
-        $${[
-          {"name":"Siatara Koutani","avatarUrl":"https://i.pravatar.cc/120?img=23"}
-        ]}$$::jsonb,
-        4,
-        '0.00051',
-        10,
-        'Nộp lần cuối: 2 tháng trước',
-        'Tham gia: 2 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'Gradient Boosters',
-        'https://i.pravatar.cc/180?img=68',
-        $${[
-          {"name":"Linh Phan","avatarUrl":"https://i.pravatar.cc/120?img=68"},
-          {"name":"Minh Tu","avatarUrl":"https://i.pravatar.cc/120?img=57"}
-        ]}$$::jsonb,
-        5,
-        '0.00055',
-        6,
-        'Nộp lần cuối: 1 tháng trước',
-        'Tham gia: 2 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'Random Foresters',
-        'https://i.pravatar.cc/180?img=35',
-        $${[
-          {"name":"George Sim","avatarUrl":"https://i.pravatar.cc/120?img=35"}
-        ]}$$::jsonb,
-        6,
-        '0.00057',
-        4,
-        'Nộp lần cuối: 1 tháng trước',
-        'Tham gia: 1 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'Bayesians United',
-        'https://i.pravatar.cc/180?img=77',
-        $${[
-          {"name":"Trang Pham","avatarUrl":"https://i.pravatar.cc/120?img=77"},
-          {"name":"Felix Howard","avatarUrl":"https://i.pravatar.cc/120?img=28"},
-          {"name":"Ngọc Lê","avatarUrl":"https://i.pravatar.cc/120?img=18"}
-        ]}$$::jsonb,
-        7,
-        '0.00061',
-        9,
-        'Nộp lần cuối: 25 ngày trước',
-        'Tham gia: 1 năm trước'
-    ),
-    (
-        'private-ml-sprint',
-        'Stacked Ensemble',
-        'https://i.pravatar.cc/180?img=14',
-        $${[
-          {"name":"Phúc Hoàng","avatarUrl":"https://i.pravatar.cc/120?img=14"}
-        ]}$$::jsonb,
-        8,
-        '0.00064',
-        7,
-        'Nộp lần cuối: 3 tuần trước',
-        'Tham gia: 8 tháng trước'
     );
 
 -- Example template for adding more discussion topics if you need quick seeds locally:
@@ -1155,52 +996,52 @@ INSERT INTO challenge_leaderboard_team (
 --     '[]'::jsonb,
 --     '[]'::jsonb
 -- );
-INSERT INTO challenge_leaderboard (challenge_id, display_name, avatar_url, rank)
+INSERT INTO challenge_leaderboard (challenge_id, display_name, avatar_url, score, entries, rank, last_submission, joined)
 VALUES
-    -- Lập Trình Trẻ
-    ('lap-trinh-tre-2025-final', 'leolee', 'https://i.pravatar.cc/100?img=32', 1),
-    ('lap-trinh-tre-2025-final', 'happyland', 'https://i.pravatar.cc/100?img=12', 2),
-    ('lap-trinh-tre-2025-final', 'binminh01', 'https://i.pravatar.cc/100?img=45', 3),
+    -- LAP TRINH TRE 2025 - CHUNG KET
+    ('lap-trinh-tre-2025-final', 'leolee', 'https://i.pravatar.cc/100?img=32', NULL, 0, 1, NULL, NULL),
+    ('lap-trinh-tre-2025-final', 'happyland', 'https://i.pravatar.cc/100?img=12', NULL, 0, 2, NULL, NULL),
+    ('lap-trinh-tre-2025-final', 'binminh01', 'https://i.pravatar.cc/100?img=45', NULL, 0, 3, NULL, NULL),
 
-    -- Đường Đua Lập Trình 2024-2025 - Vòng Bứt Phá
-    ('duong-dua-2025-vong-bu-pha', 'leolee', 'https://i.pravatar.cc/100?img=14', 1),
-    ('duong-dua-2025-vong-bu-pha', 'happyland', 'https://i.pravatar.cc/100?img=27', 2),
-    ('duong-dua-2025-vong-bu-pha', 'binminh01', 'https://i.pravatar.cc/100?img=43', 3),
+    -- DUONG DUA LAP TRINH 2024-2025 - VONG BUT PHA
+    ('duong-dua-2025-vong-bu-pha', 'leolee', 'https://i.pravatar.cc/100?img=14', NULL, 0, 1, NULL, NULL),
+    ('duong-dua-2025-vong-bu-pha', 'happyland', 'https://i.pravatar.cc/100?img=27', NULL, 0, 2, NULL, NULL),
+    ('duong-dua-2025-vong-bu-pha', 'binminh01', 'https://i.pravatar.cc/100?img=43', NULL, 0, 3, NULL, NULL),
 
     -- PRIVATE - AI LAB SPRINT 2025
-    ('private-ml-sprint', 'Linear Wizards', 'https://i.pravatar.cc/100?img=20', 1),
-    ('private-ml-sprint', 'Rye The Guy', 'https://i.pravatar.cc/100?img=52', 2),
-    ('private-ml-sprint', 'Ilya Mahrooghi', 'https://i.pravatar.cc/100?img=60', 3),
+    ('private-ml-sprint', 'Lanh Anh', 'https://i.pravatar.cc/100?img=70', '0.00044', 18, 1, 'Cap nhat cuoi: 2 gio truoc', 'Tham gia: 2023-05-12'),
+    ('private-ml-sprint', 'Huyen Lab', 'https://i.pravatar.cc/100?img=72', '0.00046', 16, 2, 'Cap nhat cuoi: 5 gio truoc', 'Tham gia: 2023-11-02'),
+    ('private-ml-sprint', 'Ngoc Le', 'https://i.pravatar.cc/100?img=74', '0.00048', 14, 3, 'Cap nhat cuoi: 1 ngay truoc', 'Tham gia: 2024-01-20'),
 
     -- PRIVATE - SECURITY HACKATHON 2024
-    ('private-security-hackathon', 'redteam.alpha', 'https://i.pravatar.cc/100?img=77', 1),
-    ('private-security-hackathon', 'bluecore', 'https://i.pravatar.cc/100?img=78', 2),
-    ('private-security-hackathon', 'cyberfox', 'https://i.pravatar.cc/100?img=79', 3),
+    ('private-security-hackathon', 'redteam.alpha', 'https://i.pravatar.cc/100?img=77', NULL, 0, 1, NULL, NULL),
+    ('private-security-hackathon', 'bluecore', 'https://i.pravatar.cc/100?img=78', NULL, 0, 2, NULL, NULL),
+    ('private-security-hackathon', 'cyberfox', 'https://i.pravatar.cc/100?img=79', NULL, 0, 3, NULL, NULL),
 
-    -- ĐƯỜNG ĐUA LẬP TRÌNH 2024-2025 - Vòng Chạy Đà
-    ('duong-dua-2025-vong-chay-da', 'thegodbridgexd', 'https://i.pravatar.cc/100?img=18', 1),
-    ('duong-dua-2025-vong-chay-da', 'kn75*****@gmail.com', 'https://i.pravatar.cc/100?img=9', 2),
-    ('duong-dua-2025-vong-chay-da', 'stephit', 'https://i.pravatar.cc/100?img=21', 3),
+    -- DUONG DUA LAP TRINH 2024-2025 - VONG CHAY DA
+    ('duong-dua-2025-vong-chay-da', 'thegodbridgexd', 'https://i.pravatar.cc/100?img=18', NULL, 0, 1, NULL, NULL),
+    ('duong-dua-2025-vong-chay-da', 'kn75*****@gmail.com', 'https://i.pravatar.cc/100?img=9', NULL, 0, 2, NULL, NULL),
+    ('duong-dua-2025-vong-chay-da', 'stephit', 'https://i.pravatar.cc/100?img=21', NULL, 0, 3, NULL, NULL),
 
-    -- CODEWAR MID SCHOOL EDITION - Tuần 4
-    ('codewar-week-4', 'binminh01', 'https://i.pravatar.cc/100?img=36', 1),
-    ('codewar-week-4', 'tranduytanqnu', 'https://i.pravatar.cc/100?img=39', 2),
-    ('codewar-week-4', 'trieuvicoding', 'https://i.pravatar.cc/100?img=5', 3),
+    -- CODEWAR MID SCHOOL EDITION - TUAN 4
+    ('codewar-week-4', 'binminh01', 'https://i.pravatar.cc/100?img=36', NULL, 0, 1, NULL, NULL),
+    ('codewar-week-4', 'tranduytanqnu', 'https://i.pravatar.cc/100?img=39', NULL, 0, 2, NULL, NULL),
+    ('codewar-week-4', 'trieuvicoding', 'https://i.pravatar.cc/100?img=5', NULL, 0, 3, NULL, NULL),
 
-    -- CODEWAR MID SCHOOL EDITION - Tuần 3
-    ('codewar-week-3', 'tintin.1102', 'https://i.pravatar.cc/100?img=7', 1),
-    ('codewar-week-3', 'phanquocbinh', 'https://i.pravatar.cc/100?img=56', 2),
-    ('codewar-week-3', 'minhchau1101', 'https://i.pravatar.cc/100?img=60', 3),
+    -- CODEWAR MID SCHOOL EDITION - TUAN 3
+    ('codewar-week-3', 'tintin.1102', 'https://i.pravatar.cc/100?img=7', NULL, 0, 1, NULL, NULL),
+    ('codewar-week-3', 'phanquocbinh', 'https://i.pravatar.cc/100?img=56', NULL, 0, 2, NULL, NULL),
+    ('codewar-week-3', 'minhchau1101', 'https://i.pravatar.cc/100?img=60', NULL, 0, 3, NULL, NULL),
 
     -- SASUKE CODEWAR #67
-    ('sasuke-codewar-67', 'qing', 'https://i.pravatar.cc/100?img=50', 1),
-    ('sasuke-codewar-67', 'minhtan143', 'https://i.pravatar.cc/100?img=57', 2),
-    ('sasuke-codewar-67', 'the_closez1', 'https://i.pravatar.cc/100?img=22', 3),
+    ('sasuke-codewar-67', 'qing', 'https://i.pravatar.cc/100?img=50', NULL, 0, 1, NULL, NULL),
+    ('sasuke-codewar-67', 'minhtan143', 'https://i.pravatar.cc/100?img=57', NULL, 0, 2, NULL, NULL),
+    ('sasuke-codewar-67', 'the_closez1', 'https://i.pravatar.cc/100?img=22', NULL, 0, 3, NULL, NULL),
 
     -- CODE CHALLENGER JULY 2021
-    ('code-challenger-july-2021', 'thanh.truon*****', 'https://i.pravatar.cc/100?img=41', 1),
-    ('code-challenger-july-2021', 'hoaian******@gmail.com', 'https://i.pravatar.cc/100?img=64', 2),
-    ('code-challenger-july-2021', 'khanhhung1508', 'https://i.pravatar.cc/100?img=68', 3);
+    ('code-challenger-july-2021', 'thanh.truon*****', 'https://i.pravatar.cc/100?img=41', NULL, 0, 1, NULL, NULL),
+    ('code-challenger-july-2021', 'hoaian******@gmail.com', 'https://i.pravatar.cc/100?img=64', NULL, 0, 2, NULL, NULL),
+    ('code-challenger-july-2021', 'khanhhung1508', 'https://i.pravatar.cc/100?img=68', NULL, 0, 3, NULL, NULL);
 
 INSERT INTO challenge_submission (
     challenge_id,
@@ -1217,7 +1058,7 @@ INSERT INTO challenge_submission (
         'Final ensemble submission',
         'success',
         '0.91234',
-        'Kết quả ensemble từ 3 mô hình đạt điểm cao nhất sau vòng tuning cuối.',
+        'Káº¿t quáº£ ensemble tá»« 3 mÃ´ hÃ¬nh Äáº¡t Äiá»m cao nháº¥t sau vÃ²ng tuning cuá»i.',
         'Submitted 18 hours ago'
     ),
     (
@@ -1226,7 +1067,7 @@ INSERT INTO challenge_submission (
         'Feature store refresh run',
         'success',
         '0.90512',
-        'Cập nhật feature store và tái huấn luyện mô hình LightGBM.',
+        'Cáº­p nháº­t feature store vÃ  tÃ¡i huáº¥n luyá»n mÃ´ hÃ¬nh LightGBM.',
         'Submitted 1 day ago'
     ),
     (
@@ -1235,7 +1076,7 @@ INSERT INTO challenge_submission (
         'Pipeline timed out at validation',
         'error',
         NULL,
-        'Quy trình dừng lại ở bước evaluate do giới hạn thời gian 30 phút.',
+        'Quy trÃ¬nh dá»«ng láº¡i á» bÆ°á»c evaluate do giá»i háº¡n thá»i gian 30 phÃºt.',
         'Submitted 2 days ago'
     ),
     (
@@ -1244,71 +1085,60 @@ INSERT INTO challenge_submission (
         'Baseline submission - logistic regression',
         'success',
         '0.87211',
-        'Bài nộp baseline dùng logistic regression và chuẩn hóa đặc trưng.',
+        'BÃ i ná»p baseline dÃ¹ng logistic regression vÃ  chuáº©n hÃ³a Äáº·c trÆ°ng.',
         'Submitted 4 days ago'
     );
 
--- Seed example notebooks (detail + metadata)
-INSERT INTO challenge_notebook (
-  id,
-  challenge_id,
-  detail,
-  input_summary,
-  input_files,
-  input_datasets,
-  input_preview,
-  output_data,
-  logs_data,
-  comments_data
-)
-VALUES
+-- Seed example notebooks (detail + metadata) - REMOVED
+/* Removed notebook INSERT statements
   (
     'tfdf',
     'lap-trinh-tre-2025-final',
-    $${"id":"tfdf","title":"House Prices Prediction using TFDF","author":"Carlos Muñoz","updatedAt":"Cập nhật 2 năm trước","comments":660,"score":"12.8k","medal":"gold","pinned":true,"visibility":"all","avatarUrl":"https://i.pravatar.cc/120?img=15","competition":"House Prices - Advanced Regression Techniques","views":"504,403 lượt xem","votes":"12,856","runtime":"18s","language":"Python","tags":["TensorFlow","Decision Forests","Tabular"],"summary":"Notebook này hướng dẫn bạn xây dựng mô hình Random Forest bằng TensorFlow Decision Forests để dự đoán giá nhà.","sections":[{"id":"import","heading":"Import libraries","type":"code","language":"python","content":"import tensorflow as tf\nimport tensorflow_decision_forests as tfdf\nimport pandas as pd\nimport seaborn as sns\nimport matplotlib.pyplot as plt\n\nprint(\"TensorFlow\", tf.__version__)\nprint(\"TF-DF\", tfdf.__version__)"} ,{"id":"load-data","heading":"Load dataset","type":"code","language":"python","content":"train_path = '../input/house-prices-advanced-regression-techniques/train.csv'\ndata = pd.read_csv(train_path)\nprint(data.shape)\ndata.head(3)"},{"id":"eda","heading":"Quick EDA","type":"markdown","content":"Tạo biểu đồ phân phối SalePrice, kiểm tra missing value và chuẩn hoá dữ liệu trước khi huấn luyện."},{"id":"train","heading":"Train model","type":"code","language":"python","content":"dataset = tfdf.keras.pd_dataframe_to_tf_dataset(\n    data.drop('Id', axis=1),\n    label='SalePrice'\n)\n\nmodel = tfdf.keras.RandomForestModel()\nmodel.fit(dataset)\nmodel.make_inspector().evaluation()"},{"id":"submission","heading":"Create submission","type":"markdown","content":"Sau khi huấn luyện, tạo submission_tfdf.csv bằng cách dự đoán trên tập test và ghi file CSV."}],"collaborators":[{"name":"Gusthema","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=27"},{"name":"Kin","role":"Editor","avatarUrl":"https://i.pravatar.cc/120?img=45"}]}$$,
+    $${"id":"tfdf","title":"House Prices Prediction using TFDF","author":"Carlos MuÃ±oz","updatedAt":"Cáº­p nháº­t 2 nÄm trÆ°á»c","comments":660,"score":"12.8k","medal":"gold","pinned":true,"visibility":"all","avatarUrl":"https://i.pravatar.cc/120?img=15","competition":"House Prices - Advanced Regression Techniques","views":"504,403 lÆ°á»£t xem","votes":"12,856","runtime":"18s","language":"Python","tags":["TensorFlow","Decision Forests","Tabular"],"summary":"Notebook nÃ y hÆ°á»ng dáº«n báº¡n xÃ¢y dá»±ng mÃ´ hÃ¬nh Random Forest báº±ng TensorFlow Decision Forests Äá» dá»± ÄoÃ¡n giÃ¡ nhÃ .","sections":[{"id":"import","heading":"Import libraries","type":"code","language":"python","content":"import tensorflow as tf\nimport tensorflow_decision_forests as tfdf\nimport pandas as pd\nimport seaborn as sns\nimport matplotlib.pyplot as plt\n\nprint(\"TensorFlow\", tf.__version__)\nprint(\"TF-DF\", tfdf.__version__)"} ,{"id":"load-data","heading":"Load dataset","type":"code","language":"python","content":"train_path = '../input/house-prices-advanced-regression-techniques/train.csv'\ndata = pd.read_csv(train_path)\nprint(data.shape)\ndata.head(3)"},{"id":"eda","heading":"Quick EDA","type":"markdown","content":"Táº¡o biá»u Äá» phÃ¢n phá»i SalePrice, kiá»m tra missing value vÃ  chuáº©n hoÃ¡ dá»¯ liá»u trÆ°á»c khi huáº¥n luyá»n."},{"id":"train","heading":"Train model","type":"code","language":"python","content":"dataset = tfdf.keras.pd_dataframe_to_tf_dataset(\n    data.drop('Id', axis=1),\n    label='SalePrice'\n)\n\nmodel = tfdf.keras.RandomForestModel()\nmodel.fit(dataset)\nmodel.make_inspector().evaluation()"},{"id":"submission","heading":"Create submission","type":"markdown","content":"Sau khi huáº¥n luyá»n, táº¡o submission_tfdf.csv báº±ng cÃ¡ch dá»± ÄoÃ¡n trÃªn táº­p test vÃ  ghi file CSV."}],"collaborators":[{"name":"Gusthema","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=27"},{"name":"Kin","role":"Editor","avatarUrl":"https://i.pravatar.cc/120?img=45"}]}$$,
     $${"dataset":"House Prices - Advanced Regression Techniques","totalSize":"957.39 kB"}$$,
     $${[{"name":"data_description.txt","size":"13.37 kB","type":"text","isActive":true},{"name":"sample_submission.csv","size":"1.31 kB","type":"csv"},{"name":"test.csv","size":"270.56 kB","type":"csv"},{"name":"train.csv","size":"671.15 kB","type":"csv"}]}$$,
-    $${[{"name":"train.csv","description":"Training data · 1,460 rows · 81 columns (Id + SalePrice + features)","size":"671.15 kB"},{"name":"test.csv","description":"Test data · 1,458 rows · 80 feature columns (no SalePrice)","size":"270.56 kB"},{"name":"sample_submission.csv","description":"Submission template with example predictions","size":"1.31 kB"}]}$$,
+    $${[{"name":"train.csv","description":"Training data Â· 1,460 rows Â· 81 columns (Id + SalePrice + features)","size":"671.15 kB"},{"name":"test.csv","description":"Test data Â· 1,458 rows Â· 80 feature columns (no SalePrice)","size":"270.56 kB"},{"name":"sample_submission.csv","description":"Submission template with example predictions","size":"1.31 kB"}]}$$,
     $$'MSSubClass: Identifies the type of dwelling involved in the sale.\n\n20  1-STORY 1946 & NEWER ALL STYLES\n30  1-STORY 1945 & OLDER\n40  1-STORY W/FINISHED ATTIC ALL AGES\n50  1-1/2 STORY FINISHED ALL AGES\n60  2-STORY 1946 & NEWER\n70  2-STORY 1945 & OLDER\n75  2-1/2 STORY ALL AGES\n80  SPLIT OR MULTI-LEVEL\n85  SPLIT FOYER\n90  DUPLEX - ALL STYLES AND AGES\n120 1-STORY PUD - 1946 & NEWER\n150 1-1/2 STORY PUD - ALL AGES\n160 2-STORY PUD - 1946 & NEWER\n180 PUD - MULTILEVEL - INCL SPLIT LEV/FOYER\n190 2 FAMILY CONVERSION - ALL STYLES AND AGES\n\nMSZoning: Identifies the general zoning classification of the sale.'$$,
-    $${"description":"Outputs generated after training TensorFlow Decision Forests on the house prices dataset.","command":"kaggle kernels output gusthema/house-prices-prediction-using-tfdf -p /path/to/dest","destinationHint":"Thay /path/to/dest bằng thư mục bạn muốn lưu file trên máy.","lastUpdated":"Xuất lần cuối: 2 năm trước","totalSize":"42.17 kB","files":[{"name":"submission_tfdf.csv","size":"34.28 kB","type":"csv","description":"File dự đoán SalePrice đã chuẩn hoá để nộp lên leaderboard.","updatedAt":"Cập nhật cùng lần chạy notebook gần nhất."},{"name":"feature_importance.png","size":"7.89 kB","type":"png","description":"Biểu đồ tầm quan trọng của đặc trưng được vẽ từ inspector.","updatedAt":"Cập nhật cùng lần chạy notebook gần nhất."}]}$$,
-    $${"status":"success","statusMessage":"Notebook completed and exported submission_tfdf.csv","runtime":"00:01:24","accelerator":"CPU (2 cores)","environment":{"name":"Kaggle Python 3.7 · TPU disabled","linkLabel":"Môi trường notebook","linkUrl":"https://www.kaggle.com/code/gusthema/house-prices-prediction-using-tfdf/settings"},"outputSize":"42.17 kB","downloadUrl":"https://www.kaggle.com/code/gusthema/house-prices-prediction-using-tfdf/log","entries":[{"time":"0.0s","step":1,"message":"[KaggleKernel] Starting execution in public mode…"},{"time":"2.4s","step":2,"message":"Installing tensorflow-decision-forests==1.8.1"},{"time":"19.8s","step":3,"message":"Importing libraries and loading dataset (1,460 rows, 81 columns)"},{"time":"48.2s","step":4,"message":"Training RandomForestModel with 300 trees…"},{"time":"71.5s","step":5,"message":"Out-of-bag evaluation: RMSE 0.123, R² 0.91"},{"time":"83.9s","step":6,"message":"Writing submission_tfdf.csv and feature_importance.png to /kaggle/working"}]}$$,
-    $${"total":4,"appreciationTotal":2,"comments":[{"id":"mustafa-emre-gok","author":{"name":"Mustafa Emre Gök","avatarUrl":"https://i.pravatar.cc/120?img=48"},"postedAgo":"Đăng 4 tháng trước","version":"Version 2 of 2","content":"Notebook rất hữu ích, rõ ràng từng bước. Cảm ơn tác giả!","likes":5,"reactions":[{"type":"heart","count":1},{"type":"celebrate","count":1}],"replies":[{"id":"gusthema","author":{"name":"Gusthema","avatarUrl":"https://i.pravatar.cc/120?img=27"},"postedAgo":"Đăng 3 tháng trước","version":"Version 2 of 2","content":"Cảm ơn bạn đã ghé xem và phản hồi!","likes":2}]},{"id":"tamanna-fardusy","author":{"name":"Tamanna Fardusy","avatarUrl":"https://i.pravatar.cc/120?img=25"},"postedAgo":"Đăng 2 năm trước","version":"Version 2 of 2","content":"Đúng thứ mình cần để nhập môn Decision Forests.","likes":6,"reactions":[{"type":"heart","count":3}]}]}$$
+    $${"description":"Outputs generated after training TensorFlow Decision Forests on the house prices dataset.","command":"kaggle kernels output gusthema/house-prices-prediction-using-tfdf -p /path/to/dest","destinationHint":"Thay /path/to/dest báº±ng thÆ° má»¥c báº¡n muá»n lÆ°u file trÃªn mÃ¡y.","lastUpdated":"Xuáº¥t láº§n cuá»i: 2 nÄm trÆ°á»c","totalSize":"42.17 kB","files":[{"name":"submission_tfdf.csv","size":"34.28 kB","type":"csv","description":"File dá»± ÄoÃ¡n SalePrice ÄÃ£ chuáº©n hoÃ¡ Äá» ná»p lÃªn leaderboard.","updatedAt":"Cáº­p nháº­t cÃ¹ng láº§n cháº¡y notebook gáº§n nháº¥t."},{"name":"feature_importance.png","size":"7.89 kB","type":"png","description":"Biá»u Äá» táº§m quan trá»ng cá»§a Äáº·c trÆ°ng ÄÆ°á»£c váº½ tá»« inspector.","updatedAt":"Cáº­p nháº­t cÃ¹ng láº§n cháº¡y notebook gáº§n nháº¥t."}]}$$,
+    $${"status":"success","statusMessage":"Notebook completed and exported submission_tfdf.csv","runtime":"00:01:24","accelerator":"CPU (2 cores)","environment":{"name":"Kaggle Python 3.7 Â· TPU disabled","linkLabel":"MÃ´i trÆ°á»ng notebook","linkUrl":"https://www.kaggle.com/code/gusthema/house-prices-prediction-using-tfdf/settings"},"outputSize":"42.17 kB","downloadUrl":"https://www.kaggle.com/code/gusthema/house-prices-prediction-using-tfdf/log","entries":[{"time":"0.0s","step":1,"message":"[KaggleKernel] Starting execution in public modeâ¦"},{"time":"2.4s","step":2,"message":"Installing tensorflow-decision-forests==1.8.1"},{"time":"19.8s","step":3,"message":"Importing libraries and loading dataset (1,460 rows, 81 columns)"},{"time":"48.2s","step":4,"message":"Training RandomForestModel with 300 treesâ¦"},{"time":"71.5s","step":5,"message":"Out-of-bag evaluation: RMSE 0.123, RÂ² 0.91"},{"time":"83.9s","step":6,"message":"Writing submission_tfdf.csv and feature_importance.png to /kaggle/working"}]}$$,
+    $${"total":4,"appreciationTotal":2,"comments":[{"id":"mustafa-emre-gok","author":{"name":"Mustafa Emre GÃ¶k","avatarUrl":"https://i.pravatar.cc/120?img=48"},"postedAgo":"ÄÄng 4 thÃ¡ng trÆ°á»c","version":"Version 2 of 2","content":"Notebook ráº¥t há»¯u Ã­ch, rÃµ rÃ ng tá»«ng bÆ°á»c. Cáº£m Æ¡n tÃ¡c giáº£!","likes":5,"reactions":[{"type":"heart","count":1},{"type":"celebrate","count":1}],"replies":[{"id":"gusthema","author":{"name":"Gusthema","avatarUrl":"https://i.pravatar.cc/120?img=27"},"postedAgo":"ÄÄng 3 thÃ¡ng trÆ°á»c","version":"Version 2 of 2","content":"Cáº£m Æ¡n báº¡n ÄÃ£ ghÃ© xem vÃ  pháº£n há»i!","likes":2}]},{"id":"tamanna-fardusy","author":{"name":"Tamanna Fardusy","avatarUrl":"https://i.pravatar.cc/120?img=25"},"postedAgo":"ÄÄng 2 nÄm trÆ°á»c","version":"Version 2 of 2","content":"ÄÃºng thá»© mÃ¬nh cáº§n Äá» nháº­p mÃ´n Decision Forests.","likes":6,"reactions":[{"type":"heart","count":3}]}]}$$
   ),
   (
     'torch',
     'lap-trinh-tre-2025-final',
-    $${"id":"torch","title":"House price prediction - PyTorch và TensorFlow","author":"Jenny Kim","updatedAt":"Cập nhật 1 ngày trước","comments":0,"score":"3.4k","visibility":["all","shared"],"avatarUrl":"https://i.pravatar.cc/120?img=24","competition":"House Prices - Advanced Regression Techniques","views":"25,301 lượt xem","votes":"3,412","runtime":"32s","language":"Python","tags":["PyTorch","TensorFlow","Ensemble"],"summary":"So sánh hai pipeline PyTorch và TensorFlow với cùng preprocessing để đánh giá hiệu quả.","sections":[{"id":"overview","heading":"Overview","type":"markdown","content":"Thiết lập hai pipeline độc lập, sau đó ensemble kết quả dự đoán."},{"id":"imports","heading":"Imports","type":"code","language":"python","content":"import torch\nfrom torch import nn\nimport tensorflow as tf\nimport pandas as pd"},{"id":"training-loop","heading":"Training loops","type":"code","language":"python","content":"# PyTorch training loop (simplified)\nfor epoch in range(25):\n    optimizer.zero_grad()\n    preds = model(batch_x)\n    loss = criterion(preds, batch_y)\n    loss.backward()\n    optimizer.step()"}],"collaborators":[{"name":"Jenny Kim","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=24"}]}$$,
+    $${"id":"torch","title":"House price prediction - PyTorch vÃ  TensorFlow","author":"Jenny Kim","updatedAt":"Cáº­p nháº­t 1 ngÃ y trÆ°á»c","comments":0,"score":"3.4k","visibility":["all","shared"],"avatarUrl":"https://i.pravatar.cc/120?img=24","competition":"House Prices - Advanced Regression Techniques","views":"25,301 lÆ°á»£t xem","votes":"3,412","runtime":"32s","language":"Python","tags":["PyTorch","TensorFlow","Ensemble"],"summary":"So sÃ¡nh hai pipeline PyTorch vÃ  TensorFlow vá»i cÃ¹ng preprocessing Äá» ÄÃ¡nh giÃ¡ hiá»u quáº£.","sections":[{"id":"overview","heading":"Overview","type":"markdown","content":"Thiáº¿t láº­p hai pipeline Äá»c láº­p, sau ÄÃ³ ensemble káº¿t quáº£ dá»± ÄoÃ¡n."},{"id":"imports","heading":"Imports","type":"code","language":"python","content":"import torch\nfrom torch import nn\nimport tensorflow as tf\nimport pandas as pd"},{"id":"training-loop","heading":"Training loops","type":"code","language":"python","content":"# PyTorch training loop (simplified)\nfor epoch in range(25):\n    optimizer.zero_grad()\n    preds = model(batch_x)\n    loss = criterion(preds, batch_y)\n    loss.backward()\n    optimizer.step()"}],"collaborators":[{"name":"Jenny Kim","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=24"}]}$$,
     $${"dataset":"House Prices - Advanced Regression Techniques","totalSize":"957.39 kB"}$$,
     $${[{"name":"data_description.txt","size":"13.37 kB","type":"text","isActive":true},{"name":"sample_submission.csv","size":"1.31 kB","type":"csv"},{"name":"test.csv","size":"270.56 kB","type":"csv"},{"name":"train.csv","size":"671.15 kB","type":"csv"}]}$$,
-    $${[{"name":"train.csv","description":"Training data · 1,460 rows · 81 columns (Id + SalePrice + features)","size":"671.15 kB"},{"name":"test.csv","description":"Test data · 1,458 rows · 80 feature columns (no SalePrice)","size":"270.56 kB"},{"name":"sample_submission.csv","description":"Submission template with example predictions","size":"1.31 kB"}]}$$,
+    $${[{"name":"train.csv","description":"Training data Â· 1,460 rows Â· 81 columns (Id + SalePrice + features)","size":"671.15 kB"},{"name":"test.csv","description":"Test data Â· 1,458 rows Â· 80 feature columns (no SalePrice)","size":"270.56 kB"},{"name":"sample_submission.csv","description":"Submission template with example predictions","size":"1.31 kB"}]}$$,
     $$'MSZoning: Identifies the general zoning classification of the sale.\n\nRL  Residential Low Density\nRM  Residential Medium Density\nC (all)  Commercial\nFV  Floating Village Residential\nRH  Residential High Density'$$,
-    $${"description":"Hai file submission được ensemble từ mô hình PyTorch và TensorFlow.","command":"kaggle kernels output jenny-kim/house-price-prediction-dual-pipeline -p /tmp/output","destinationHint":"Sử dụng đường dẫn thư mục rỗng trước khi tải về để tránh ghi đè.","lastUpdated":"Xuất lần cuối: 4 ngày trước","totalSize":"88.4 kB","files":[{"name":"torch_submission.csv","size":"44.1 kB","type":"csv","description":"Kết quả dự đoán từ mô hình PyTorch Lightning.","updatedAt":"Cập nhật lần build gần nhất."},{"name":"tf_submission.csv","size":"44.3 kB","type":"csv","description":"Kết quả dự đoán từ mô hình TensorFlow.","updatedAt":"Cập nhật lần build gần nhất."}]}$$,
-    $${"status":"running","statusMessage":"Queued for execution on GPU - expected start in ~2 minutes","runtime":"—","accelerator":"GPU T4 (requested)","environment":{"name":"Kaggle Python 3.10 · PyTorch / TensorFlow","linkLabel":"Thông tin môi trường","linkUrl":"https://www.kaggle.com/code/jenny-kim/house-price-prediction-dual-pipeline/settings"},"outputSize":"—","entries":[{"time":"0.0s","step":1,"message":"Notebook queued. Waiting for available GPU worker…"}]}$$,
+    $${"description":"Hai file submission ÄÆ°á»£c ensemble tá»« mÃ´ hÃ¬nh PyTorch vÃ  TensorFlow.","command":"kaggle kernels output jenny-kim/house-price-prediction-dual-pipeline -p /tmp/output","destinationHint":"Sá»­ dá»¥ng ÄÆ°á»ng dáº«n thÆ° má»¥c rá»ng trÆ°á»c khi táº£i vá» Äá» trÃ¡nh ghi ÄÃ¨.","lastUpdated":"Xuáº¥t láº§n cuá»i: 4 ngÃ y trÆ°á»c","totalSize":"88.4 kB","files":[{"name":"torch_submission.csv","size":"44.1 kB","type":"csv","description":"Káº¿t quáº£ dá»± ÄoÃ¡n tá»« mÃ´ hÃ¬nh PyTorch Lightning.","updatedAt":"Cáº­p nháº­t láº§n build gáº§n nháº¥t."},{"name":"tf_submission.csv","size":"44.3 kB","type":"csv","description":"Káº¿t quáº£ dá»± ÄoÃ¡n tá»« mÃ´ hÃ¬nh TensorFlow.","updatedAt":"Cáº­p nháº­t láº§n build gáº§n nháº¥t."}]}$$,
+    $${"status":"running","statusMessage":"Queued for execution on GPU - expected start in ~2 minutes","runtime":"â","accelerator":"GPU T4 (requested)","environment":{"name":"Kaggle Python 3.10 Â· PyTorch / TensorFlow","linkLabel":"ThÃ´ng tin mÃ´i trÆ°á»ng","linkUrl":"https://www.kaggle.com/code/jenny-kim/house-price-prediction-dual-pipeline/settings"},"outputSize":"â","entries":[{"time":"0.0s","step":1,"message":"Notebook queued. Waiting for available GPU workerâ¦"}]}$$,
     NULL
   ),
   (
     'vision-baseline',
     'private-ml-sprint',
-    $${"id":"vision-baseline","title":"PCB Vision Baseline - YOLOv8","author":"Lan Anh","updatedAt":"Cập nhật 2 ngày trước","comments":8,"score":"2.6k","visibility":["all","yours"],"avatarUrl":"https://i.pravatar.cc/120?img=70","competition":"PRIVATE - AI LAB SPRINT 2025","views":"9,420 lượt xem","votes":"1,204","runtime":"11m 24s","language":"Python","tags":["YOLOv8","Computer Vision","MLOps"],"summary":"Baseline chuẩn hoá pipeline huấn luyện YOLOv8 trên dữ liệu lỗi PCB với augmentations và metrics nội bộ.","sections":[{"id":"setup","heading":"Thiết lập môi trường","type":"code","language":"python","content":"!pip install ultralytics==8.1.0\nimport yaml\nfrom ultralytics import YOLO"},{"id":"train","heading":"Huấn luyện mô hình","type":"code","language":"python","content":"model = YOLO('yolov8m.yaml')\nmodel.train(data='pcb.yaml', epochs=80, imgsz=1024, batch=8, device=0)"},{"id":"export","heading":"Xuất mô hình","type":"markdown","content":"Sau khi đạt mAP 0.956, export sang onnx để phục vụ inference thời gian thực."}],"collaborators":[{"name":"Lan Anh","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=70"},{"name":"Huyền Lab","role":"Evaluator","avatarUrl":"https://i.pravatar.cc/120?img=72"}]}$$,
+    $${"id":"vision-baseline","title":"PCB Vision Baseline - YOLOv8","author":"Lan Anh","updatedAt":"Cáº­p nháº­t 2 ngÃ y trÆ°á»c","comments":8,"score":"2.6k","visibility":["all","yours"],"avatarUrl":"https://i.pravatar.cc/120?img=70","competition":"PRIVATE - AI LAB SPRINT 2025","views":"9,420 lÆ°á»£t xem","votes":"1,204","runtime":"11m 24s","language":"Python","tags":["YOLOv8","Computer Vision","MLOps"],"summary":"Baseline chuáº©n hoÃ¡ pipeline huáº¥n luyá»n YOLOv8 trÃªn dá»¯ liá»u lá»i PCB vá»i augmentations vÃ  metrics ná»i bá».","sections":[{"id":"setup","heading":"Thiáº¿t láº­p mÃ´i trÆ°á»ng","type":"code","language":"python","content":"!pip install ultralytics==8.1.0\nimport yaml\nfrom ultralytics import YOLO"},{"id":"train","heading":"Huáº¥n luyá»n mÃ´ hÃ¬nh","type":"code","language":"python","content":"model = YOLO('yolov8m.yaml')\nmodel.train(data='pcb.yaml', epochs=80, imgsz=1024, batch=8, device=0)"},{"id":"export","heading":"Xuáº¥t mÃ´ hÃ¬nh","type":"markdown","content":"Sau khi Äáº¡t mAP 0.956, export sang onnx Äá» phá»¥c vá»¥ inference thá»i gian thá»±c."}],"collaborators":[{"name":"Lan Anh","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=70"},{"name":"Huyá»n Lab","role":"Evaluator","avatarUrl":"https://i.pravatar.cc/120?img=72"}]}$$,
     $${"dataset":"PCB Defect Detection Dataset","totalSize":"45.8 GB"}$$,
     $${[{"name":"pcb_train_manifest.json","size":"1.2 MB","type":"text","isActive":true},{"name":"pcb_annotations.csv","size":"4.3 MB","type":"csv"},{"name":"class_mapping.csv","size":"6 KB","type":"csv"}]}$$,
-    $${[{"name":"train-tiles.zip","description":"Ảnh train đã lát gạch 1024x1024 kèm label defect/no-defect.","size":"36.5 GB"},{"name":"val-tiles.zip","description":"Ảnh validation cân bằng từng lớp lỗi.","size":"7.1 GB"}]}$$,
-    $$'DefectClass,Description\nscratch,Tách lớp bề mặt\nmissing_component,Thiếu linh kiện\nmisalignment,Lệch chân hàn'$$,
-    $${"description":"Model checkpoint và báo cáo metrics cho sprint vòng 2.","command":"aws s3 cp s3://ai-lab-private/ml-sprint-2025/outputs/vision-baseline ./outputs --recursive","destinationHint":"Yêu cầu quyền IAM ai-lab để tải về.","lastUpdated":"Xuất lần cuối: 1 ngày trước","totalSize":"212 MB","files":[{"name":"yolov8m-pcb.pt","size":"209 MB","type":"zip","description":"Checkpoint cuối cùng với mAP 0.956.","updatedAt":"12 giờ trước"},{"name":"metrics.json","size":"36 KB","type":"txt","description":"Chi tiết precision/recall theo lớp.","updatedAt":"12 giờ trước"}]}$$,
-    $${"status":"success","statusMessage":"Training finished - best mAP 0.956","runtime":"01:11:35","accelerator":"NVIDIA A100","environment":{"name":"Internal Kubeflow · PyTorch 2.2","linkLabel":"Xem job","linkUrl":"https://kubeflow.ai-lab/jobs/vision-baseline"},"outputSize":"1.2 GB","downloadUrl":null,"entries":[{"time":"00:05","step":1,"message":"Mounting S3 dataset shards…"},{"time":"07:42","step":58,"message":"Epoch 10/80: mAP 0.912 (best so far)"},{"time":"61:27","step":456,"message":"Exporting best weights to /mnt/output"}]}$$,
-    $${"total":3,"appreciationTotal":1,"comments":[{"id":"huyennn.lab","author":{"name":"Huyền Lab","avatarUrl":"https://i.pravatar.cc/120?img=72"},"postedAgo":"Đăng 20 giờ trước","version":"v4","content":"Baseline ngon, suggest thử batch size 16 xem tốc độ inference cải thiện không.","likes":2}]}$$
+    $${[{"name":"train-tiles.zip","description":"áº¢nh train ÄÃ£ lÃ¡t gáº¡ch 1024x1024 kÃ¨m label defect/no-defect.","size":"36.5 GB"},{"name":"val-tiles.zip","description":"áº¢nh validation cÃ¢n báº±ng tá»«ng lá»p lá»i.","size":"7.1 GB"}]}$$,
+    $$'DefectClass,Description\nscratch,TÃ¡ch lá»p bá» máº·t\nmissing_component,Thiáº¿u linh kiá»n\nmisalignment,Lá»ch chÃ¢n hÃ n'$$,
+    $${"description":"Model checkpoint vÃ  bÃ¡o cÃ¡o metrics cho sprint vÃ²ng 2.","command":"aws s3 cp s3://ai-lab-private/ml-sprint-2025/outputs/vision-baseline ./outputs --recursive","destinationHint":"YÃªu cáº§u quyá»n IAM ai-lab Äá» táº£i vá».","lastUpdated":"Xuáº¥t láº§n cuá»i: 1 ngÃ y trÆ°á»c","totalSize":"212 MB","files":[{"name":"yolov8m-pcb.pt","size":"209 MB","type":"zip","description":"Checkpoint cuá»i cÃ¹ng vá»i mAP 0.956.","updatedAt":"12 giá» trÆ°á»c"},{"name":"metrics.json","size":"36 KB","type":"txt","description":"Chi tiáº¿t precision/recall theo lá»p.","updatedAt":"12 giá» trÆ°á»c"}]}$$,
+    $${"status":"success","statusMessage":"Training finished - best mAP 0.956","runtime":"01:11:35","accelerator":"NVIDIA A100","environment":{"name":"Internal Kubeflow Â· PyTorch 2.2","linkLabel":"Xem job","linkUrl":"https://kubeflow.ai-lab/jobs/vision-baseline"},"outputSize":"1.2 GB","downloadUrl":null,"entries":[{"time":"00:05","step":1,"message":"Mounting S3 dataset shardsâ¦"},{"time":"07:42","step":58,"message":"Epoch 10/80: mAP 0.912 (best so far)"},{"time":"61:27","step":456,"message":"Exporting best weights to /mnt/output"}]}$$,
+    $${"total":3,"appreciationTotal":1,"comments":[{"id":"huyennn.lab","author":{"name":"Huyá»n Lab","avatarUrl":"https://i.pravatar.cc/120?img=72"},"postedAgo":"ÄÄng 20 giá» trÆ°á»c","version":"v4","content":"Baseline ngon, suggest thá»­ batch size 16 xem tá»c Äá» inference cáº£i thiá»n khÃ´ng.","likes":2}]}$$
   ),
   (
     'deployment-playbook',
     'private-ml-sprint',
-    $${"id":"deployment-playbook","title":"Deployment Playbook - Jetson Inference","author":"Ngọc Lê","updatedAt":"Cập nhật 10 giờ trước","comments":3,"score":"940","visibility":["all","shared"],"avatarUrl":"https://i.pravatar.cc/120?img=74","competition":"PRIVATE - AI LAB SPRINT 2025","views":"4,102 lượt xem","votes":"612","runtime":"6m 40s","language":"Python","tags":["Deployment","MLOps","Jetson"],"summary":"Playbook triển khai mô hình nhận diện lỗi lên NVIDIA Jetson với TensorRT và giám sát Prometheus.","sections":[{"id":"convert","heading":"Chuyển đổi TensorRT","type":"code","language":"python","content":"import tensorrt as trt\nimport onnx\n\nonnx_path = 'runs/detect/train/weights/best.onnx'\nengine_path = 'runs/engine/best.plan'"},{"id":"docker","heading":"Dockerfile sản xuất","type":"markdown","content":"Dockerfile sử dụng L4T-base, cài TensorRT runtime và stream inference qua gRPC."},{"id":"monitor","heading":"Giám sát","type":"markdown","content":"Prometheus exporter theo dõi FPS, latency, GPU utilisation và gửi cảnh báo Slack."}],"collaborators":[{"name":"Ngọc Lê","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=74"},{"name":"AI Ops Team","role":"Reviewer"}]}$$,
+    $${"id":"deployment-playbook","title":"Deployment Playbook - Jetson Inference","author":"Ngá»c LÃª","updatedAt":"Cáº­p nháº­t 10 giá» trÆ°á»c","comments":3,"score":"940","visibility":["all","shared"],"avatarUrl":"https://i.pravatar.cc/120?img=74","competition":"PRIVATE - AI LAB SPRINT 2025","views":"4,102 lÆ°á»£t xem","votes":"612","runtime":"6m 40s","language":"Python","tags":["Deployment","MLOps","Jetson"],"summary":"Playbook triá»n khai mÃ´ hÃ¬nh nháº­n diá»n lá»i lÃªn NVIDIA Jetson vá»i TensorRT vÃ  giÃ¡m sÃ¡t Prometheus.","sections":[{"id":"convert","heading":"Chuyá»n Äá»i TensorRT","type":"code","language":"python","content":"import tensorrt as trt\nimport onnx\n\nonnx_path = 'runs/detect/train/weights/best.onnx'\nengine_path = 'runs/engine/best.plan'"},{"id":"docker","heading":"Dockerfile sáº£n xuáº¥t","type":"markdown","content":"Dockerfile sá»­ dá»¥ng L4T-base, cÃ i TensorRT runtime vÃ  stream inference qua gRPC."},{"id":"monitor","heading":"GiÃ¡m sÃ¡t","type":"markdown","content":"Prometheus exporter theo dÃµi FPS, latency, GPU utilisation vÃ  gá»­i cáº£nh bÃ¡o Slack."}],"collaborators":[{"name":"Ngá»c LÃª","role":"Owner","avatarUrl":"https://i.pravatar.cc/120?img=74"},{"name":"AI Ops Team","role":"Reviewer"}]}$$,
     $${"dataset":"PCB Vision Deployment Artifacts","totalSize":"3.6 GB"}$$,
     $${[{"name":"docker/Dockerfile","size":"4.1 KB","type":"text","isActive":true},{"name":"monitoring/prometheus.yaml","size":"2.5 KB","type":"text"}]}$$,
     $${[{"name":"onnx-runtime-bundle.tar.gz","description":"Bundle TensorRT + runtime libs cho Jetson Xavier NX.","size":"3.6 GB"}]}$$,
     $$'FROM nvcr.io/nvidia/l4t-base:r35.3.1\nRUN apt-get update && apt-get install -y python3-pip\nCOPY . /app'$$,
     NULL,
     NULL,
-    $${"total":2,"appreciationTotal":0,"comments":[{"id":"ai-ops-team","author":{"name":"AI Ops Team"},"postedAgo":"Đăng 5 giờ trước","version":"v2","content":"Đã sync vào runbook, cần bổ sung phần auto-scaling metrics.","likes":1}]}$$
+    $${"total":2,"appreciationTotal":0,"comments":[{"id":"ai-ops-team","author":{"name":"AI Ops Team"},"postedAgo":"ÄÄng 5 giá» trÆ°á»c","version":"v2","content":"ÄÃ£ sync vÃ o runbook, cáº§n bá» sung pháº§n auto-scaling metrics.","likes":1}]}$$
   );
 
 COMMIT;
+
