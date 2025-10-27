@@ -1,46 +1,38 @@
 import { buildResponse } from '@/exceptions/api'
-import { ChallengeLeaderboardTeamService } from '@/module/challenges/services/ChallengeLeaderboardTeamService'
+import { ChallengeLeaderboardService } from '@/module/challenges/services/ChallengeLeaderboardService'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 
-interface ChallengeLeaderboardTeamMemberDto {
-  name: string
-  avatarUrl?: string
-}
-
-interface ChallengeLeaderboardTeamDto {
+interface ChallengeLeaderboardEntryDto {
   rank: number
-  team: string
-  teamAvatarUrl?: string | null
-  members: ChallengeLeaderboardTeamMemberDto[]
-  score: string
-  entries: number
+  displayName: string
+  avatarUrl?: string | null
+  score?: string | null
+  entries?: number | null
   lastSubmission?: string | null
   joined?: string | null
 }
 
-const toLeaderboardTeamDto = (team: {
+const toLeaderboardEntryDto = (entry: {
   rank: number
-  teamName: string
-  teamAvatarUrl?: string | null
-  members: ChallengeLeaderboardTeamMemberDto[]
-  score: string
-  entries: number
+  displayName: string
+  avatarUrl?: string | null
+  score?: string | null
+  entries?: number | null
   lastSubmission?: string | null
   joined?: string | null
-}): ChallengeLeaderboardTeamDto => ({
-  rank: team.rank,
-  team: team.teamName,
-  teamAvatarUrl: team.teamAvatarUrl ?? null,
-  members: team.members ?? [],
-  score: team.score,
-  entries: team.entries ?? 0,
-  lastSubmission: team.lastSubmission ?? null,
-  joined: team.joined ?? null
+}): ChallengeLeaderboardEntryDto => ({
+  rank: entry.rank,
+  displayName: entry.displayName,
+  avatarUrl: entry.avatarUrl ?? null,
+  score: entry.score ?? null,
+  entries: entry.entries ?? null,
+  lastSubmission: entry.lastSubmission ?? null,
+  joined: entry.joined ?? null
 })
 
 export class ChallengeLeaderboardController {
-  private readonly leaderboardService = new ChallengeLeaderboardTeamService()
+  private readonly leaderboardService = new ChallengeLeaderboardService()
 
   public getLeaderboard = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -52,7 +44,7 @@ export class ChallengeLeaderboardController {
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
         message: RESPONSE.CHALLENGE.LEADERBOARD_FETCHED ?? RESPONSE.CHALLENGE.DETAIL_FETCHED,
-        data: entries.map(toLeaderboardTeamDto)
+        data: entries.map(toLeaderboardEntryDto)
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch leaderboard'
