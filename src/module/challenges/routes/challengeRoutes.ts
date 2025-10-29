@@ -18,6 +18,7 @@ const leaderboardController = new ChallengeLeaderboardController()
 const rulesController = new ChallengeRulesController()
 const submissionController = new ChallengeSubmissionController()
 
+router.post('/', challengeController.createChallenge)
 router.get('/', challengeController.listChallenges)
 router.get('/:id/overview', overviewController.getOverview)
 router.get('/:id/data', dataController.getData)

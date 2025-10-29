@@ -1,8 +1,14 @@
 -- Database initialization script
 -- This script will be automatically executed when PostgreSQL container starts
 
+-- Set client encoding to UTF-8
+SET client_encoding = 'UTF8';
+
 -- Connect to the database
 \c appdb;
+
+-- Ensure database encoding is UTF-8
+SET client_encoding = 'UTF8';
 
 BEGIN;
 

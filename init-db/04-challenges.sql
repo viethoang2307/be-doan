@@ -33,6 +33,7 @@ CREATE TABLE challenge (
     end_date DATE,
     status challenge_status NOT NULL,
     is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     overview_content JSONB,
     data_resources JSONB,
     rules_content JSONB,

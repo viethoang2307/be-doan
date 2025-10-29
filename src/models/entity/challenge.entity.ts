@@ -7,7 +7,8 @@ import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
-import { Column, CreateDateColumn, Entity, Index, OneToMany, PrimaryColumn, UpdateDateColumn } from 'typeorm'
+import { UserEntity } from '@/models/entity/user.entity'
+import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryColumn, UpdateDateColumn } from 'typeorm'
 
 export enum ChallengeStatus {
   ONGOING = 'ongoing',
@@ -21,13 +22,12 @@ export interface ChallengeOverviewContent {
   overviewParagraphs: string[]
   descriptionParagraphs: string[]
   evaluationCriteria: Array<{ title: string; weight?: string; description: string }>
-  awards: Array<{ title: string; prize: string; description: string }>
+  awards: { first: number; second: number; third: number }
   verification: { required: boolean; message: string; cta: string }
   host: string
   prizePool: string
   startDate: string
   closeDate: string
-  mergerDate: string
 }
 
 export interface ChallengeDataResources {
@@ -89,6 +89,13 @@ export class Challenge {
   @Index('idx_challenge_is_featured')
   @Column({ name: 'is_featured', type: 'boolean', default: false })
   isFeatured: boolean
+
+  @Column({ name: 'created_by', type: 'int', nullable: true })
+  createdBy?: number
+
+  @ManyToOne(() => UserEntity, { nullable: true })
+  @JoinColumn({ name: 'created_by' })
+  creator?: UserEntity
 
   @Column({ name: 'overview_content', type: 'jsonb', nullable: true })
   overviewContent?: ChallengeOverviewContent | null

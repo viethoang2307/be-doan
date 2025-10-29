@@ -29,6 +29,7 @@ export abstract class Payload<T> {
 }
 export function buildResponse<T>(res: Response, payload: Payload<T>) {
   const responsePayload = { ...defaultPayload, ...payload }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
   return res.status(responsePayload.statusCode || HTTP_STATUS.OK).json(responsePayload)
 }
 export function createMetadata(meta: IMeta): IMeta {

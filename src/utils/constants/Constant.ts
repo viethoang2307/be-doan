@@ -1,6 +1,7 @@
 // Các hằng số dùng chung trong dự án
 const HTTP_STATUS = {
   OK: 200,
+  CREATED: 201,
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
@@ -44,6 +45,7 @@ const RESPONSE = {
   CHALLENGE: {
     LIST_FETCHED: 'Lấy danh sách thử thách thành công',
     DETAIL_FETCHED: 'Lấy thông tin thử thách thành công',
+    CREATED: 'Tạo thử thách thành công',
     NOT_FOUND: 'Không tìm thấy thử thách',
     OVERVIEW_FETCHED: 'Lấy thông tin tổng quan thử thách thành công',
     OVERVIEW_NOT_FOUND: 'Không tìm thấy tổng quan thử thách',

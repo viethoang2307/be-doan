@@ -6,7 +6,7 @@ import {
   ChallengeRulesContent,
   ChallengeStatus
 } from '@/models/entity/challenge.entity'
-import { ChallengeService } from '@/module/challenges/services/ChallengeService'
+import { ChallengeService, CreateChallengeDto } from '@/module/challenges/services/ChallengeService'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 
@@ -106,6 +106,86 @@ export class ChallengeController {
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch challenge'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public createChallenge = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const body = req.body as Partial<CreateChallengeDto>
+      
+      // Extract user ID from request (for now, from body; later from auth middleware)
+      const userId = (req as any).user?.id ?? body.createdBy
+
+      // Validate required fields
+      if (!body.id || !body.name || !body.description || !body.organizer) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Missing required fields: id, name, description, organizer'
+        })
+        return
+      }
+
+      // Use provided ID or generate from name
+      const slug = body.id || body.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
+
+      // Determine status based on dates
+      let status = body.status || ChallengeStatus.UPCOMING
+      if (body.startDate && body.endDate) {
+        const startDate = new Date(body.startDate)
+        const endDate = new Date(body.endDate)
+        const now = new Date()
+        if (now >= startDate && now <= endDate) {
+          status = ChallengeStatus.ONGOING
+        } else if (now > endDate) {
+          status = ChallengeStatus.ENDED
+        }
+      }
+
+      const createDto: CreateChallengeDto = {
+        id: slug,
+        name: body.name,
+        description: body.description,
+        organizer: body.organizer,
+        phase: body.phase,
+        bannerImage: body.bannerImage,
+        logo: body.logo,
+        tags: body.tags || [],
+        startDate: body.startDate,
+        endDate: body.endDate,
+        status,
+        isFeatured: body.isFeatured || false,
+        createdBy: userId,
+        overviewContent: body.overviewContent,
+        dataResources: body.dataResources,
+        rulesContent: body.rulesContent
+      }
+
+      const challenge = await this.challengeService.createChallenge(createDto)
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.CREATED,
+        message: RESPONSE.CHALLENGE.CREATED,
+        data: toChallengeDto(challenge)
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to create challenge'
+      
+      // Handle duplicate key error
+      if (message.includes('duplicate key') || message.includes('already exists')) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.CONFLICT,
+          message: 'Challenge with this ID already exists'
+        })
+        return
+      }
+
       buildResponse(res, {
         success: false,
         statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,

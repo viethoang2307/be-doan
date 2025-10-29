@@ -21,10 +21,10 @@ export interface ChallengeEvaluationCriterion {
   description: string
 }
 
-export interface ChallengeAward {
-  title: string
-  prize: string
-  description: string
+export interface ChallengeAwards {
+  first: number
+  second: number
+  third: number
 }
 
 @Entity({ name: 'challenge_overview' })
@@ -53,8 +53,8 @@ export class ChallengeOverview {
   @Column({ name: 'evaluation_criteria', type: 'jsonb', default: () => "'[]'::jsonb" })
   evaluationCriteria: ChallengeEvaluationCriterion[]
 
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  awards: ChallengeAward[]
+  @Column({ type: 'jsonb', default: () => "'{\"first\":0,\"second\":0,\"third\":0}'::jsonb" })
+  awards: ChallengeAwards
 
   @Column({ type: 'jsonb', nullable: true })
   verification?: ChallengeVerificationInfo | null
@@ -70,9 +70,6 @@ export class ChallengeOverview {
 
   @Column({ name: 'close_date', type: 'text', nullable: true })
   closeDate?: string | null
-
-  @Column({ name: 'merger_date', type: 'text', nullable: true })
-  mergerDate?: string | null
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date

@@ -5,6 +5,8 @@ import { seedChallenges } from '@/seeds/challenges.seed'
 export const connectDB = async () => {
   try {
     await AppDataSource.initialize()
+    // Set client encoding to UTF-8 after connection
+    await AppDataSource.query("SET client_encoding TO 'UTF8'")
     await ensureChallengeSchema()
     await seedChallenges()
     console.log('✅ Postgres SQL connected!')
@@ -37,6 +39,7 @@ const ensureChallengeSchema = async () => {
       end_date DATE,
       status challenge_status NOT NULL,
       is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       overview_content JSONB,
       data_resources JSONB,
       rules_content JSONB,
@@ -69,7 +72,6 @@ const ensureChallengeSchema = async () => {
       prize_pool TEXT,
       start_date TEXT,
       close_date TEXT,
-      merger_date TEXT,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )`,
@@ -153,7 +155,46 @@ const ensureChallengeSchema = async () => {
     `CREATE INDEX IF NOT EXISTS idx_challenge_rules_challenge ON challenge_rules (challenge_id)`,
     `ALTER TABLE IF EXISTS challenge ADD COLUMN IF NOT EXISTS overview_content JSONB`,
     `ALTER TABLE IF EXISTS challenge ADD COLUMN IF NOT EXISTS data_resources JSONB`,
-    `ALTER TABLE IF EXISTS challenge ADD COLUMN IF NOT EXISTS rules_content JSONB`
+    `ALTER TABLE IF EXISTS challenge ADD COLUMN IF NOT EXISTS rules_content JSONB`,
+    `ALTER TABLE IF EXISTS challenge ADD COLUMN IF NOT EXISTS created_by INTEGER`,
+    `DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_created_by_fkey'
+      ) THEN
+        -- Foreign key already exists, do nothing
+        NULL;
+      ELSE
+        -- Add foreign key constraint if column exists and users table exists
+        IF EXISTS (
+          SELECT 1 
+          FROM information_schema.columns 
+          WHERE table_name = 'challenge' 
+          AND column_name = 'created_by'
+        ) AND EXISTS (
+          SELECT 1 
+          FROM information_schema.tables 
+          WHERE table_name = 'users'
+        ) THEN
+          ALTER TABLE challenge 
+          ADD CONSTRAINT challenge_created_by_fkey 
+          FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+        END IF;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_overview' 
+        AND column_name = 'merger_date'
+      ) THEN
+        ALTER TABLE challenge_overview DROP COLUMN merger_date;
+      END IF;
+    END $$`
   ]
 
   for (const statement of statements) {
