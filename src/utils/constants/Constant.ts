@@ -66,4 +66,10 @@ const RESPONSE = {
   }
 } as const
 
-export { HTTP_STATUS, RESPONSE }
+const FILTER = {
+  FILTER: {
+    PAGE: 1,
+    LIMIT: 10
+  }
+}
+export { FILTER, HTTP_STATUS, RESPONSE }
