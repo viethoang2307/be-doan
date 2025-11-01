@@ -1,12 +1,18 @@
+// @ts-nocheck
+/* eslint-disable */
+// prettier-ignore
+import "reflect-metadata";
+/* eslint-enable */
+
 import { buildResponse } from '@/exceptions/api'
 import { UserEntity } from '@/models/entity/user.entity'
+import authRoutes from '@/module/auth/routes/auth.route'
 import { connectDB } from '@/repository/db'
 import { userRepository } from '@/repository/repository'
 import cors from 'cors'
 import express, { Request, Response } from 'express'
-import 'reflect-metadata'
 const app = express()
-const port = process.env.PORT
+const port = process.env.PORT || 8080
 
 // Middleware
 app.use(cors())
@@ -19,7 +25,7 @@ app.get('/', (req: Request, res: Response) => {
 })
 // Email routes
 // app.use('/api/v1/', emailRoutes);
-
+app.use('', authRoutes)
 // Error middleware
 // app.use((err: any, req: any, res: any, next: any) => {
 //   console.log(err);
