@@ -16,8 +16,11 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 120 })
   displayName: string
 
-  @Column({ type: 'varchar', length: 255 })
+  @Column({ nullable: true })
   passwordHash: string
+
+  @Column({ type: 'varchar', length: 255 })
+  avatar: string
 
   @OneToMany(() => OrgMemberEntity, (m) => m.user)
   orgMembers: OrgMemberEntity[]

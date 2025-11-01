@@ -1,19 +1,26 @@
+import { auth } from '@/firebase/firebaseAdmin'
 import { UserEntity } from '@/models/entity/user.entity'
-import { JWTService } from '@/module/auth/services/jwt.service'
-import { UserService } from '@/module/auth/services/user.service'
-import { inject, injectable } from 'tsyringe'
+import { userRepository } from '@/repository/repository'
+import { ILoginOAuth } from '@/types/index'
+import { injectable } from 'tsyringe'
 @injectable()
 export class AuthService {
-  constructor(
-    @inject(JWTService) private authService: JWTService, // <-- inject AuthService
-    @inject(UserService) private userService: UserService // <-- inject UserService
-  ) {}
-
-  async login(user: UserEntity) {
+  public async loginOAuth(authData: ILoginOAuth) {
     try {
-      const checkUser: UserEntity = await this.userService.getUserOrThrow({ email: user.email })
-      const accessToken: string = this.authService.generateAccessToken(checkUser)
-      const refreshToken: string = this.authService.generateRefreshToken(checkUser)
-    } catch (error) {}
+      const decodedToken = await auth.verifyIdToken(authData.idToken)
+      const dataUser = await auth.getUser(decodedToken.uid)
+      const existingUser = await userRepository.findOneBy({ email: dataUser.email! })
+      if (existingUser) return existingUser
+      const newUser: UserEntity = userRepository.create({
+        displayName: dataUser.displayName,
+        email: dataUser.email,
+        avatar: dataUser.photoURL
+      })
+      return await userRepository.save(newUser)
+    } catch (error) {
+      // Log lỗi chi tiết
+      console.error('OAuth login error:', error)
+      throw new Error('Unauthorized')
+    }
   }
 }
