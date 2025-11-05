@@ -4,28 +4,32 @@
 import "reflect-metadata";
 /* eslint-enable */
 
-import { buildResponse } from '@/exceptions/api'
-import { UserEntity } from '@/models/entity/user.entity'
+import { swaggerSpec, swaggerUi } from '@/config/swagger'
 import authRoutes from '@/module/auth/routes/auth.route'
+import datasetRoutes from '@/module/dataset/routes/dataset.route'
 import { connectDB } from '@/repository/db'
-import { userRepository } from '@/repository/repository'
 import cors from 'cors'
-import express, { Request, Response } from 'express'
+import express from 'express'
+
 const app = express()
 const port = process.env.PORT || 8080
 
 // Middleware
 app.use(cors())
 app.use(express.json())
+
+// Swagger Documentation
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec))
 // Routes
-app.get('/', (req: Request, res: Response) => {
-  const user: UserEntity = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
-  userRepository.save(user)
-  buildResponse(res, { data: user, message: 'ok' })
-})
+// app.get('/', (req: Request, res: Response) => {
+//   const user: UserEntity = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
+//   userRepository.save(user)
+//   buildResponse(res, { data: user, message: 'ok' })
+// })
 // Email routes
 // app.use('/api/v1/', emailRoutes);
 app.use('', authRoutes)
+app.use('', datasetRoutes)
 // Error middleware
 // app.use((err: any, req: any, res: any, next: any) => {
 //   console.log(err);
