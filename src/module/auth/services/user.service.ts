@@ -1,5 +1,5 @@
 import { UserEntity } from '@/models/entity/user.entity'
-import { userRepository } from '@/repository/repository'
+import { userRepository } from '@/repository/userRepo/user.repository'
 import { RESPONSE } from '@/utils/constants/Constant'
 import { injectable } from 'tsyringe'
 @injectable()
