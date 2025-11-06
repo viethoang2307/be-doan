@@ -7,6 +7,9 @@ import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
+import { ChallengeEvaluationCriterion } from '@/models/entity/challengeEvaluationCriterion.entity'
+import { ChallengeDataFile } from '@/models/entity/challengeDataFile.entity'
+import { ChallengeParticipant } from '@/models/entity/challengeParticipant.entity'
 import { UserEntity } from '@/models/entity/user.entity'
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryColumn, UpdateDateColumn } from 'typeorm'
 
@@ -23,21 +26,24 @@ export interface ChallengeOverviewContent {
   descriptionParagraphs: string[]
   evaluationCriteria: Array<{ title: string; weight?: string; description: string }>
   awards: { first: number; second: number; third: number }
-  verification: { required: boolean; message: string; cta: string }
   host: string
   prizePool: string
   startDate: string
-  closeDate: string
 }
 
 export interface ChallengeDataResources {
   datasetDescription?: string
-  datasetFiles: Array<{ name: string; description: string }>
+  datasetFiles: Array<{
+    name: string
+    description: string
+    filePath?: string
+    fileSize?: number | null
+    fileType?: string | null
+  }>
   dataFields: Array<{ name: string; description: string }>
   dataExplorerFiles: Array<{ name: string; type: string; size: string }>
   summary: Array<{ label: string; value: string }>
   metadata: Array<{ label: string; value: string; href?: string }>
-  downloadCommand?: string
   banner?: { title: string; description: string; buttonLabel: string }
   actions?: { joinLabel?: string; downloadAllLabel?: string }
 }
@@ -71,9 +77,6 @@ export class Challenge {
 
   @Column({ type: 'text', array: true, default: () => 'ARRAY[]::text[]' })
   tags: string[]
-
-  @Column({ name: 'participants_count', type: 'int', default: 0 })
-  participantsCount: number
 
   @Column({ name: 'start_date', type: 'date', nullable: true })
   startDate?: string
@@ -165,4 +168,22 @@ export class Challenge {
     eager: false
   })
   submissions: ChallengeSubmission[]
+
+  @OneToMany(() => ChallengeEvaluationCriterion, (criterion) => criterion.challenge, {
+    cascade: false,
+    eager: false
+  })
+  evaluationCriteria: ChallengeEvaluationCriterion[]
+
+  @OneToMany(() => ChallengeDataFile, (dataFile) => dataFile.challenge, {
+    cascade: false,
+    eager: false
+  })
+  dataFiles: ChallengeDataFile[]
+
+  @OneToMany(() => ChallengeParticipant, (participant) => participant.challenge, {
+    cascade: false,
+    eager: false
+  })
+  participants: ChallengeParticipant[]
 }

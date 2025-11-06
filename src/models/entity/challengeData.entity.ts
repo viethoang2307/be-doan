@@ -12,6 +12,9 @@ import {
 export interface ChallengeDataFile {
   name: string
   description: string
+  filePath?: string
+  fileSize?: number | null
+  fileType?: string | null
 }
 
 export interface ChallengeDataField {
@@ -75,9 +78,6 @@ export class ChallengeData {
 
   @Column({ name: 'metadata', type: 'jsonb', default: () => "'[]'::jsonb" })
   metadata: ChallengeDataMetadataItem[]
-
-  @Column({ name: 'download_command', type: 'text', nullable: true })
-  downloadCommand?: string | null
 
   @Column({ name: 'banner', type: 'jsonb', nullable: true })
   banner?: ChallengeDataBanner | null

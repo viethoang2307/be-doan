@@ -6,7 +6,7 @@ import {
   ChallengeRulesContent,
   ChallengeStatus
 } from '@/models/entity/challenge.entity'
-import { ChallengeService, CreateChallengeDto } from '@/module/challenges/services/ChallengeService'
+import { ChallengeService, CreateChallengeDto, type ChallengeWithCount } from '@/module/challenges/services/ChallengeService'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 
@@ -30,6 +30,7 @@ interface ChallengeDto {
   endDate?: string | null
   status: ChallengeStatus
   isFeatured: boolean
+  hasJoined?: boolean
   leaderboard: ChallengeLeaderboardDto[]
   overviewContent?: ChallengeOverviewContent | null
   dataResources?: ChallengeDataResources | null
@@ -42,7 +43,7 @@ const toLeaderboardDto = (entry: Challenge['leaderboard'][number]): ChallengeLea
   rank: entry.rank
 })
 
-const toChallengeDto = (challenge: Challenge): ChallengeDto => ({
+const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean }): ChallengeDto => ({
   id: challenge.id,
   name: challenge.name,
   description: challenge.description,
@@ -51,11 +52,12 @@ const toChallengeDto = (challenge: Challenge): ChallengeDto => ({
   bannerImage: challenge.bannerImage ?? null,
   logo: challenge.logo ?? null,
   tags: challenge.tags ?? [],
-  participantsCount: challenge.participantsCount ?? 0,
+  participantsCount: challenge.participantsCount,
   startDate: challenge.startDate ?? null,
   endDate: challenge.endDate ?? null,
   status: challenge.status,
   isFeatured: challenge.isFeatured ?? false,
+  hasJoined: challenge.hasJoined,
   leaderboard: (challenge.leaderboard ?? []).map(toLeaderboardDto),
   overviewContent: challenge.overviewContent ?? null,
   dataResources: challenge.dataResources ?? null,
@@ -65,9 +67,10 @@ const toChallengeDto = (challenge: Challenge): ChallengeDto => ({
 export class ChallengeController {
   private readonly challengeService = new ChallengeService()
 
-  public listChallenges = async (_req: Request, res: Response): Promise<void> => {
+  public listChallenges = async (req: Request, res: Response): Promise<void> => {
     try {
-      const challenges = await this.challengeService.getAllChallenges()
+      const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
+      const challenges = await this.challengeService.getAllChallengesWithParticipation(userId)
       const data = challenges.map(toChallengeDto)
 
       buildResponse(res, {
@@ -88,6 +91,7 @@ export class ChallengeController {
   public getChallengeById = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = req.params
+      const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
       const challenge = await this.challengeService.getChallengeById(id)
 
       if (!challenge) {
@@ -99,10 +103,16 @@ export class ChallengeController {
         return
       }
 
+      // Check if user has joined
+      let hasJoined = false
+      if (userId) {
+        hasJoined = await this.challengeService.checkUserParticipation(userId, id)
+      }
+
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
         message: RESPONSE.CHALLENGE.DETAIL_FETCHED,
-        data: toChallengeDto(challenge)
+        data: toChallengeDto({ ...challenge, hasJoined })
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch challenge'
@@ -171,7 +181,7 @@ export class ChallengeController {
       buildResponse(res, {
         statusCode: HTTP_STATUS.CREATED,
         message: RESPONSE.CHALLENGE.CREATED,
-        data: toChallengeDto(challenge)
+        data: toChallengeDto({ ...challenge, participantsCount: 0 })
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to create challenge'

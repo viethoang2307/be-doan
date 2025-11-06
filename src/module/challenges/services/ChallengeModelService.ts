@@ -2,7 +2,7 @@ import {
   ChallengeModelItem,
   ChallengeModelMeta
 } from '@/models/entity/challengeModel.entity'
-import { getChallengeModelRepository } from '@/repository/repository'
+import { getChallengeModelRepository } from '@/repository/userRepo/user.repository'
 
 type ModelVisibilityFilter = 'yours' | 'shared'
 
