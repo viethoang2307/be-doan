@@ -1,10 +1,30 @@
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
-import { getChallengeOverviewRepository } from '@/repository/repository'
+import { getChallengeOverviewRepository, getChallengeEvaluationCriterionRepository } from '@/repository/userRepo/user.repository'
 
 export class ChallengeOverviewService {
   public async getChallengeOverview(challengeId: string): Promise<ChallengeOverview | null> {
     const repository = getChallengeOverviewRepository()
+    const criterionRepository = getChallengeEvaluationCriterionRepository()
 
-    return repository.findOne({ where: { challengeId } })
+    const overview = await repository.findOne({ where: { challengeId } })
+    
+    if (!overview) {
+      return null
+    }
+
+    // Fetch evaluation criteria from separate table
+    const criteria = await criterionRepository.find({
+      where: { challengeId },
+      order: { displayOrder: 'ASC' }
+    })
+
+    // Map to the expected format
+    overview.evaluationCriteria = criteria.map(c => ({
+      title: c.title,
+      description: c.description,
+      weight: c.weight ?? undefined
+    }))
+
+    return overview
   }
 }

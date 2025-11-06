@@ -67,11 +67,9 @@ const ensureChallengeSchema = async () => {
       description_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
       evaluation_criteria JSONB NOT NULL DEFAULT '[]'::jsonb,
       awards JSONB NOT NULL DEFAULT '[]'::jsonb,
-      verification JSONB,
       host TEXT,
       prize_pool TEXT,
       start_date TEXT,
-      close_date TEXT,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )`,
@@ -136,6 +134,45 @@ const ensureChallengeSchema = async () => {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS challenge_evaluation_criterion (
+      id SERIAL PRIMARY KEY,
+      challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
+      title VARCHAR(255) NOT NULL,
+      description TEXT NOT NULL,
+      weight VARCHAR(50),
+      max_score DECIMAL(10, 2) NOT NULL DEFAULT 100,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_evaluation_criterion_challenge ON challenge_evaluation_criterion (challenge_id)`,
+    `CREATE TABLE IF NOT EXISTS challenge_data_file (
+      id SERIAL PRIMARY KEY,
+      challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
+      file_name VARCHAR(255) NOT NULL,
+      file_path TEXT NOT NULL,
+      description TEXT,
+      file_size BIGINT,
+      file_type VARCHAR(100),
+      display_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_data_file_challenge ON challenge_data_file (challenge_id)`,
+    `CREATE TABLE IF NOT EXISTS challenge_participant (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      joined_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      withdrawn_at TIMESTAMP WITH TIME ZONE,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_participant_user_challenge ON challenge_participant (user_id, challenge_id)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_challenge_participant_unique ON challenge_participant (user_id, challenge_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_participant_challenge ON challenge_participant (challenge_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_participant_user ON challenge_participant (user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_challenge_status ON challenge (status)`,
     `CREATE INDEX IF NOT EXISTS idx_challenge_end_date ON challenge (end_date)`,
     `CREATE INDEX IF NOT EXISTS idx_challenge_is_featured ON challenge (is_featured) WHERE is_featured = TRUE`,
@@ -193,6 +230,72 @@ const ensureChallengeSchema = async () => {
         AND column_name = 'merger_date'
       ) THEN
         ALTER TABLE challenge_overview DROP COLUMN merger_date;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_overview' 
+        AND column_name = 'close_date'
+      ) THEN
+        ALTER TABLE challenge_overview DROP COLUMN close_date;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Rename old table to new table name with challenge_ prefix
+      -- Only rename if old table exists AND new table doesn't exist
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.tables 
+        WHERE table_name = 'evaluation_criterion'
+      ) AND NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.tables 
+        WHERE table_name = 'challenge_evaluation_criterion'
+      ) THEN
+        -- Drop old index if it exists
+        DROP INDEX IF EXISTS idx_evaluation_criterion_challenge;
+        -- Rename the table
+        ALTER TABLE evaluation_criterion RENAME TO challenge_evaluation_criterion;
+        -- Create new index with updated name
+        CREATE INDEX IF NOT EXISTS idx_challenge_evaluation_criterion_challenge 
+        ON challenge_evaluation_criterion (challenge_id);
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_overview' 
+        AND column_name = 'verification'
+      ) THEN
+        ALTER TABLE challenge_overview DROP COLUMN verification;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_data' 
+        AND column_name = 'download_command'
+      ) THEN
+        ALTER TABLE challenge_data DROP COLUMN download_command;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge' 
+        AND column_name = 'participants_count'
+      ) THEN
+        ALTER TABLE challenge DROP COLUMN participants_count;
       END IF;
     END $$`
   ]

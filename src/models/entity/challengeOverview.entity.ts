@@ -9,12 +9,6 @@ import {
   UpdateDateColumn
 } from 'typeorm'
 
-export interface ChallengeVerificationInfo {
-  required: boolean
-  message: string
-  cta: string
-}
-
 export interface ChallengeEvaluationCriterion {
   title: string
   weight?: string
@@ -56,9 +50,6 @@ export class ChallengeOverview {
   @Column({ type: 'jsonb', default: () => "'{\"first\":0,\"second\":0,\"third\":0}'::jsonb" })
   awards: ChallengeAwards
 
-  @Column({ type: 'jsonb', nullable: true })
-  verification?: ChallengeVerificationInfo | null
-
   @Column({ type: 'text', nullable: true })
   host?: string | null
 
@@ -67,9 +58,6 @@ export class ChallengeOverview {
 
   @Column({ name: 'start_date', type: 'text', nullable: true })
   startDate?: string | null
-
-  @Column({ name: 'close_date', type: 'text', nullable: true })
-  closeDate?: string | null
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date

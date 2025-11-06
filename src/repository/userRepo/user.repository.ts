@@ -9,10 +9,21 @@ import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
+import { ChallengeEvaluationCriterion } from '@/models/entity/challengeEvaluationCriterion.entity'
+import { ChallengeDataFile } from '@/models/entity/challengeDataFile.entity'
+import { ChallengeParticipant } from '@/models/entity/challengeParticipant.entity'
 import { AppDataSource } from '@/repository/data-source'
 import { Repository } from 'typeorm'
 
 export const userRepository: Repository<any> = AppDataSource.getRepository(UserEntity)
+
+export const getUserRepository = (): Repository<UserEntity> => {
+  if (!AppDataSource.isInitialized) {
+    throw new Error('Data source has not been initialized')
+  }
+
+  return AppDataSource.getRepository(UserEntity)
+}
 
 export const getChallengeRepository = (): Repository<Challenge> => {
   if (!AppDataSource.isInitialized) {
@@ -92,4 +103,28 @@ export const getChallengeSubmissionRepository = (): Repository<ChallengeSubmissi
   }
 
   return AppDataSource.getRepository(ChallengeSubmission)
+}
+
+export const getChallengeEvaluationCriterionRepository = (): Repository<ChallengeEvaluationCriterion> => {
+  if (!AppDataSource.isInitialized) {
+    throw new Error('Data source has not been initialized')
+  }
+
+  return AppDataSource.getRepository(ChallengeEvaluationCriterion)
+}
+
+export const getChallengeDataFileRepository = (): Repository<ChallengeDataFile> => {
+  if (!AppDataSource.isInitialized) {
+    throw new Error('Data source has not been initialized')
+  }
+
+  return AppDataSource.getRepository(ChallengeDataFile)
+}
+
+export const getChallengeParticipantRepository = (): Repository<ChallengeParticipant> => {
+  if (!AppDataSource.isInitialized) {
+    throw new Error('Data source has not been initialized')
+  }
+
+  return AppDataSource.getRepository(ChallengeParticipant)
 }

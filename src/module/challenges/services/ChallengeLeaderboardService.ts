@@ -1,5 +1,5 @@
 import { ChallengeLeaderboardEntry } from '@/models/entity/challengeLeaderboard.entity'
-import { getChallengeLeaderboardRepository } from '@/repository/repository'
+import { getChallengeLeaderboardRepository } from '@/repository/userRepo/user.repository'
 import { QueryFailedError } from 'typeorm'
 
 const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [

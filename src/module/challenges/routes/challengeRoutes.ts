@@ -6,6 +6,9 @@ import { ChallengeDiscussionController } from '@/module/challenges/controllers/C
 import { ChallengeLeaderboardController } from '@/module/challenges/controllers/ChallengeLeaderboardController'
 import { ChallengeRulesController } from '@/module/challenges/controllers/ChallengeRulesController'
 import { ChallengeSubmissionController } from '@/module/challenges/controllers/ChallengeSubmissionController'
+import { ChallengeFileController } from '@/module/challenges/controllers/ChallengeFileController'
+import { ChallengeParticipantController } from '@/module/challenges/controllers/ChallengeParticipantController'
+import challengeFileUpload from '@/middleware/challengeFileUpload'
 import { Router } from 'express'
 
 const router = Router()
@@ -17,6 +20,7 @@ const discussionController = new ChallengeDiscussionController()
 const leaderboardController = new ChallengeLeaderboardController()
 const rulesController = new ChallengeRulesController()
 const submissionController = new ChallengeSubmissionController()
+const participantController = new ChallengeParticipantController()
 
 router.post('/', challengeController.createChallenge)
 router.get('/', challengeController.listChallenges)
@@ -28,6 +32,18 @@ router.get('/:id/leaderboard', leaderboardController.getLeaderboard)
 router.get('/:id/rules', rulesController.getRules)
 router.get('/:id/models', modelController.getModels)
 router.get('/:id/submissions', submissionController.listSubmissions)
+
+// File upload routes
+router.post('/:challengeId/files/upload', challengeFileUpload.single('file'), ChallengeFileController.uploadFile)
+router.get('/:challengeId/files', ChallengeFileController.getFiles)
+router.delete('/files/:fileId', ChallengeFileController.deleteFile)
+
+// Participant routes
+router.post('/:id/join', participantController.joinChallenge)
+router.post('/:id/leave', participantController.leaveChallenge)
+router.get('/:id/participation', participantController.getParticipationStatus)
+router.get('/:id/participants', participantController.getChallengeParticipants)
+
 router.get('/:id', challengeController.getChallengeById)
 
 export default router

@@ -1,5 +1,5 @@
 import { User } from '@/models/entity/user.entity'
-import { getUserRepository } from '@/repository/repository'
+import { getUserRepository } from '@/repository/userRepo/user.repository'
 
 export class UserService {
   public async getAllUsers(): Promise<User[]> {

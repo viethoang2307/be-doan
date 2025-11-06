@@ -1,4 +1,4 @@
-import { getChallengeRulesRepository } from '@/repository/repository'
+import { getChallengeRulesRepository } from '@/repository/userRepo/user.repository'
 import { QueryFailedError } from 'typeorm'
 
 export interface ChallengeRulesDto {

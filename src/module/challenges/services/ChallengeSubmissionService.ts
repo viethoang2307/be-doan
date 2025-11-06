@@ -2,7 +2,7 @@ import {
   ChallengeSubmission,
   ChallengeSubmissionStatus
 } from '@/models/entity/challengeSubmission.entity'
-import { getChallengeSubmissionRepository } from '@/repository/repository'
+import { getChallengeSubmissionRepository } from '@/repository/userRepo/user.repository'
 import { QueryFailedError } from 'typeorm'
 
 export interface ChallengeSubmissionItem {

@@ -1,12 +1,16 @@
 import 'reflect-metadata'
 import { DataSource } from 'typeorm'
+import dotenv from 'dotenv'
+
+dotenv.config()
+
 export const AppDataSource = new DataSource({
   type: 'postgres',
-  host: 'localhost', // DB host
-  port: 5432, // default PostgreSQL port
-  username: 'postgres', // username bạn vừa tạo
-  password: '123456', // password
-  database: 'doan', // tên database
+  host: process.env.DB_HOST || 'localhost',
+  port: parseInt(process.env.DB_PORT || '5432', 10),
+  username: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || 'postgres123',
+  database: process.env.DB_NAME || 'appdb',
 
   synchronize: true, // Chỉ dùng cho dev, production nên để false
   logging: false,
