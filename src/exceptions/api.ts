@@ -21,7 +21,7 @@ export abstract class Payload<T> {
   message?: string
   data?: T | null
   error?: string
-  meta?: null
+  meta?: IMeta | null
 
   protected constructor(payload: Payload<T>) {
     Object.assign(this, payload)

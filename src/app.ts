@@ -1,37 +1,38 @@
-import { buildResponse } from '@/exceptions/api'
+// @ts-nocheck
+/* eslint-disable */
+// prettier-ignore
+import "reflect-metadata";
+/* eslint-enable */
+
+import { swaggerSpec, swaggerUi } from '@/config/swagger'
+import authRoutes from '@/module/auth/routes/auth.route'
 import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
-import { UserEntity } from '@/models/entity/user.entity'
+import datasetRoutes from '@/module/dataset/routes/dataset.route'
 import { connectDB } from '@/repository/db'
-import { userRepository } from '@/repository/repository'
 import cors from 'cors'
-import express, { Request, Response } from 'express'
-import 'reflect-metadata'
+import express from 'express'
 
 const app = express()
-const port = Number.parseInt(process.env.PORT ?? '3000', 10) || 3000
+const port = process.env.PORT || 8080
 
 // Middleware
 app.use(cors())
 app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
+
+// Swagger Documentation
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec))
 // Routes
-app.get('/', (req: Request, res: Response) => {
-  const user: UserEntity = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
-  userRepository.save(user)
-  buildResponse(res, { data: user, message: 'ok' })
-})
-
-// Set UTF-8 charset for all responses
-app.use((req, res, next) => {
-  res.charset = 'utf-8'
-  res.setHeader('Content-Type', 'application/json; charset=utf-8')
-  next()
-})
-
-app.use('/api/v1/challenges', challengeRoutes)
+// app.get('/', (req: Request, res: Response) => {
+//   const user: UserEntity = userRepository.create({ name: 'John Doe', email: 'hihi', id: 1 })
+//   userRepository.save(user)
+//   buildResponse(res, { data: user, message: 'ok' })
+// })
 // Email routes
 // app.use('/api/v1/', emailRoutes);
-
+app.use('', authRoutes)
+app.use('', datasetRoutes)
+app.use('/api/v1/challenges', challengeRoutes)
 // Error middleware
 // app.use((err: any, req: any, res: any, next: any) => {
 //   console.log(err);
