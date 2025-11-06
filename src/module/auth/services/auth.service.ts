@@ -1,6 +1,6 @@
 import { auth } from '@/firebase/firebaseAdmin'
 import { UserEntity } from '@/models/entity/user.entity'
-import { userRepository } from '@/repository/repository'
+import { userRepository } from '@/repository/userRepo/user.repository'
 import { ILoginOAuth } from '@/types/index'
 import { injectable } from 'tsyringe'
 @injectable()
