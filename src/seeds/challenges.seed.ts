@@ -19,6 +19,8 @@ import {
   NotebookLogsDetail,
   NotebookOutputDetail
 } from '@/models/entity/challengeNotebook.entity'
+import { ChallengeEvaluationCriterion } from '@/models/entity/challengeEvaluationCriterion.entity'
+import { ChallengeDataFile } from '@/models/entity/challengeDataFile.entity'
 import { AppDataSource } from '@/repository/data-source'
 
 interface ChallengeSeed {
@@ -30,7 +32,6 @@ interface ChallengeSeed {
   bannerImage?: string
   logo?: string
   tags: string[]
-  participantsCount: number
   startDate?: string
   endDate?: string
   status: ChallengeStatus
@@ -135,15 +136,9 @@ const DEFAULT_OVERVIEW_CONTENT: ChallengeOverviewContent = {
     second: 500,
     third: 300
   },
-  verification: {
-    required: true,
-    message: 'Bạn cần xác minh thông tin đội thi trước khi nộp bài.',
-    cta: 'Xác minh ngay'
-  },
   host: 'Phòng Thí Nghiệm Dữ Liệu',
   prizePool: '180.000.000đ',
-  startDate: '2024-01-01',
-  closeDate: '2024-03-01'
+  startDate: '2024-01-01'
 }
 
 const withOverviewDefaults = (overrides: Partial<ChallengeOverviewContent> = {}): ChallengeOverviewContent => ({
@@ -155,13 +150,9 @@ const withOverviewDefaults = (overrides: Partial<ChallengeOverviewContent> = {})
   descriptionParagraphs: overrides.descriptionParagraphs ?? DEFAULT_OVERVIEW_CONTENT.descriptionParagraphs,
   evaluationCriteria: overrides.evaluationCriteria ?? DEFAULT_OVERVIEW_CONTENT.evaluationCriteria,
   awards: overrides.awards ?? DEFAULT_OVERVIEW_CONTENT.awards,
-  verification: overrides.verification
-    ? { ...DEFAULT_OVERVIEW_CONTENT.verification, ...overrides.verification }
-    : DEFAULT_OVERVIEW_CONTENT.verification,
   host: overrides.host ?? DEFAULT_OVERVIEW_CONTENT.host,
   prizePool: overrides.prizePool ?? DEFAULT_OVERVIEW_CONTENT.prizePool,
-  startDate: overrides.startDate ?? DEFAULT_OVERVIEW_CONTENT.startDate,
-  closeDate: overrides.closeDate ?? DEFAULT_OVERVIEW_CONTENT.closeDate
+  startDate: overrides.startDate ?? DEFAULT_OVERVIEW_CONTENT.startDate
 })
 
 const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
@@ -192,7 +183,6 @@ const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
     { label: 'License', value: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' },
     { label: 'Rows', value: '50.000' }
   ],
-  downloadCommand: 'kaggle competitions download -c data-lab-2025',
   banner: {
     title: 'Điều khoản dữ liệu',
     description: 'Bạn cần đồng ý điều khoản chia sẻ dữ liệu để tải trên bộ dataset.',
@@ -206,120 +196,48 @@ const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
 
 interface RulesSectionOverrides {
   description?: string
-  summary?: string
-  participationRules?: string[]
-  ethics?: string[]
-  commitments?: Array<{ title?: string; description?: string }>
-  reportNotice?: { description?: string; contactEmail?: string }
 }
 
-const escapeRulesHtml = (value: string): string =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-
-const composeRulesHtml = (input: RulesSectionOverrides): string => {
-  if (input.description) {
-    return input.description
-  }
-
-  const parts: string[] = []
-
-  if (input.summary) {
-    parts.push('<p>' + escapeRulesHtml(input.summary) + '</p>')
-  }
-
-  if (input.participationRules?.length) {
-    const items = input.participationRules
-      .map((rule) => '<li>' + escapeRulesHtml(rule) + '</li>')
-      .join('')
-    parts.push('<h3>Quy định tham gia</h3><ul>' + items + '</ul>')
-  }
-
-  if (input.ethics?.length) {
-    const items = input.ethics.map((rule) => '<li>' + escapeRulesHtml(rule) + '</li>').join('')
-    parts.push('<h3>Đạo đức & ứng xử</h3><ul>' + items + '</ul>')
-  }
-
-  if (input.commitments?.length) {
-    const items = input.commitments
-      .map((item) => {
-        const title = item.title ? '<strong>' + escapeRulesHtml(item.title) + '</strong>' : ''
-        const description = item.description ? escapeRulesHtml(item.description) : ''
-        const body = [title, description].filter(Boolean).join('<br />')
-        return '<li>' + body + '</li>'
-      })
-      .join('')
-    parts.push('<h3>Cam kết</h3><ul>' + items + '</ul>')
-  }
-
-  if (input.reportNotice?.description) {
-    const contact = input.reportNotice.contactEmail
-      ? ' Liên hệ: <a href="mailto:' +
-        escapeRulesHtml(input.reportNotice.contactEmail) +
-        '">' +
-        escapeRulesHtml(input.reportNotice.contactEmail) +
-        '</a>.'
-      : ''
-    parts.push(
-      '<h3>Báo cáo vi phạm</h3><p>' + escapeRulesHtml(input.reportNotice.description) + contact + '</p>'
-    )
-  }
-
-  return parts.join('').trim()
-}
 
 const DEFAULT_RULES_SECTIONS: RulesSectionOverrides = {
-  summary: 'Giữ cho mọi đội tuân thủ các quy tắc để cuộc thi công bằng, minh bạch và an toàn.',
-  participationRules: [
-    'Đội được giới hạn ba thành viên và phải hoàn thành đăng ký và xác minh danh tính trước hạn chót.',
-    'Mỗi ngày bạn có thể nộp tối đa năm lần; bảng xếp hạng ghi lại điểm tốt nhất của bạn.',
-    'Không chia sẻ dữ liệu kiểm tra riêng tư hoặc sử dụng tài sản vi phạm bản quyền.',
-    'Notebook chiến thắng phải được xuất bản trong vòng 48 giờ sau khi công bố kết quả.'
-  ],
-  ethics: [
-    'Tôn trọng sở hữu trí tuệ và trích dẫn tất cả nguồn một cách rõ ràng.',
-    'Không tấn công nền tảng hoặc cố gắng thao túng bảng xếp hạng.',
-    'Ban tổ chức có thể yêu cầu tái tạo kết quả của bạn bất cứ lúc nào.',
-    'Vi phạm có thể dẫn đến loại bỏ và đình chỉ khỏi các mùa trong tương lai.'
-  ],
-  commitments: [
-    {
-      title: 'Cam kết của đội',
-      description: 'Tham gia có nghĩa là bạn chấp nhận tất cả các quy tắc và trách nhiệm được xác định bởi chủ nhà.'
-    },
-    {
-      title: 'Tôn trọng quyết định của chủ nhà',
-      description: 'Tất cả tranh chấp được giải quyết theo các quy tắc thử thách đã công bố và đánh giá cuối cùng của chủ nhà.'
-    }
-  ],
-  reportNotice: {
-    description: 'Báo cáo các hoạt động đáng ngờ cho ban tổ chức để họ có thể phản hồi nhanh chóng.',
-    contactEmail: 'compliance@ai-lab.vn'
-  }
+  description: `
+<p>Giữ cho mọi đội tuân thủ các quy tắc để cuộc thi công bằng, minh bạch và an toàn.</p>
+
+<h3>Quy định tham gia</h3>
+<ul>
+  <li>Đội được giới hạn ba thành viên và phải hoàn thành đăng ký và xác minh danh tính trước hạn chót.</li>
+  <li>Mỗi ngày bạn có thể nộp tối đa năm lần; bảng xếp hạng ghi lại điểm tốt nhất của bạn.</li>
+  <li>Không chia sẻ dữ liệu kiểm tra riêng tư hoặc sử dụng tài sản vi phạm bản quyền.</li>
+  <li>Notebook chiến thắng phải được xuất bản trong vòng 48 giờ sau khi công bố kết quả.</li>
+</ul>
+
+<h3>Đạo đức & ứng xử</h3>
+<ul>
+  <li>Tôn trọng sở hữu trí tuệ và trích dẫn tất cả nguồn một cách rõ ràng.</li>
+  <li>Không tấn công nền tảng hoặc cố gắng thao túng bảng xếp hạng.</li>
+  <li>Ban tổ chức có thể yêu cầu tái tạo kết quả của bạn bất cứ lúc nào.</li>
+  <li>Vi phạm có thể dẫn đến loại bỏ và đình chỉ khỏi các mùa trong tương lai.</li>
+</ul>
+
+<h3>Cam kết</h3>
+<ul>
+  <li><strong>Cam kết của đội</strong><br />Tham gia có nghĩa là bạn chấp nhận tất cả các quy tắc và trách nhiệm được xác định bởi chủ nhà.</li>
+  <li><strong>Tôn trọng quyết định của chủ nhà</strong><br />Tất cả tranh chấp được giải quyết theo các quy tắc thử thách đã công bố và đánh giá cuối cùng của chủ nhà.</li>
+</ul>
+
+<h3>Báo cáo vi phạm</h3>
+<p>Báo cáo các hoạt động đáng ngờ cho ban tổ chức để họ có thể phản hồi nhanh chóng. Liên hệ: <a href="mailto:compliance@ai-lab.vn">compliance@ai-lab.vn</a>.</p>
+  `.trim()
 }
 
 const DEFAULT_RULES_CONTENT: ChallengeRulesContent = {
-  description: composeRulesHtml(DEFAULT_RULES_SECTIONS)
+  description: DEFAULT_RULES_SECTIONS.description || ''
 }
 
 const withRulesDefaults = (overrides: RulesSectionOverrides = {}): ChallengeRulesContent => {
-  if (overrides.description) {
-    return { description: overrides.description }
+  return { 
+    description: overrides.description || DEFAULT_RULES_SECTIONS.description || ''
   }
-
-  const merged: RulesSectionOverrides = {
-    summary: overrides.summary ?? DEFAULT_RULES_SECTIONS.summary,
-    participationRules: overrides.participationRules ?? DEFAULT_RULES_SECTIONS.participationRules,
-    ethics: overrides.ethics ?? DEFAULT_RULES_SECTIONS.ethics,
-    commitments: overrides.commitments ?? DEFAULT_RULES_SECTIONS.commitments,
-    reportNotice: overrides.reportNotice
-      ? { ...DEFAULT_RULES_SECTIONS.reportNotice, ...overrides.reportNotice }
-      : DEFAULT_RULES_SECTIONS.reportNotice
-  }
-
-  return { description: composeRulesHtml(merged) }
 }
 
 const withDataResourcesDefaults = (
@@ -333,7 +251,6 @@ const withDataResourcesDefaults = (
   dataExplorerFiles: overrides.dataExplorerFiles ?? DEFAULT_DATA_RESOURCES.dataExplorerFiles,
   summary: overrides.summary ?? DEFAULT_DATA_RESOURCES.summary,
   metadata: overrides.metadata ?? DEFAULT_DATA_RESOURCES.metadata,
-  downloadCommand: overrides.downloadCommand ?? DEFAULT_DATA_RESOURCES.downloadCommand,
   banner: overrides.banner ? { ...DEFAULT_DATA_RESOURCES.banner, ...overrides.banner } : DEFAULT_DATA_RESOURCES.banner,
   actions: overrides.actions
     ? { ...DEFAULT_DATA_RESOURCES.actions, ...overrides.actions }
@@ -782,7 +699,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=1600&q=80',
     logo: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80',
     tags: ['C++', 'Python', 'Java'],
-    participantsCount: 342,
     startDate: '2025-06-01',
     endDate: '2025-07-26',
     status: ChallengeStatus.ENDED,
@@ -822,15 +738,9 @@ const challenges: ChallengeSeed[] = [
         second: 500,
         third: 300
       },
-      verification: {
-        required: true,
-        message: 'Xác minh thông tin thành viên và đơn vị trường học trước khi check-in chung kết.',
-        cta: 'Gửi minh chứng'
-      },
       host: 'Sở Giáo Dục TP.HCM & Phòng Thí Nghiệm Dữ Liệu',
       prizePool: '170.000.000đ',
       startDate: '2025-06-01',
-      closeDate: '2025-07-26'
     },
     dataResources: {
       datasetDescription: 'Gồm dữ liệu hành vi học tập giờ lên lớp (CSV), bộ câu hỏi chuẩn hóa và API mô phỏng trường học.',
@@ -843,23 +753,29 @@ const challenges: ChallengeSeed[] = [
         { name: 'student_id', description: 'Định danh học sinh' },
         { name: 'topic_mastery', description: 'Điểm thành thạo theo từng chủ đề' },
         { name: 'content_difficulty', description: 'Mức độ khó của nội dung (1-5)' }
-      ],
-      downloadCommand: 'curl -L https://static.datalab.dev/lpt-2025-datasets.tar.gz -o datasets.tar.gz'
+      ]
     },
     rulesContent: {
-      participationRules: [
-        'Mỗi đội tối đa 4 thành viên, có cả vấn giáo viên.',
-        'Đội phải nộp cam kết sử dụng dữ liệu học sinh mẫu, không chứa thông tin cá nhân thật.',
-        'Bản quyền sản phẩm thuộc về đội thi, nhưng ban tổ chức có quyền truyền thông kết quả.'
-      ],
-      ethics: [
-        'Không thu thập dữ liệu học sinh ngoài phạm vi cho phép.',
-        'Không dùng AI sinh nội dung gây hiểu nhầm hoặc vi phạm bản quyền.',
-        'Minh bạch mã nguồn và quy trình đánh giá.'
-      ],
-      commitments: [
-        { title: 'Chia sẻ tri thức', description: 'Top 5 đội chia sẻ workshop về phương pháp xây dựng sản phẩm.' }
-      ]
+      description: `
+<h3>Quy định tham gia</h3>
+<ul>
+  <li>Mỗi đội tối đa 4 thành viên, có cả vấn giáo viên.</li>
+  <li>Đội phải nộp cam kết sử dụng dữ liệu học sinh mẫu, không chứa thông tin cá nhân thật.</li>
+  <li>Bản quyền sản phẩm thuộc về đội thi, nhưng ban tổ chức có quyền truyền thông kết quả.</li>
+</ul>
+
+<h3>Đạo đức & ứng xử</h3>
+<ul>
+  <li>Không thu thập dữ liệu học sinh ngoài phạm vi cho phép.</li>
+  <li>Không dùng AI sinh nội dung gây hiểu nhầm hoặc vi phạm bản quyền.</li>
+  <li>Minh bạch mã nguồn và quy trình đánh giá.</li>
+</ul>
+
+<h3>Cam kết</h3>
+<ul>
+  <li><strong>Chia sẻ tri thức</strong><br />Top 5 đội chia sẻ workshop về phương pháp xây dựng sản phẩm.</li>
+</ul>
+      `.trim()
     },
     leaderboard: [
       { displayName: 'leolee', avatarUrl: 'https://i.pravatar.cc/100?img=32', rank: 1 },
@@ -927,7 +843,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1523475472560-d2df97ec485c?auto=format&fit=crop&w=96&q=80',
     tags: ['C++', 'Python', 'Java'],
-    participantsCount: 342,
     startDate: '2025-02-01',
     endDate: '2025-04-13',
     status: ChallengeStatus.ENDED,
@@ -940,13 +855,24 @@ const challenges: ChallengeSeed[] = [
         'Bài toán chính: dự đoán lưu lượng giao thông theo giờ và đề xuất phân luồng thông minh dựa trên dữ liệu cảm biến.',
         'Các đội cần kết hợp mô hình học máy với trực quan hóa để hội đồng có thể ra quyết định nhanh.'
       ],
-      verification: {
-        required: true,
-        message: 'Xác minh lịch sử và ký cam kết bảo mật dữ liệu đô thị.',
-        cta: 'Hoàn tất NDA'
-      },
+      evaluationCriteria: [
+        {
+          title: 'Độ chính xác dự đoán',
+          weight: '50%',
+          description: 'Đánh giá MAE, RMSE trên tập test. Mô hình phải dự đoán chính xác lưu lượng giao thông theo giờ.'
+        },
+        {
+          title: 'Dashboard & Visualization',
+          weight: '30%',
+          description: 'Giao diện trực quan, dễ sử dụng. Biểu đồ rõ ràng giúp ra quyết định nhanh chóng.'
+        },
+        {
+          title: 'Khả năng triển khai',
+          weight: '20%',
+          description: 'Giải pháp có thể tích hợp vào hệ thống thành phố. Tài liệu kỹ thuật đầy đủ.'
+        }
+      ],
       startDate: '2025-02-01',
-      closeDate: '2025-04-13'
     },
     dataResources: {
       datasetDescription:
@@ -972,7 +898,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1555255707-c07966088b7b?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1555949963-ff9fe0c870eb?auto=format&fit=crop&w=96&q=80',
     tags: ['Nội bộ', 'Học máy', 'Thị giác máy tính'],
-    participantsCount: 24,
     startDate: '2025-04-20',
     endDate: '2025-05-18',
     status: ChallengeStatus.ONGOING,
@@ -1005,33 +930,48 @@ const challenges: ChallengeSeed[] = [
             'Hướng dẫn bàn giao, danh sách kiểm tra xác thực và runbook dự phòng cho đội vận hành sản xuất.'
         }
       ],
-      verification: {
-        required: true,
-        message: 'Chỉ thành viên AI Lab có NDA đang hiệu lực mới có thể truy cập bộ dữ liệu nội bộ.',
-        cta: 'Yêu cầu truy cập'
-      },
       host: 'AI Lab - Nội bộ',
       prizePool: 'Chỉ mục tiêu nội bộ',
       startDate: '2025-04-20',
-      closeDate: '2025-05-18'
     },
     dataResources: {
       datasetDescription:
         'Bộ dữ liệu camera công nghiệp nội bộ ở độ phân giải 4K được chia thành train/val/test với tỷ lệ lỗi được cố ý làm lệch.',
       datasetFiles: [
-        { name: 'train-tiles.zip', description: 'Ảnh lát từ dây chuyền sản xuất (~15 GB).' },
-        { name: 'val-tiles.zip', description: 'Phân tách validation cân bằng trên các lớp lỗi.' },
-        { name: 'gt_annotations.json', description: 'Chú thích đa giác và phân loại lỗi.' }
-      ],
-      downloadCommand: 'aws s3 sync s3://ai-lab-private/ml-sprint-2025 ./datasets --profile ai-lab'
+        {
+          name: 'train-tiles.zip',
+          description: 'Ảnh lát từ dây chuyền sản xuất (~15 GB).',
+          filePath: 'https://res.cloudinary.com/demo/raw/upload/sample_data/train-tiles.zip',
+          fileSize: 16106127360,
+          fileType: 'application/zip'
+        },
+        {
+          name: 'val-tiles.zip',
+          description: 'Phân tách validation cân bằng trên các lớp lỗi.',
+          filePath: 'https://res.cloudinary.com/demo/raw/upload/sample_data/val-tiles.zip',
+          fileSize: 3221225472,
+          fileType: 'application/zip'
+        },
+        {
+          name: 'gt_annotations.json',
+          description: 'Chú thích đa giác và phân loại lỗi.',
+          filePath: 'https://res.cloudinary.com/demo/raw/upload/sample_data/gt_annotations.json',
+          fileSize: 4567890,
+          fileType: 'application/json'
+        }
+      ]
     },
     rulesContent: {
-      summary: 'Tuân theo chính sách NDA nội bộ và quy trình xử lý dữ liệu nhạy cảm.',
-      participationRules: [
-        'Không sao chép bộ dữ liệu nội bộ ra ngoài mạng được bảo vệ.',
-        'Mã nguồn phải được giữ trong nhóm GitLab của công ty.',
-        'Nhật ký suy luận phải được lưu giữ để hỗ trợ kiểm toán và truy vết.'
-      ]
+      description: `
+<p>Tuân theo chính sách NDA nội bộ và quy trình xử lý dữ liệu nhạy cảm.</p>
+
+<h3>Quy định tham gia</h3>
+<ul>
+  <li>Không sao chép bộ dữ liệu nội bộ ra ngoài mạng được bảo vệ.</li>
+  <li>Mã nguồn phải được giữ trong nhóm GitLab của công ty.</li>
+  <li>Nhật ký suy luận phải được lưu giữ để hỗ trợ kiểm toán và truy vết.</li>
+</ul>
+      `.trim()
     },
     leaderboard: [
       {
@@ -1207,7 +1147,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=96&q=80',
     tags: ['Private', 'Security', 'DevSecOps'],
-    participantsCount: 48,
     startDate: '2024-11-01',
     endDate: '2024-12-12',
     status: ChallengeStatus.UPCOMING,
@@ -1216,28 +1155,44 @@ const challenges: ChallengeSeed[] = [
       tagline: '48 giờ Red Team vs Blue Team trên kiến trúc microservice',
       summary:
         'Các đội chia thành Red/Blue Team để mô phỏng tấn công chuỗi cung ứng, kiểm thử bảo mật và lập kế hoạch ứng cứu sự cố.',
-      verification: {
-        required: true,
-        message: 'Cần xác minh quyền truy cập SOC và ký cam kết bảo mật.',
-        cta: 'Đăng ký tham gia'
-      },
+      evaluationCriteria: [
+        {
+          title: 'Kỹ năng tấn công (Red Team)',
+          weight: '40%',
+          description: 'Số lượng lỗ hổng phát hiện, mức độ nghiêm trọng và kỹ thuật khai thác.'
+        },
+        {
+          title: 'Kỹ năng phòng thủ (Blue Team)',
+          weight: '40%',
+          description: 'Thời gian phát hiện, phản ứng sự cố và khôi phục hệ thống.'
+        },
+        {
+          title: 'Báo cáo & Documentation',
+          weight: '20%',
+          description: 'Chất lượng báo cáo kỹ thuật, proof of concept và khuyến nghị khắc phục.'
+        }
+      ],
       startDate: '2024-11-01',
-      closeDate: '2024-12-12'
     },
     dataResources: {
       datasetDescription:
         'Bao gồm log mạng, log ứng dụng và dataset sự kiện giả lập phục vụ phân tích bất thường.'
     },
     rulesContent: {
-      participationRules: [
-        'Không tấn công ngoài phạm vi sandbox.',
-        'Báo cáo mọi phát hiện zero-day ngay cho Ban tổ chức.',
-        'Tuân thủ chính sách xử lý dữ liệu nhạy cảm.'
-      ],
-      ethics: [
-        'Không tiết lộ thông tin lỗ hổng ra bên ngoài.',
-        'Tuân thủ luật pháp và chính sách CNTT nội bộ.'
-      ]
+      description: `
+<h3>Quy định tham gia</h3>
+<ul>
+  <li>Không tấn công ngoài phạm vi sandbox.</li>
+  <li>Báo cáo mọi phát hiện zero-day ngay cho Ban tổ chức.</li>
+  <li>Tuân thủ chính sách xử lý dữ liệu nhạy cảm.</li>
+</ul>
+
+<h3>Đạo đức & ứng xử</h3>
+<ul>
+  <li>Không tiết lộ thông tin lỗ hổng ra bên ngoài.</li>
+  <li>Tuân thủ luật pháp và chính sách CNTT nội bộ.</li>
+</ul>
+      `.trim()
     },
     leaderboard: [
       { displayName: 'redteam.alpha', avatarUrl: 'https://i.pravatar.cc/100?img=77', rank: 1 },
@@ -1255,7 +1210,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=96&q=80',
     tags: ['Python', 'Java', 'C++'],
-    participantsCount: 1170,
     startDate: '2024-11-01',
     endDate: '2025-02-23',
     status: ChallengeStatus.ENDED,
@@ -1268,13 +1222,24 @@ const challenges: ChallengeSeed[] = [
         'Mỗi tuần phát hành 2 bài thuật toán và 1 thử thách phân tích dữ liệu nhỏ.',
         'Các đội tích điểm liên tục để tích lũy lợi thế trước khi bước vào vòng bắt phá.'
       ],
-      verification: {
-        required: true,
-        message: 'Xác nhận thông tin đội trước khi chuyển sang vòng bắt phá.',
-        cta: 'Xác nhận đội hình'
-      },
+      evaluationCriteria: [
+        {
+          title: 'Thuật toán',
+          weight: '60%',
+          description: 'Độ chính xác, độ phức tạp thời gian và khả năng xử lý test case edge.'
+        },
+        {
+          title: 'Phân tích dữ liệu',
+          weight: '30%',
+          description: 'Chất lượng SQL queries, data visualization và insights từ dữ liệu.'
+        },
+        {
+          title: 'Code quality',
+          weight: '10%',
+          description: 'Code sạch, có comments, dễ đọc và follow best practices.'
+        }
+      ],
       startDate: '2024-11-01',
-      closeDate: '2025-02-23'
     },
     leaderboard: [
       { displayName: 'thegodbridgexd', avatarUrl: 'https://i.pravatar.cc/100?img=18', rank: 1 },
@@ -1291,7 +1256,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1587620931276-d97f4253cdee?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=96&q=80',
     tags: ['Python', 'Algorithm', 'Game'],
-    participantsCount: 222,
     startDate: '2024-03-10',
     endDate: '2024-04-14',
     status: ChallengeStatus.ENDED,
@@ -1300,11 +1264,23 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Tuần 4 - Mô phỏng game và chiến thuật năng lượng',
       summary:
         'Các đội giải bài toán mô phỏng trò chơi thu thập năng lượng, với yêu cầu viết thuật toán heuristic và tối ưu chiến lược.',
-      verification: {
-        required: true,
-        message: 'Gửi mã nguồn bot để ban tổ chức kiểm tra trước khi công bố giải.',
-        cta: 'Nộp mã nguồn'
-      }
+      evaluationCriteria: [
+        {
+          title: 'Chiến thuật game',
+          weight: '70%',
+          description: 'Điểm số đạt được trong game simulation, khả năng thu thập năng lượng tối đa.'
+        },
+        {
+          title: 'Thuật toán',
+          weight: '20%',
+          description: 'Độ phức tạp thuật toán, tính tối ưu và khả năng scale với bản đồ lớn.'
+        },
+        {
+          title: 'Code quality',
+          weight: '10%',
+          description: 'Cấu trúc code rõ ràng, dễ hiểu và có comments.'
+        }
+      ]
     },
     leaderboard: [
       { displayName: 'binminh01', avatarUrl: 'https://i.pravatar.cc/100?img=36', rank: 1 },
@@ -1321,7 +1297,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=96&q=80',
     tags: ['Python', 'JavaScript', 'AI'],
-    participantsCount: 219,
     startDate: '2024-02-15',
     endDate: '2024-04-07',
     status: ChallengeStatus.ENDED,
@@ -1330,11 +1305,23 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Tuần 3 - AI cơ bản và tư duy lập trình',
       summary:
         'Bài toán chính: xây dựng bộ phân loại cảm xúc văn bản tiếng Việt bằng các kỹ thuật học máy nền tảng.',
-      verification: {
-        required: false,
-        message: '',
-        cta: ''
-      }
+      evaluationCriteria: [
+        {
+          title: 'Độ chính xác model',
+          weight: '60%',
+          description: 'Accuracy, F1-score trên tập test. Model phải phân loại cảm xúc chính xác.'
+        },
+        {
+          title: 'Kỹ thuật AI',
+          weight: '30%',
+          description: 'Feature engineering, model selection và hyperparameter tuning.'
+        },
+        {
+          title: 'Trình bày & giải thích',
+          weight: '10%',
+          description: 'Giải thích approach, visualize kết quả và insight từ model.'
+        }
+      ]
     },
     leaderboard: [
       { displayName: 'tintin.1102', avatarUrl: 'https://i.pravatar.cc/100?img=7', rank: 1 },
@@ -1351,7 +1338,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1517430816045-df4b7de11d1d?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1534308143481-c55f00be8bd7?auto=format&fit=crop&w=96&q=80',
     tags: ['Sasuke', 'Java', 'Python'],
-    participantsCount: 132,
     startDate: '2021-09-20',
     endDate: '2021-10-25',
     status: ChallengeStatus.ENDED,
@@ -1360,11 +1346,23 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Sasuke #67 - Nâng cao kỹ năng thuật toán tối ưu',
       summary:
         'Các bài toán xoay quanh chủ đề dynamic programming, đồ thị trọng số lớn và tối ưu hóa truy vấn online.',
-      verification: {
-        required: false,
-        message: '',
-        cta: ''
-      }
+      evaluationCriteria: [
+        {
+          title: 'Độ chính xác',
+          weight: '50%',
+          description: 'Pass tất cả test cases, xử lý đúng edge cases và corner cases.'
+        },
+        {
+          title: 'Độ phức tạp thuật toán',
+          weight: '40%',
+          description: 'Time complexity tối ưu, không bị TLE (Time Limit Exceeded) trên test lớn.'
+        },
+        {
+          title: 'Code style',
+          weight: '10%',
+          description: 'Code dễ đọc, có cấu trúc rõ ràng và comments nếu cần.'
+        }
+      ]
     },
     leaderboard: [
       { displayName: 'qing', avatarUrl: 'https://i.pravatar.cc/100?img=50', rank: 1 },
@@ -1382,7 +1380,6 @@ const challenges: ChallengeSeed[] = [
     bannerImage: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80',
     logo: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=96&q=80',
     tags: ['Challenger', 'Code', 'C#', 'C++', 'Java', 'Python'],
-    participantsCount: 856,
     startDate: '2021-07-01',
     endDate: '2021-07-30',
     status: ChallengeStatus.ENDED,
@@ -1412,11 +1409,6 @@ const challenges: ChallengeSeed[] = [
           description: 'Mức độ phù hợp KPI, kế hoạch triển khai thực tế và tính minh bạch.'
         }
       ],
-      verification: {
-        required: true,
-        message: 'Cần ký thỏa thuận xử lý dữ liệu khách hàng giả lập.',
-        cta: 'Ký thỏa thuận'
-      },
       prizePool: '300.000.000'
     },
     dataResources: {
@@ -1425,8 +1417,7 @@ const challenges: ChallengeSeed[] = [
         { name: 'transactions.parquet', description: 'Giao dịch tổng sản phẩm (Parquet).' },
         { name: 'customers.csv', description: 'Thông tin khách hàng giả lập.' },
         { name: 'products.csv', description: 'Danh mục sản phẩm chuẩn hóa.' }
-      ],
-      downloadCommand: 'kaggle competitions download -c code-challenger-july-2021'
+      ]
     },
     leaderboard: [
       { displayName: 'thanh.truon*****', avatarUrl: 'https://i.pravatar.cc/100?img=41', rank: 1 },
@@ -1445,6 +1436,8 @@ export const seedChallenges = async (): Promise<void> => {
     const dataRepository = manager.getRepository(ChallengeData)
     const codeRepository = manager.getRepository(ChallengeCodeMeta)
     const modelRepository = manager.getRepository(ChallengeModelMeta)
+    const challengeEvaluationCriterionRepository = manager.getRepository(ChallengeEvaluationCriterion)
+    const challengeDataFileRepository = manager.getRepository(ChallengeDataFile)
 
     for (const seed of challenges) {
       const {
@@ -1498,15 +1491,28 @@ export const seedChallenges = async (): Promise<void> => {
           summary: fullOverview.summary,
           overviewParagraphs: fullOverview.overviewParagraphs,
           descriptionParagraphs: fullOverview.descriptionParagraphs,
-          evaluationCriteria: fullOverview.evaluationCriteria,
           awards: fullOverview.awards,
-          verification: fullOverview.verification,
           host: fullOverview.host,
           prizePool: fullOverview.prizePool,
-          startDate: fullOverview.startDate,
-          closeDate: fullOverview.closeDate
+          startDate: fullOverview.startDate
         })
       )
+
+      // Seed evaluation criteria as separate records
+      await challengeEvaluationCriterionRepository.delete({ challengeId: seed.id })
+      if (fullOverview.evaluationCriteria && fullOverview.evaluationCriteria.length > 0) {
+        const criteriaEntries = fullOverview.evaluationCriteria.map((criterion, index) =>
+          challengeEvaluationCriterionRepository.create({
+            challengeId: seed.id,
+            title: criterion.title,
+            description: criterion.description,
+            weight: criterion.weight ?? null,
+            maxScore: 100,
+            displayOrder: index
+          })
+        )
+        await challengeEvaluationCriterionRepository.save(criteriaEntries)
+      }
 
       await dataRepository.delete({ challengeId: seed.id })
       await dataRepository.save(
@@ -1518,11 +1524,27 @@ export const seedChallenges = async (): Promise<void> => {
           dataExplorerFiles: fullDataResources.dataExplorerFiles ?? [],
           summary: fullDataResources.summary ?? [],
           metadata: fullDataResources.metadata ?? [],
-          downloadCommand: fullDataResources.downloadCommand ?? null,
           banner: fullDataResources.banner ?? null,
           actions: fullDataResources.actions ?? null
         })
       )
+
+      // Seed data files as separate records
+      await challengeDataFileRepository.delete({ challengeId: seed.id })
+      if (fullDataResources.datasetFiles && fullDataResources.datasetFiles.length > 0) {
+        const dataFileEntries = fullDataResources.datasetFiles.map((file, index) =>
+          challengeDataFileRepository.create({
+            challengeId: seed.id,
+            fileName: file.name,
+            filePath: file.filePath || `https://example.com/files/${file.name}`,
+            description: file.description || null,
+            fileSize: file.fileSize || null,
+            fileType: file.fileType || null,
+            displayOrder: index
+          })
+        )
+        await challengeDataFileRepository.save(dataFileEntries)
+      }
 
       await notebookRepository.delete({ challengeId: seed.id })
 
