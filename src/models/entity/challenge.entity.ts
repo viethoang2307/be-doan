@@ -22,8 +22,8 @@ export enum ChallengeStatus {
 export interface ChallengeOverviewContent {
   tagline: string
   summary: string
-  overviewParagraphs: string[]
-  descriptionParagraphs: string[]
+  overviewParagraphs: string
+  descriptionParagraphs: string
   evaluationCriteria: Array<{ title: string; weight?: string; description: string }>
   awards: { first: number; second: number; third: number }
   host: string

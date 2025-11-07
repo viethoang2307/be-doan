@@ -37,12 +37,20 @@ export class ChallengeModelService {
   public async getChallengeModelMeta(
     challengeId: string,
     filters: ModelFilters = {}
-  ): Promise<ChallengeModelMeta | null> {
+  ): Promise<ChallengeModelMeta> {
     const repository = getChallengeModelRepository()
     const meta = await repository.findOne({ where: { challengeId } })
 
+    // If no meta exists, return empty structure instead of null
     if (!meta) {
-      return null
+      const emptyMeta = new ChallengeModelMeta()
+      emptyMeta.challengeId = challengeId
+      emptyMeta.description = ''
+      emptyMeta.searchPlaceholder = 'Tìm kiếm model...'
+      emptyMeta.tabs = []
+      emptyMeta.actions = []
+      emptyMeta.models = []
+      return emptyMeta
     }
 
     const visibilityFilter = filters.visibility

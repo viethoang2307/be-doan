@@ -111,14 +111,8 @@ const DEFAULT_OVERVIEW_CONTENT: ChallengeOverviewContent = {
   tagline: 'Khám phá phòng thí nghiệm dữ liệu chuyên sâu',
   summary:
     'Các thử thách được thiết kế theo tình huống thực tế, giúp đội thi xây dựng pipeline hoàn chỉnh từ thu thập dữ liệu đến tối ưu mô hình.',
-  overviewParagraphs: [
-    'Ban tổ chức cung cấp dữ liệu chuẩn hóa cùng hướng dẫn chi tiết cho từng vòng thi.',
-    'Tất cả bài nộp được chấm tự động và phản hồi ngay để đội thi cải thiện chiến lược.'
-  ],
-  descriptionParagraphs: [
-    'Mỗi vòng thi tập trung vào một kỹ năng cốt lõi ở môi trường dữ liệu thực tế.',
-    'Đội thi được phép nộp nhiều lần và theo dõi tiến độ trên bảng xếp hạng trực tiếp.'
-  ],
+  overviewParagraphs: 'Ban tổ chức cung cấp dữ liệu chuẩn hóa cùng hướng dẫn chi tiết cho từng vòng thi.\n\nTất cả bài nộp được chấm tự động và phản hồi ngay để đội thi cải thiện chiến lược.',
+  descriptionParagraphs: 'Mỗi vòng thi tập trung vào một kỹ năng cốt lõi ở môi trường dữ liệu thực tế.\n\nĐội thi được phép nộp nhiều lần và theo dõi tiến độ trên bảng xếp hạng trực tiếp.',
   evaluationCriteria: [
     {
       title: 'Điểm kỹ thuật',
@@ -707,15 +701,8 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Chung kết lập trình tuổi trẻ - bứt phá tương lai công nghệ',
       summary:
         'Top 20 đội xuất sắc toàn quốc hội tụ tại TP.HCM để hoàn thiện sản phẩm giải quyết bài toán giáo dục số thực tế do ban tổ chức đưa ra.',
-      overviewParagraphs: [
-        'Chủ đề năm 2025 tập trung vào xây dựng trợ lý học tập ứng dụng AI giúp cá nhân hóa lộ trình ôn luyện.',
-        'Các đội thi có 36 giờ onsite để hoàn thành sản phẩm, chuẩn bị báo cáo và thuyết trình trước hội đồng doanh nghiệp.'
-      ],
-      descriptionParagraphs: [
-        'Ngày 1: Ban tổ chức briefing đề bài chi tiết, cung cấp bộ API giáo dục và yêu cầu tích hợp.',
-        'Ngày 2: Các đội hoàn thiện mô hình khuyến nghị, viết tài liệu triển khai và chuẩn bị demo.',
-        'Ngày 3: Thuyết trình chung kết, demo trực tiếp và trả lời phản biện từ hội đồng chuyên gia.'
-      ],
+      overviewParagraphs: 'Chủ đề năm 2025 tập trung vào xây dựng trợ lý học tập ứng dụng AI giúp cá nhân hóa lộ trình ôn luyện.\n\nCác đội thi có 36 giờ onsite để hoàn thành sản phẩm, chuẩn bị báo cáo và thuyết trình trước hội đồng doanh nghiệp.',
+      descriptionParagraphs: 'Ngày 1: Ban tổ chức briefing đề bài chi tiết, cung cấp bộ API giáo dục và yêu cầu tích hợp.\n\nNgày 2: Các đội hoàn thiện mô hình khuyến nghị, viết tài liệu triển khai và chuẩn bị demo.\n\nNgày 3: Thuyết trình chung kết, demo trực tiếp và trả lời phản biện từ hội đồng chuyên gia.',
       evaluationCriteria: [
         {
           title: 'Điểm kỹ thuật',
@@ -851,10 +838,7 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Vòng đua bắt phá - tối ưu giải pháp dữ liệu đô thị',
       summary:
         'Các đội được cung cấp bộ dữ liệu giao thông, môi trường và dân cư để xây dựng dashboard để bảo vệ đề xuất tối ưu vận hành.',
-      overviewParagraphs: [
-        'Bài toán chính: dự đoán lưu lượng giao thông theo giờ và đề xuất phân luồng thông minh dựa trên dữ liệu cảm biến.',
-        'Các đội cần kết hợp mô hình học máy với trực quan hóa để hội đồng có thể ra quyết định nhanh.'
-      ],
+      overviewParagraphs: 'Bài toán chính: dự đoán lưu lượng giao thông theo giờ và đề xuất phân luồng thông minh dựa trên dữ liệu cảm biến.\n\nCác đội cần kết hợp mô hình học máy với trực quan hóa để hội đồng có thể ra quyết định nhanh.',
       evaluationCriteria: [
         {
           title: 'Độ chính xác dự đoán',
@@ -906,10 +890,7 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Sprint 14 ngày để tối ưu hóa pipeline phát hiện lỗi',
       summary:
         'Ba đội đa chức năng được sắp xếp để triển khai hệ thống phát hiện lỗi PCB duy trì độ chính xác 97% với thời gian suy luận dưới 60 ms.',
-      overviewParagraphs: [
-        'Sprint được cấu trúc thành ba luồng công việc: sẵn sàng chú thích, thử nghiệm mô hình và bàn giao triển khai.',
-        'Các điểm kiểm tra hàng ngày và biểu đồ burn-down giúp mỗi đội có trách nhiệm và giải quyết phụ thuộc nhanh chóng.'
-      ],
+      overviewParagraphs: 'Sprint được cấu trúc thành ba luồng công việc: sẵn sàng chú thích, thử nghiệm mô hình và bàn giao triển khai.\n\nCác điểm kiểm tra hàng ngày và biểu đồ burn-down giúp mỗi đội có trách nhiệm và giải quyết phụ thuộc nhanh chóng.',
       evaluationCriteria: [
         {
           title: 'Độ chính xác mô hình',
@@ -1218,10 +1199,7 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Khởi động đường đua - củng cố nền tảng thuật toán & dữ liệu',
       summary:
         'Vòng chạy đà kéo dài 10 tuần giúp đội thi làm quen với format cuộc thi, từ bài toán warm-up đến miniproject phân tích dữ liệu.',
-      overviewParagraphs: [
-        'Mỗi tuần phát hành 2 bài thuật toán và 1 thử thách phân tích dữ liệu nhỏ.',
-        'Các đội tích điểm liên tục để tích lũy lợi thế trước khi bước vào vòng bắt phá.'
-      ],
+      overviewParagraphs: 'Mỗi tuần phát hành 2 bài thuật toán và 1 thử thách phân tích dữ liệu nhỏ.\n\nCác đội tích điểm liên tục để tích lũy lợi thế trước khi bước vào vòng bắt phá.',
       evaluationCriteria: [
         {
           title: 'Thuật toán',
@@ -1388,10 +1366,7 @@ const challenges: ChallengeSeed[] = [
       tagline: 'Xây dựng hệ thống gợi ý sản phẩm cho chuỗi bán lẻ toàn quốc',
       summary:
         'Mỗi đội phát triển pipeline ETL, mô hình gợi ý và dashboard KPI nhằm tăng doanh thu giỏ hàng cho.',
-      overviewParagraphs: [
-        'Bộ dữ liệu chứa giao dịch 6 tháng của 1,2 triệu khách hàng từ 120 cửa hàng.',
-        'Yêu cầu xây dựng hai mô-đun: dự đoán sản phẩm mua kèm và cá nhân hóa voucher.'
-      ],
+      overviewParagraphs: 'Bộ dữ liệu chứa giao dịch 6 tháng của 1,2 triệu khách hàng từ 120 cửa hàng.\n\nYêu cầu xây dựng hai mô-đun: dự đoán sản phẩm mua kèm và cá nhân hóa voucher.',
       evaluationCriteria: [
         {
           title: 'Chỉ số mô hình',

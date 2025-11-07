@@ -38,15 +38,6 @@ export class ChallengeModelController {
         visibility: visibilityFilter
       })
 
-      if (!meta) {
-        buildResponse(res, {
-          success: false,
-          statusCode: HTTP_STATUS.NOT_FOUND,
-          message: RESPONSE.CHALLENGE.MODEL_NOT_FOUND
-        })
-        return
-      }
-
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
         message: RESPONSE.CHALLENGE.MODEL_FETCHED,

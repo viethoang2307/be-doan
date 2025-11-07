@@ -31,6 +31,7 @@ interface ChallengeDto {
   status: ChallengeStatus
   isFeatured: boolean
   hasJoined?: boolean
+  createdBy?: number | null
   leaderboard: ChallengeLeaderboardDto[]
   overviewContent?: ChallengeOverviewContent | null
   dataResources?: ChallengeDataResources | null
@@ -58,6 +59,7 @@ const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean })
   status: challenge.status,
   isFeatured: challenge.isFeatured ?? false,
   hasJoined: challenge.hasJoined,
+  createdBy: challenge.createdBy ?? null,
   leaderboard: (challenge.leaderboard ?? []).map(toLeaderboardDto),
   overviewContent: challenge.overviewContent ?? null,
   dataResources: challenge.dataResources ?? null,
@@ -70,13 +72,26 @@ export class ChallengeController {
   public listChallenges = async (req: Request, res: Response): Promise<void> => {
     try {
       const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
-      const challenges = await this.challengeService.getAllChallengesWithParticipation(userId)
+      
+      // Get pagination parameters from query
+      const page = parseInt(req.query.page as string) || 1
+      const limit = parseInt(req.query.limit as string) || 12
+      
+      const { challenges, total } = await this.challengeService.getAllChallengesWithParticipation(userId, page, limit)
       const data = challenges.map(toChallengeDto)
 
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
         message: RESPONSE.CHALLENGE.LIST_FETCHED,
-        data
+        data: {
+          items: data,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit)
+          }
+        }
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch challenges'
@@ -90,9 +105,21 @@ export class ChallengeController {
 
   public getChallengeById = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { id } = req.params
+      let { id } = req.params
       const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
-      const challenge = await this.challengeService.getChallengeById(id)
+      
+      // Handle item- prefix: try to find challenge by stripping the prefix
+      let challenge = await this.challengeService.getChallengeById(id)
+      
+      if (!challenge && id.startsWith('item-')) {
+        // Try finding by the numeric part or by matching challenges
+        const numericId = id.replace('item-', '')
+        const { challenges } = await this.challengeService.getAllChallengesWithParticipation(userId)
+        challenge = challenges.find((c) => {
+          const challengeNumericPart = c.id.replace(/\D/g, '')
+          return challengeNumericPart === numericId || c.id === numericId
+        }) ?? null
+      }
 
       if (!challenge) {
         buildResponse(res, {
@@ -106,7 +133,7 @@ export class ChallengeController {
       // Check if user has joined
       let hasJoined = false
       if (userId) {
-        hasJoined = await this.challengeService.checkUserParticipation(userId, id)
+        hasJoined = await this.challengeService.checkUserParticipation(userId, challenge.id)
       }
 
       buildResponse(res, {
@@ -196,6 +223,51 @@ export class ChallengeController {
         return
       }
 
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public deleteChallenge = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params
+      const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
+
+      // Get the challenge first to check ownership
+      const challenge = await this.challengeService.getChallengeById(id)
+      
+      if (!challenge) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: RESPONSE.CHALLENGE.NOT_FOUND
+        })
+        return
+      }
+
+      // Check if user is the creator
+      if (!userId || challenge.createdBy !== userId) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.FORBIDDEN,
+          message: 'You do not have permission to delete this challenge'
+        })
+        return
+      }
+
+      // Delete the challenge
+      await this.challengeService.deleteChallenge(id)
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Challenge deleted successfully',
+        data: null
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete challenge'
       buildResponse(res, {
         success: false,
         statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,

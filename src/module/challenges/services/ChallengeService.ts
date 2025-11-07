@@ -39,21 +39,50 @@ export interface CreateChallengeDto {
 export type ChallengeWithCount = Challenge & { participantsCount: number }
 
 export class ChallengeService {
-  public async getAllChallenges(): Promise<ChallengeWithCount[]> {
+  public async getAllChallenges(page?: number, limit?: number): Promise<{ challenges: ChallengeWithCount[], total: number }> {
     const repository = getChallengeRepository()
     const participantRepository = getChallengeParticipantRepository()
 
-    const challenges = await repository
+    // First, get the total count of challenges (without joins to avoid duplication)
+    const countQuery = repository
       .createQueryBuilder('challenge')
-      .leftJoinAndSelect('challenge.leaderboard', 'leaderboard')
+      .select('COUNT(DISTINCT challenge.id)', 'count')
+    
+    const countResult = await countQuery.getRawOne()
+    const total = parseInt(countResult.count) || 0
+
+    // Build main query with proper ordering
+    let queryBuilder = repository
+      .createQueryBuilder('challenge')
       .orderBy('challenge.isFeatured', 'DESC')
       .addOrderBy('challenge.endDate', 'DESC', 'NULLS LAST')
-      .addOrderBy('leaderboard.rank', 'ASC')
-      .getMany()
+
+    // Apply pagination if provided
+    if (page && limit) {
+      const skip = (page - 1) * limit
+      queryBuilder = queryBuilder.skip(skip).take(limit)
+    }
+
+    // Get paginated challenges first
+    const challenges = await queryBuilder.getMany()
+
+    // Then load leaderboard for each challenge separately to avoid pagination issues
+    const challengesWithLeaderboard = await Promise.all(
+      challenges.map(async (challenge) => {
+        const fullChallenge = await repository
+          .createQueryBuilder('challenge')
+          .leftJoinAndSelect('challenge.leaderboard', 'leaderboard')
+          .where('challenge.id = :id', { id: challenge.id })
+          .orderBy('leaderboard.rank', 'ASC')
+          .getOne()
+        
+        return fullChallenge || challenge
+      })
+    )
 
     // Calculate participant count for each challenge
     const challengesWithCounts = await Promise.all(
-      challenges.map(async (challenge) => {
+      challengesWithLeaderboard.map(async (challenge) => {
         const participantsCount = await participantRepository.count({
           where: { challengeId: challenge.id, status: ParticipantStatus.ACTIVE }
         })
@@ -61,7 +90,7 @@ export class ChallengeService {
       })
     )
 
-    return challengesWithCounts
+    return { challenges: challengesWithCounts, total }
   }
 
   public async getChallengeById(id: string): Promise<ChallengeWithCount | null> {
@@ -103,11 +132,18 @@ export class ChallengeService {
   /**
    * Get all challenges with participation status for a user
    */
-  public async getAllChallengesWithParticipation(userId?: number): Promise<Array<ChallengeWithCount & { hasJoined?: boolean }>> {
-    const challenges = await this.getAllChallenges()
+  public async getAllChallengesWithParticipation(
+    userId?: number, 
+    page?: number, 
+    limit?: number
+  ): Promise<{ challenges: Array<ChallengeWithCount & { hasJoined?: boolean }>, total: number }> {
+    const { challenges, total } = await this.getAllChallenges(page, limit)
 
     if (!userId) {
-      return challenges.map(c => ({ ...c, hasJoined: false }))
+      return { 
+        challenges: challenges.map(c => ({ ...c, hasJoined: false })), 
+        total 
+      }
     }
 
     const participantRepository = getChallengeParticipantRepository()
@@ -117,10 +153,13 @@ export class ChallengeService {
 
     const participationMap = new Map(participations.map(p => [p.challengeId, true]))
 
-    return challenges.map(challenge => ({
-      ...challenge,
-      hasJoined: participationMap.get(challenge.id) || false
-    }))
+    return {
+      challenges: challenges.map(challenge => ({
+        ...challenge,
+        hasJoined: participationMap.get(challenge.id) || false
+      })),
+      total
+    }
   }
 
   public async createChallenge(dto: CreateChallengeDto): Promise<Challenge> {
@@ -157,8 +196,8 @@ export class ChallengeService {
           challengeId: dto.id,
           tagline: dto.overviewContent.tagline || '',
           summary: dto.overviewContent.summary || '',
-          overviewParagraphs: dto.overviewContent.overviewParagraphs || [],
-          descriptionParagraphs: dto.overviewContent.descriptionParagraphs || [],
+          overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
+          descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
           host: dto.overviewContent.host || dto.organizer,
           awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
           prizePool: dto.overviewContent.prizePool || null,
@@ -230,6 +269,20 @@ export class ChallengeService {
       }
 
       return savedChallenge
+    })
+  }
+
+  public async deleteChallenge(id: string): Promise<void> {
+    // Use transaction to ensure all related records are deleted
+    await AppDataSource.transaction(async (manager) => {
+      const challengeRepository = manager.getRepository(Challenge)
+      
+      // Delete the challenge (cascade should handle related records)
+      const result = await challengeRepository.delete({ id })
+      
+      if (result.affected === 0) {
+        throw new Error('Challenge not found')
+      }
     })
   }
 }

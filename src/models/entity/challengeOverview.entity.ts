@@ -38,11 +38,11 @@ export class ChallengeOverview {
   @Column({ type: 'text' })
   summary: string
 
-  @Column({ name: 'overview_paragraphs', type: 'jsonb', default: () => "'[]'::jsonb" })
-  overviewParagraphs: string[]
+  @Column({ name: 'overview_paragraphs', type: 'text', default: '' })
+  overviewParagraphs: string
 
-  @Column({ name: 'description_paragraphs', type: 'jsonb', default: () => "'[]'::jsonb" })
-  descriptionParagraphs: string[]
+  @Column({ name: 'description_paragraphs', type: 'text', default: '' })
+  descriptionParagraphs: string
 
   @Column({ name: 'evaluation_criteria', type: 'jsonb', default: () => "'[]'::jsonb" })
   evaluationCriteria: ChallengeEvaluationCriterion[]
