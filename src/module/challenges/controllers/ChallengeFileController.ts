@@ -2,6 +2,8 @@ import { buildResponse } from '@/exceptions/api'
 import { getChallengeDataFileRepository, getChallengeRepository } from '@/repository/userRepo/user.repository'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
+import path from 'path'
+import fs from 'fs'
 
 export class ChallengeFileController {
   /**
@@ -40,10 +42,13 @@ export class ChallengeFileController {
       const existingFiles = await dataFileRepo.find({ where: { challengeId } })
       const maxOrder = existingFiles.length > 0 ? Math.max(...existingFiles.map((f) => f.displayOrder)) : -1
 
+      // Store relative path for download
+      const downloadPath = `/api/v1/challenges/files/download/${challengeId}/${file.filename}`
+
       const dataFile = dataFileRepo.create({
         challengeId,
         fileName: file.originalname,
-        filePath: (file as any).path, // Cloudinary path
+        filePath: downloadPath, // Download URL path
         description: description || null,
         fileSize: file.size,
         fileType: file.mimetype,
@@ -103,6 +108,49 @@ export class ChallengeFileController {
   }
 
   /**
+   * Download a file
+   */
+  static async downloadFile(req: Request, res: Response) {
+    try {
+      const { challengeId, filename } = req.params
+
+      // Construct file path using process.cwd() for project root
+      const filePath = path.join(process.cwd(), 'uploads/challenges', challengeId, filename)
+
+      console.log('[ChallengeFileController] Attempting to download:', filePath)
+      console.log('[ChallengeFileController] File exists:', fs.existsSync(filePath))
+
+      // Check if file exists
+      if (!fs.existsSync(filePath)) {
+        return buildResponse(res, {
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: 'File không tồn tại',
+          data: null
+        })
+      }
+
+      // Send file
+      res.download(filePath, (err) => {
+        if (err) {
+          console.error('Error downloading file:', err)
+          return buildResponse(res, {
+            statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+            message: 'Không thể tải file',
+            error: err.message
+          })
+        }
+      })
+    } catch (error: any) {
+      console.error('Error downloading file:', error)
+      return buildResponse(res, {
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message: RESPONSE.COMMON.SERVER_ERROR,
+        error: error.message
+      })
+    }
+  }
+
+  /**
    * Delete a file
    */
   static async deleteFile(req: Request, res: Response) {
@@ -120,6 +168,19 @@ export class ChallengeFileController {
         })
       }
 
+      // Extract filename from path to delete physical file
+      // Path format: /api/v1/challenges/files/download/{challengeId}/{filename}
+      const pathParts = file.filePath.split('/')
+      const filename = pathParts[pathParts.length - 1]
+      const challengeId = pathParts[pathParts.length - 2]
+      const physicalPath = path.join(process.cwd(), 'uploads/challenges', challengeId, filename)
+
+      // Delete physical file if it exists
+      if (fs.existsSync(physicalPath)) {
+        fs.unlinkSync(physicalPath)
+      }
+
+      // Delete database record
       await dataFileRepo.remove(file)
 
       return buildResponse(res, {
