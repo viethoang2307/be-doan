@@ -121,4 +121,31 @@ export class ChallengeSubmissionService {
   private getFallback(challengeId: string): ChallengeSubmissionItem[] {
     return FALLBACK_SUBMISSIONS_BY_CHALLENGE[challengeId] ?? []
   }
+
+  public async createSubmission(
+    challengeId: string,
+    userId: number,
+    title: string,
+    description: string | null,
+    filePath: string
+  ): Promise<ChallengeSubmission> {
+    const repository = getChallengeSubmissionRepository()
+    
+    // Generate unique submission ID
+    const timestamp = Date.now()
+    const submissionId = `${challengeId}-sub-${userId}-${timestamp}`
+    
+    const submission = repository.create({
+      challengeId,
+      submissionId,
+      title,
+      description,
+      status: 'success', // Default to success; can be updated after evaluation
+      score: null, // Score will be calculated later
+      submittedAt: new Date().toLocaleString('vi-VN')
+    })
+    
+    await repository.save(submission)
+    return submission
+  }
 }
