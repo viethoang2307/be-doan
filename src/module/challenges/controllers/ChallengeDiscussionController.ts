@@ -90,4 +90,55 @@ export class ChallengeDiscussionController {
       })
     }
   }
+
+  public createDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId } = req.params
+      const { title, content } = req.body
+
+      if (!title || !title.trim()) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Tiêu đề thảo luận là bắt buộc',
+          data: null
+        })
+        return
+      }
+
+      if (!content || !content.trim()) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Nội dung thảo luận là bắt buộc',
+          data: null
+        })
+        return
+      }
+
+      // Get user info from request (should be set by auth middleware)
+      const user = (req as any).user
+      const authorName = user?.name || user?.displayName || 'Anonymous User'
+      const authorAvatar = user?.avatarUrl || user?.avatar || undefined
+
+      const topic = await this.discussionService.createDiscussionTopic(
+        challengeId,
+        title,
+        content,
+        authorName,
+        authorAvatar
+      )
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.CREATED,
+        message: 'Tạo chủ đề thảo luận thành công',
+        data: topic
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to create discussion topic'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
 }

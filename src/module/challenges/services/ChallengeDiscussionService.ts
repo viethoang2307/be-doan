@@ -331,4 +331,44 @@ export class ChallengeDiscussionService {
     }
     return false
   }
+
+  public async createDiscussionTopic(
+    challengeId: string,
+    title: string,
+    content: string,
+    authorName: string,
+    authorAvatar?: string
+  ): Promise<ChallengeDiscussionTopic> {
+    const repository = getChallengeDiscussionRepository()
+    
+    // Generate unique topic ID
+    const timestamp = Date.now()
+    const topicId = `topic-${challengeId}-${timestamp}`
+    
+    const topic = repository.create({
+      id: topicId,
+      challengeId,
+      title,
+      author: {
+        name: authorName,
+        avatarUrl: authorAvatar
+      },
+      meta: 'Posted just now',
+      commentCount: 0,
+      votes: 0,
+      pinned: false,
+      postedAgo: 'Posted just now',
+      body: [
+        {
+          type: 'paragraph',
+          content
+        }
+      ],
+      reactions: [],
+      comments: []
+    })
+    
+    await repository.save(topic)
+    return topic
+  }
 }
