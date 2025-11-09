@@ -6,6 +6,8 @@ import "reflect-metadata";
 
 import { swaggerSpec, swaggerUi } from '@/config/swagger'
 import authRoutes from '@/module/auth/routes/auth.route'
+import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
+import itemRoutes from '@/module/challenges/routes/itemRoutes'
 import datasetRoutes from '@/module/dataset/routes/dataset.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
@@ -16,7 +18,8 @@ const port = process.env.PORT || 8080
 
 // Middleware
 app.use(cors())
-app.use(express.json())
+app.use(express.json({ limit: '50mb' }))
+app.use(express.urlencoded({ extended: true, limit: '50mb' }))
 
 // Swagger Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec))
@@ -30,6 +33,8 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec))
 // app.use('/api/v1/', emailRoutes);
 app.use('', authRoutes)
 app.use('', datasetRoutes)
+app.use('/api/v1/challenges', challengeRoutes)
+app.use('/items', itemRoutes)
 // Error middleware
 // app.use((err: any, req: any, res: any, next: any) => {
 //   console.log(err);

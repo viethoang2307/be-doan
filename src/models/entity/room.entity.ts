@@ -1,6 +1,6 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm'
 import { BaseEntity } from '../base.entity'
-import { ChallengeEntity } from './challenge.entity'
+import { Challenge } from './challenge.entity'
 import { SubmissionEntity } from './submission.entity'
 import { TaskEntity } from './task.entity'
 
@@ -30,9 +30,9 @@ export class RoomEntity extends BaseEntity {
   @Column({ type: 'json' })
   bonusRules: any
 
-  @ManyToOne(() => ChallengeEntity, (ch) => ch.rooms)
+  @ManyToOne(() => Challenge)
   @JoinColumn({ name: 'challengeId' })
-  challenge: ChallengeEntity
+  challenge: Challenge
 
   @OneToMany(() => TaskEntity, (task) => task.room)
   tasks: TaskEntity[]

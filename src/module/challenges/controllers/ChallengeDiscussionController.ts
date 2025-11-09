@@ -1,0 +1,144 @@
+import { buildResponse } from '@/exceptions/api'
+import { ChallengeDiscussionService } from '@/module/challenges/services/ChallengeDiscussionService'
+import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
+import { Request, Response } from 'express'
+
+const DISCUSSION_VIEW_FILTERS = ['all', 'owned', 'bookmarks'] as const
+type DiscussionViewFilter = (typeof DISCUSSION_VIEW_FILTERS)[number]
+
+const parseViewFilter = (value: unknown): 'owned' | 'bookmarks' | undefined => {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+
+  const normalized = value.trim().toLowerCase() as DiscussionViewFilter
+  if (!DISCUSSION_VIEW_FILTERS.includes(normalized)) {
+    return undefined
+  }
+
+  if (normalized === 'owned' || normalized === 'bookmarks') {
+    return normalized
+  }
+
+  return undefined
+}
+
+export class ChallengeDiscussionController {
+  private readonly discussionService = new ChallengeDiscussionService()
+
+  public getDiscussionTopics = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params
+      const search =
+        typeof req.query.search === 'string' && req.query.search.trim().length ? req.query.search : undefined
+      const view = parseViewFilter(req.query.view)
+
+      const result = await this.discussionService.getDiscussionTopics(id, {
+        search,
+        view
+      })
+
+      if (!result) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: RESPONSE.CHALLENGE.DISCUSSION_NOT_FOUND
+        })
+        return
+      }
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: RESPONSE.CHALLENGE.DISCUSSION_FETCHED,
+        data: result
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to fetch challenge discussions'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public getDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id, discussionId } = req.params
+      const topic = await this.discussionService.getDiscussionTopicById(id, discussionId)
+
+      if (!topic) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: RESPONSE.CHALLENGE.DISCUSSION_NOT_FOUND
+        })
+        return
+      }
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: RESPONSE.CHALLENGE.DISCUSSION_FETCHED,
+        data: topic
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to fetch discussion topic'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public createDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId } = req.params
+      const { title, content } = req.body
+
+      if (!title || !title.trim()) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Tiêu đề thảo luận là bắt buộc',
+          data: null
+        })
+        return
+      }
+
+      if (!content || !content.trim()) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Nội dung thảo luận là bắt buộc',
+          data: null
+        })
+        return
+      }
+
+      // Get user info from request (should be set by auth middleware)
+      const user = (req as any).user
+      const authorName = user?.name || user?.displayName || 'Anonymous User'
+      const authorAvatar = user?.avatarUrl || user?.avatar || undefined
+
+      const topic = await this.discussionService.createDiscussionTopic(
+        challengeId,
+        title,
+        content,
+        authorName,
+        authorAvatar
+      )
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.CREATED,
+        message: 'Tạo chủ đề thảo luận thành công',
+        data: topic
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to create discussion topic'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+}
