@@ -1,5 +1,5 @@
 import { ChallengeData } from '@/models/entity/challengeData.entity'
-import { getChallengeDataRepository, getChallengeDataFileRepository } from '@/repository/userRepo/user.repository'
+import { getChallengeDataRepository, getChallengeDataFileRepository } from '@/repository/challengeRepo/challenge.repository'
 
 export class ChallengeDataService {
   public async getChallengeData(challengeId: string): Promise<ChallengeData | null> {

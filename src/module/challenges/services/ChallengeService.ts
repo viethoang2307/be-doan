@@ -13,7 +13,7 @@ import {
   getChallengeEvaluationCriterionRepository,
   getChallengeDataFileRepository,
   getChallengeParticipantRepository
-} from '@/repository/userRepo/user.repository'
+} from '@/repository/challengeRepo/challenge.repository'
 import { ParticipantStatus } from '@/models/entity/challengeParticipant.entity'
 import { AppDataSource } from '@/repository/data-source'
 

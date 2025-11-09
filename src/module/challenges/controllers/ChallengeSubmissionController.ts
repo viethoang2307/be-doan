@@ -9,7 +9,9 @@ export class ChallengeSubmissionController {
   public listSubmissions = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = req.params
-      const submissions = await this.submissionService.listSubmissions(id)
+      const { sortBy } = req.query
+      const sortOption = (sortBy as 'recent' | 'oldest' | 'score_high' | 'score_low') || 'recent'
+      const submissions = await this.submissionService.listSubmissions(id, sortOption)
 
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,

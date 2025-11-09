@@ -1,5 +1,5 @@
 import { buildResponse } from '@/exceptions/api'
-import { getChallengeDataFileRepository, getChallengeRepository } from '@/repository/userRepo/user.repository'
+import { getChallengeDataFileRepository, getChallengeRepository } from '@/repository/challengeRepo/challenge.repository'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import path from 'path'

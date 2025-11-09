@@ -2,7 +2,7 @@ import {
   ChallengeSubmission,
   ChallengeSubmissionStatus
 } from '@/models/entity/challengeSubmission.entity'
-import { getChallengeSubmissionRepository } from '@/repository/userRepo/user.repository'
+import { getChallengeSubmissionRepository } from '@/repository/challengeRepo/challenge.repository'
 import { QueryFailedError } from 'typeorm'
 
 export interface ChallengeSubmissionItem {
@@ -93,24 +93,51 @@ const toSubmissionItem = (submission: ChallengeSubmission): ChallengeSubmissionI
 })
 
 export class ChallengeSubmissionService {
-  public async listSubmissions(challengeId: string): Promise<ChallengeSubmissionItem[]> {
+  public async listSubmissions(
+    challengeId: string,
+    sortBy: 'recent' | 'oldest' | 'score_high' | 'score_low' = 'recent'
+  ): Promise<ChallengeSubmissionItem[]> {
     const repository = getChallengeSubmissionRepository()
     try {
+      let order: Record<string, 'ASC' | 'DESC'> = {}
+      
+      switch (sortBy) {
+        case 'recent':
+          order = { createdAt: 'DESC' }
+          break
+        case 'oldest':
+          order = { createdAt: 'ASC' }
+          break
+        case 'score_high':
+          order = { score: 'DESC' }
+          break
+        case 'score_low':
+          order = { score: 'ASC' }
+          break
+        default:
+          order = { createdAt: 'DESC' }
+      }
+
       const submissions = await repository.find({
         where: { challengeId },
-        order: { createdAt: 'DESC' }
+        order
       })
 
       if (submissions.length) {
-        return submissions.map(toSubmissionItem)
+        const items = submissions.map(toSubmissionItem)
+        // Handle score sorting with nulls last
+        if (sortBy === 'score_high' || sortBy === 'score_low') {
+          return this.sortByScore(items, sortBy === 'score_high')
+        }
+        return items
       }
 
-      return this.getFallback(challengeId)
+      return this.getFallback(challengeId, sortBy)
     } catch (error) {
       if (error instanceof QueryFailedError) {
         const driverError = error.driverError as { code?: string }
         if (driverError?.code === '42P01' || driverError?.code === '42703') {
-          return this.getFallback(challengeId)
+          return this.getFallback(challengeId, sortBy)
         }
       }
 
@@ -118,8 +145,42 @@ export class ChallengeSubmissionService {
     }
   }
 
-  private getFallback(challengeId: string): ChallengeSubmissionItem[] {
-    return FALLBACK_SUBMISSIONS_BY_CHALLENGE[challengeId] ?? []
+  private sortByScore(items: ChallengeSubmissionItem[], descending: boolean): ChallengeSubmissionItem[] {
+    return items.sort((a, b) => {
+      const scoreA = a.score ? parseFloat(a.score) : null
+      const scoreB = b.score ? parseFloat(b.score) : null
+      
+      // Handle nulls - put them at the end
+      if (scoreA === null && scoreB === null) return 0
+      if (scoreA === null) return 1
+      if (scoreB === null) return -1
+      
+      // Sort by score
+      if (descending) {
+        return scoreB - scoreA
+      } else {
+        return scoreA - scoreB
+      }
+    })
+  }
+
+  private getFallback(challengeId: string, sortBy: 'recent' | 'oldest' | 'score_high' | 'score_low' = 'recent'): ChallengeSubmissionItem[] {
+    const items = FALLBACK_SUBMISSIONS_BY_CHALLENGE[challengeId] ?? []
+    
+    // Sort fallback data
+    switch (sortBy) {
+      case 'recent':
+        // Already sorted by recent in fallback data
+        return items
+      case 'oldest':
+        return [...items].reverse()
+      case 'score_high':
+        return this.sortByScore([...items], true)
+      case 'score_low':
+        return this.sortByScore([...items], false)
+      default:
+        return items
+    }
   }
 
   public async createSubmission(

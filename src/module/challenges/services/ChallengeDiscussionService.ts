@@ -1,5 +1,5 @@
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
-import { getChallengeDiscussionRepository } from '@/repository/userRepo/user.repository'
+import { getChallengeDiscussionRepository } from '@/repository/challengeRepo/challenge.repository'
 import { QueryFailedError } from 'typeorm'
 
 export interface ChallengeDiscussionListResult {

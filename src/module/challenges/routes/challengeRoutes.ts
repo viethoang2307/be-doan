@@ -32,6 +32,7 @@ router.post('/:id/discussion', discussionController.createDiscussionTopic)
 router.get('/:id/leaderboard', leaderboardController.getLeaderboard)
 router.get('/:id/rules', rulesController.getRules)
 router.get('/:id/models', modelController.getModels)
+router.post('/:id/models', challengeFileUploadLocal.single('file'), modelController.createModel)
 router.get('/:id/submissions', submissionController.listSubmissions)
 router.post('/:id/submissions', challengeFileUploadLocal.single('file'), submissionController.createSubmission)
 

@@ -34,6 +34,8 @@ export interface ChallengeModelItem {
   visibility: string | string[]
   avatarUrl?: string | null
   pinned?: boolean
+  filePath?: string | null
+  fileName?: string | null
 }
 
 @Entity({ name: 'challenge_model' })

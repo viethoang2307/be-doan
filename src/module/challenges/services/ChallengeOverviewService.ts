@@ -1,5 +1,5 @@
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
-import { getChallengeOverviewRepository, getChallengeEvaluationCriterionRepository } from '@/repository/userRepo/user.repository'
+import { getChallengeOverviewRepository, getChallengeEvaluationCriterionRepository } from '@/repository/challengeRepo/challenge.repository'
 
 export class ChallengeOverviewService {
   public async getChallengeOverview(challengeId: string): Promise<ChallengeOverview | null> {

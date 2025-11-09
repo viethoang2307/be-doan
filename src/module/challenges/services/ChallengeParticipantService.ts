@@ -1,5 +1,5 @@
 import { ChallengeParticipant, ParticipantStatus } from '@/models/entity/challengeParticipant.entity'
-import { getChallengeParticipantRepository } from '@/repository/userRepo/user.repository'
+import { getChallengeParticipantRepository } from '@/repository/challengeRepo/challenge.repository'
 
 export interface JoinChallengeDto {
   userId: number
