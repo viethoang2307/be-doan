@@ -4,7 +4,6 @@ import { ChallengeNotebook } from '@/models/entity/challengeNotebook.entity'
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import { ChallengeData } from '@/models/entity/challengeData.entity'
 import { ChallengeCodeMeta } from '@/models/entity/challengeCode.entity'
-import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
@@ -60,14 +59,6 @@ export const getChallengeCodeRepository = (): Repository<ChallengeCodeMeta> => {
   }
 
   return AppDataSource.getRepository(ChallengeCodeMeta)
-}
-
-export const getChallengeModelRepository = (): Repository<ChallengeModelMeta> => {
-  if (!AppDataSource.isInitialized) {
-    throw new Error('Data source has not been initialized')
-  }
-
-  return AppDataSource.getRepository(ChallengeModelMeta)
 }
 
 export const getChallengeDiscussionRepository = (): Repository<ChallengeDiscussionTopic> => {

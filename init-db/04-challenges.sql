@@ -6,7 +6,6 @@ BEGIN;
 DROP TABLE IF EXISTS challenge_submission CASCADE;
 DROP TABLE IF EXISTS challenge_discussion_topic CASCADE;
 DROP TABLE IF EXISTS challenge_rules CASCADE;
-DROP TABLE IF EXISTS challenge_model CASCADE;
 DROP TABLE IF EXISTS challenge_data CASCADE;
 DROP TABLE IF EXISTS challenge_overview CASCADE;
 DROP TABLE IF EXISTS challenge_leaderboard CASCADE;
@@ -96,20 +95,6 @@ CREATE TABLE challenge_data (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE challenge_model (
-    challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
-    description TEXT,
-    search_placeholder TEXT,
-    primary_buttons JSONB,
-    tabs JSONB NOT NULL DEFAULT '[]'::jsonb,
-    actions JSONB NOT NULL DEFAULT '[]'::jsonb,
-    modal_title TEXT,
-    modal_description TEXT,
-    models JSONB NOT NULL DEFAULT '[]'::jsonb,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE challenge_discussion_topic (
     id VARCHAR(120) PRIMARY KEY,
     challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
@@ -147,7 +132,6 @@ CREATE INDEX idx_challenge_is_featured ON challenge (is_featured) WHERE is_featu
 CREATE UNIQUE INDEX idx_challenge_leaderboard_rank ON challenge_leaderboard (challenge_id, rank);
 CREATE INDEX idx_challenge_overview_challenge ON challenge_overview (challenge_id);
 CREATE INDEX idx_challenge_data_challenge ON challenge_data (challenge_id);
-CREATE INDEX idx_challenge_model_challenge ON challenge_model (challenge_id);
 CREATE INDEX idx_challenge_submission_challenge ON challenge_submission (challenge_id);
 CREATE UNIQUE INDEX idx_challenge_submission_submission_id ON challenge_submission (submission_id);
 CREATE INDEX idx_challenge_rules_challenge ON challenge_rules (challenge_id);
@@ -173,13 +157,6 @@ CREATE TRIGGER update_challenge_data_updated_at
     BEFORE UPDATE ON challenge_data
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
-
-
-CREATE TRIGGER update_challenge_model_updated_at
-    BEFORE UPDATE ON challenge_model
-    FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
-
 
 CREATE TRIGGER update_challenge_submission_updated_at
     BEFORE UPDATE ON challenge_submission
@@ -634,45 +611,6 @@ ON CONFLICT (challenge_id) DO UPDATE SET
     modal_description = EXCLUDED.modal_description,
     search_placeholder = EXCLUDED.search_placeholder,
     updated_at = CURRENT_TIMESTAMP;
-
-INSERT INTO challenge_model (
-    challenge_id,
-    description,
-    search_placeholder,
-    primary_buttons,
-    tabs,
-    actions,
-    modal_title,
-    modal_description,
-    models
-)
-SELECT
-    id,
-    'KhÃ¡m phÃ¡ vÃ  tÃ¡i sá»­ dá»¥ng cÃ¡c mÃ´ hÃ¬nh tá»t nháº¥t cho thá»­ thÃ¡ch {challengeName}.'::text,
-    'Search models',
-    '{"create":"+ Create Model","filters":"Filters"}'::jsonb,
-    '[{"value":"all","label":"All"},{"value":"yours","label":"Your Work"},{"value":"shared","label":"Shared With You"}]'::jsonb,
-    '[{"type":"new_model","label":"New notebook"},{"type":"download","label":"Download"}]'::jsonb,
-    'Model actions',
-    'Thao tÃ¡c vá»i {modelName}.',
-    '[]'::jsonb
-FROM challenge
-ON CONFLICT (challenge_id) DO UPDATE SET
-    description = EXCLUDED.description,
-    search_placeholder = EXCLUDED.search_placeholder,
-    primary_buttons = EXCLUDED.primary_buttons,
-    tabs = EXCLUDED.tabs,
-    actions = EXCLUDED.actions,
-    modal_title = EXCLUDED.modal_title,
-    modal_description = EXCLUDED.modal_description,
-    models = EXCLUDED.models,
-    updated_at = CURRENT_TIMESTAMP;
-
-UPDATE challenge_model
-SET
-    description = 'ThÆ° viá»n mÃ´ hÃ¬nh ná»i bá» ÄÃ£ kiá»m thá»­ cho sprint {challengeName}.',
-    models = '[{"id":"yolov8m-production","name":"YOLOv8m Production","owner":"Vision Squad","framework":"Ultralytics","updatedAt":"Updated 6 hours ago","usage":"42 runs","visibility":["all","shared"],"avatarUrl":"https://i.pravatar.cc/120?img=52","pinned":true},{"id":"tabnet-drift-monitor","name":"TabNet Drift Monitor","owner":"AI Ops Team","framework":"PyTorch Lightning","updatedAt":"Updated 1 day ago","usage":"18 runs","visibility":["all","yours"],"avatarUrl":"https://i.pravatar.cc/120?img=58"},{"id":"ensemble-v3","name":"Ensemble V3 - Vision + Tabular","owner":"Lan Anh","framework":"Hybrid","updatedAt":"Updated 3 hours ago","usage":"11 runs","visibility":"all","avatarUrl":"https://i.pravatar.cc/120?img=70"}]'::jsonb
-WHERE challenge_id = 'private-ml-sprint';
 
 INSERT INTO challenge_discussion_topic (
     id,

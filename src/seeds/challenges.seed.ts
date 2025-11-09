@@ -8,7 +8,6 @@ import {
 import { ChallengeLeaderboardEntry } from '@/models/entity/challengeLeaderboard.entity'
 import { ChallengeCodeMeta } from '@/models/entity/challengeCode.entity'
 import { ChallengeData } from '@/models/entity/challengeData.entity'
-import { ChallengeModelItem, ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import {
   ChallengeNotebook,
@@ -50,7 +49,6 @@ interface ChallengeSeed {
   }>
   notebooks?: ChallengeNotebookSeed[]
   code?: ChallengeCodeSeed
-  models?: ChallengeModelSeed
 }
 
 interface ChallengeNotebookSeed {
@@ -74,17 +72,6 @@ interface ChallengeCodeSeed {
   modalTitle?: string
   modalDescription?: string
   searchPlaceholder?: string
-}
-
-interface ChallengeModelSeed {
-  description?: string
-  searchPlaceholder?: string
-  primaryButtons?: ChallengeModelMeta['primaryButtons']
-  tabs?: ChallengeModelMeta['tabs']
-  actions?: ChallengeModelMeta['actions']
-  modalTitle?: string
-  modalDescription?: string
-  models?: ChallengeModelItem[]
 }
 
 const NOTEBOOK_INPUT_PREVIEW = `MSSubClass: Identifies the type of dwelling involved in the sale.
@@ -283,35 +270,6 @@ const withCodeDefaults = (overrides: ChallengeCodeSeed = {}): Required<Challenge
   modalTitle: overrides.modalTitle ?? DEFAULT_CODE_META.modalTitle ?? '',
   modalDescription: overrides.modalDescription ?? DEFAULT_CODE_META.modalDescription ?? '',
   searchPlaceholder: overrides.searchPlaceholder ?? DEFAULT_CODE_META.searchPlaceholder ?? ''
-})
-
-const DEFAULT_MODEL_META: ChallengeModelSeed = {
-  description: 'Khám phá và tái sử dụng các mô hình tốt nhất cho thử thách {challengeName}.',
-  searchPlaceholder: 'Tìm kiếm mô hình',
-  primaryButtons: { create: '+ Tạo mô hình', filters: 'Bộ lọc' },
-  tabs: [
-    { value: 'all', label: 'Tất cả' },
-    { value: 'yours', label: 'Công việc của bạn' },
-    { value: 'shared', label: 'Chia sẻ với bạn' }
-  ],
-  actions: [
-    { type: 'new_model', label: 'Notebook mới' },
-    { type: 'download', label: 'Tải xuống' }
-  ],
-  modalTitle: 'Hành động mô hình',
-  modalDescription: 'Thao tác với {modelName}.',
-  models: []
-}
-
-const withModelsDefaults = (overrides: ChallengeModelSeed = {}): Required<ChallengeModelSeed> => ({
-  description: overrides.description ?? DEFAULT_MODEL_META.description ?? '',
-  searchPlaceholder: overrides.searchPlaceholder ?? DEFAULT_MODEL_META.searchPlaceholder ?? 'Tìm kiếm mô hình',
-  primaryButtons: overrides.primaryButtons ?? DEFAULT_MODEL_META.primaryButtons ?? {},
-  tabs: overrides.tabs ?? (DEFAULT_MODEL_META.tabs ?? []),
-  actions: overrides.actions ?? (DEFAULT_MODEL_META.actions ?? []),
-  modalTitle: overrides.modalTitle ?? DEFAULT_MODEL_META.modalTitle ?? 'Hành động mô hình',
-  modalDescription: overrides.modalDescription ?? DEFAULT_MODEL_META.modalDescription ?? 'Thao tác với {modelName}.',
-  models: overrides.models ?? (DEFAULT_MODEL_META.models ?? [])
 })
 
 const NOTEBOOK_INPUT_FILES: NotebookInputFile[] = [
@@ -1080,42 +1038,6 @@ const challenges: ChallengeSeed[] = [
     ,
     code: {
       description: 'Notebook sprint nội bộ AI Lab: quản lý baseline thị giác máy tính và playbook triển khai.'
-    },
-    models: {
-      description: 'Thư viện mô hình nội bộ để kiểm thử cho sprint {challengeName}.',
-      models: [
-        {
-          id: 'yolov8m-production',
-          name: 'YOLOv8m Production',
-          owner: 'Đội Vision',
-          framework: 'Ultralytics',
-          updatedAt: 'Cập nhật 6 giờ trước',
-          usage: '42 lần chạy',
-          visibility: ['all', 'shared'],
-          avatarUrl: 'https://i.pravatar.cc/120?img=52',
-          pinned: true
-        },
-        {
-          id: 'tabnet-drift-monitor',
-          name: 'TabNet Drift Monitor',
-          owner: 'Đội AI Ops',
-          framework: 'PyTorch Lightning',
-          updatedAt: 'Cập nhật 1 ngày trước',
-          usage: '18 lần chạy',
-          visibility: ['all', 'yours'],
-          avatarUrl: 'https://i.pravatar.cc/120?img=58'
-        },
-        {
-          id: 'ensemble-v3',
-          name: 'Ensemble V3 - Vision + Tabular',
-          owner: 'Lan Anh',
-          framework: 'Hybrid',
-          updatedAt: 'Cập nhật 3 giờ trước',
-          usage: '11 lần chạy',
-          visibility: 'all',
-          avatarUrl: 'https://i.pravatar.cc/120?img=70'
-        }
-      ]
     }
   },
   {
@@ -1410,7 +1332,6 @@ export const seedChallenges = async (): Promise<void> => {
     const overviewRepository = manager.getRepository(ChallengeOverview)
     const dataRepository = manager.getRepository(ChallengeData)
     const codeRepository = manager.getRepository(ChallengeCodeMeta)
-    const modelRepository = manager.getRepository(ChallengeModelMeta)
     const challengeEvaluationCriterionRepository = manager.getRepository(ChallengeEvaluationCriterion)
     const challengeDataFileRepository = manager.getRepository(ChallengeDataFile)
 
@@ -1422,14 +1343,12 @@ export const seedChallenges = async (): Promise<void> => {
         leaderboard = [],
         notebooks = [],
         code = {},
-        models = {},
         ...challengeProps
       } = seed
 
       const fullOverview = withOverviewDefaults(overviewContent)
       const fullDataResources = withDataResourcesDefaults(dataResources)
       const fullCode = withCodeDefaults(code)
-      const fullModels = withModelsDefaults(models)
 
       await challengeRepository.save(
         challengeRepository.create({
@@ -1552,21 +1471,6 @@ export const seedChallenges = async (): Promise<void> => {
           modalTitle: fullCode.modalTitle,
           modalDescription: fullCode.modalDescription,
           searchPlaceholder: fullCode.searchPlaceholder
-        })
-      )
-
-      await modelRepository.delete({ challengeId: seed.id })
-      await modelRepository.save(
-        modelRepository.create({
-          challengeId: seed.id,
-          description: fullModels.description,
-          searchPlaceholder: fullModels.searchPlaceholder,
-          primaryButtons: fullModels.primaryButtons,
-          tabs: fullModels.tabs,
-          actions: fullModels.actions,
-          modalTitle: fullModels.modalTitle,
-          modalDescription: fullModels.modalDescription,
-          models: fullModels.models
         })
       )
     }

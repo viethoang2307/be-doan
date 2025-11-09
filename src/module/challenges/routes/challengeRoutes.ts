@@ -1,6 +1,5 @@
 import { ChallengeController } from '@/module/challenges/controllers/ChallengeController'
 import { ChallengeDataController } from '@/module/challenges/controllers/ChallengeDataController'
-import { ChallengeModelController } from '@/module/challenges/controllers/ChallengeModelController'
 import { ChallengeOverviewController } from '@/module/challenges/controllers/ChallengeOverviewController'
 import { ChallengeDiscussionController } from '@/module/challenges/controllers/ChallengeDiscussionController'
 import { ChallengeLeaderboardController } from '@/module/challenges/controllers/ChallengeLeaderboardController'
@@ -15,7 +14,6 @@ const router = Router()
 const challengeController = new ChallengeController()
 const overviewController = new ChallengeOverviewController()
 const dataController = new ChallengeDataController()
-const modelController = new ChallengeModelController()
 const discussionController = new ChallengeDiscussionController()
 const leaderboardController = new ChallengeLeaderboardController()
 const rulesController = new ChallengeRulesController()
@@ -31,8 +29,6 @@ router.get('/:id/discussion', discussionController.getDiscussionTopics)
 router.post('/:id/discussion', discussionController.createDiscussionTopic)
 router.get('/:id/leaderboard', leaderboardController.getLeaderboard)
 router.get('/:id/rules', rulesController.getRules)
-router.get('/:id/models', modelController.getModels)
-router.post('/:id/models', challengeFileUploadLocal.single('file'), modelController.createModel)
 router.get('/:id/submissions', submissionController.listSubmissions)
 router.post('/:id/submissions', challengeFileUploadLocal.single('file'), submissionController.createSubmission)
 
