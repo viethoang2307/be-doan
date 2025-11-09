@@ -24,6 +24,7 @@ CREATE TABLE challenge (
     description TEXT NOT NULL,
     organizer VARCHAR(255) NOT NULL,
     phase VARCHAR(255),
+    problem_type VARCHAR(50),
     banner_image TEXT,
     logo TEXT,
     tags TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
@@ -83,7 +84,6 @@ CREATE TABLE challenge_overview (
 CREATE TABLE challenge_data (
     challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
     dataset_description TEXT,
-    dataset_files JSONB NOT NULL DEFAULT '[]'::jsonb,
     data_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
     data_explorer_files JSONB NOT NULL DEFAULT '[]'::jsonb,
     summary JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -91,6 +91,10 @@ CREATE TABLE challenge_data (
     download_command TEXT,
     banner JSONB,
     actions JSONB,
+    training_files JSONB NOT NULL DEFAULT '[]'::jsonb,
+    test_files JSONB NOT NULL DEFAULT '[]'::jsonb,
+    example_submission_files JSONB NOT NULL DEFAULT '[]'::jsonb,
+    expected_output_files JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -120,6 +124,7 @@ CREATE TABLE challenge_submission (
     status TEXT NOT NULL CHECK (status IN ('success', 'error')),
     score TEXT,
     description TEXT,
+    file_paths TEXT,
     submitted_at TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -261,12 +266,6 @@ WITH config AS (
 }$$::jsonb AS overview_content,
         $${
   "datasetDescription": "Bá» dá»¯ liá»u bao gá»m táº­p train/test, mÃ´ táº£ trÆ°á»ng vÃ  submission máº«u giÃºp báº¡n khá»i Äá»ng nhanh.",
-  "datasetFiles": [
-    { "name": "train.csv", "description": "Táº­p huáº¥n luyá»n gá»m cÃ¡c Äáº·c trÆ°ng vÃ  giÃ¡ trá» má»¥c tiÃªu." },
-    { "name": "test.csv", "description": "Táº­p kiá»m tra dÃ nh cho bÆ°á»c dá»± ÄoÃ¡n cuá»i cÃ¹ng." },
-    { "name": "data_description.txt", "description": "Giáº£i thÃ­ch chi tiáº¿t tá»«ng trÆ°á»ng dá»¯ liá»u." },
-    { "name": "sample_submission.csv", "description": "VÃ­ dá»¥ Äá»nh dáº¡ng file ná»p bÃ i." }
-  ],
   "dataFields": [
     { "name": "SalePrice", "description": "GiÃ¡ bÃ¡n cá»§a báº¥t Äá»ng sáº£n (biáº¿n má»¥c tiÃªu)." },
     { "name": "MSZoning", "description": "PhÃ¢n loáº¡i khu vá»±c quy hoáº¡ch." },
@@ -406,7 +405,6 @@ ON CONFLICT (challenge_id) DO UPDATE SET
 INSERT INTO challenge_data (
     challenge_id,
     dataset_description,
-    dataset_files,
     data_fields,
     data_explorer_files,
     summary,
@@ -418,7 +416,6 @@ INSERT INTO challenge_data (
 SELECT
     id,
     data_resources->>'datasetDescription',
-    COALESCE(data_resources->'datasetFiles', '[]'::jsonb),
     COALESCE(data_resources->'dataFields', '[]'::jsonb),
     COALESCE(data_resources->'dataExplorerFiles', '[]'::jsonb),
     COALESCE(data_resources->'summary', '[]'::jsonb),
@@ -429,7 +426,6 @@ SELECT
 FROM challenge
 ON CONFLICT (challenge_id) DO UPDATE SET
     dataset_description = EXCLUDED.dataset_description,
-    dataset_files = EXCLUDED.dataset_files,
     data_fields = EXCLUDED.data_fields,
     data_explorer_files = EXCLUDED.data_explorer_files,
     summary = EXCLUDED.summary,

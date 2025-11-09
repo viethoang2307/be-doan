@@ -139,12 +139,6 @@ const withOverviewDefaults = (overrides: Partial<ChallengeOverviewContent> = {})
 const DEFAULT_DATA_RESOURCES: ChallengeDataResources = {
   datasetDescription:
     'Bộ dữ liệu gồm tập huấn luyện, tập kiểm tra và tài liệu mô tả, phục vụ việc xây dựng mô hình và dashboard.',
-  datasetFiles: [
-    { name: 'train.csv', description: 'Tập huấn luyện với nhãn mục tiêu đầy đủ.' },
-    { name: 'test.csv', description: 'Tập kiểm tra để tạo dự đoán gửi lên leaderboard.' },
-    { name: 'data_dictionary.json', description: 'Danh mục các trường dữ liệu và kiểu dữ liệu.' },
-    { name: 'sample_submission.csv', description: 'Mẫu định dạng file nộp bài.' }
-  ],
   dataFields: [
     { name: 'id', description: 'Định danh mẫu.' },
     { name: 'feature_*', description: 'Các đặc trưng đầu vào sau tiền xử lý.' },
@@ -227,7 +221,6 @@ const withDataResourcesDefaults = (
   ...DEFAULT_DATA_RESOURCES,
   ...overrides,
   datasetDescription: overrides.datasetDescription ?? DEFAULT_DATA_RESOURCES.datasetDescription,
-  datasetFiles: overrides.datasetFiles ?? DEFAULT_DATA_RESOURCES.datasetFiles,
   dataFields: overrides.dataFields ?? DEFAULT_DATA_RESOURCES.dataFields,
   dataExplorerFiles: overrides.dataExplorerFiles ?? DEFAULT_DATA_RESOURCES.dataExplorerFiles,
   summary: overrides.summary ?? DEFAULT_DATA_RESOURCES.summary,
@@ -689,11 +682,6 @@ const challenges: ChallengeSeed[] = [
     },
     dataResources: {
       datasetDescription: 'Gồm dữ liệu hành vi học tập giờ lên lớp (CSV), bộ câu hỏi chuẩn hóa và API mô phỏng trường học.',
-      datasetFiles: [
-        { name: 'student_progress.csv', description: 'Dữ liệu tiến độ học tập của 5.000 học sinh.' },
-        { name: 'content_bank.csv', description: 'Ngân hàng nội dung học tập phân loại theo cấp độ.' },
-        { name: 'engagement_logs.csv', description: 'Nhật ký tương tác để huấn luyện mô hình gợi ý.' }
-      ],
       dataFields: [
         { name: 'student_id', description: 'Định danh học sinh' },
         { name: 'topic_mastery', description: 'Điểm thành thạo theo từng chủ đề' },
@@ -875,30 +863,7 @@ const challenges: ChallengeSeed[] = [
     },
     dataResources: {
       datasetDescription:
-        'Bộ dữ liệu camera công nghiệp nội bộ ở độ phân giải 4K được chia thành train/val/test với tỷ lệ lỗi được cố ý làm lệch.',
-      datasetFiles: [
-        {
-          name: 'train-tiles.zip',
-          description: 'Ảnh lát từ dây chuyền sản xuất (~15 GB).',
-          filePath: 'https://res.cloudinary.com/demo/raw/upload/sample_data/train-tiles.zip',
-          fileSize: 16106127360,
-          fileType: 'application/zip'
-        },
-        {
-          name: 'val-tiles.zip',
-          description: 'Phân tách validation cân bằng trên các lớp lỗi.',
-          filePath: 'https://res.cloudinary.com/demo/raw/upload/sample_data/val-tiles.zip',
-          fileSize: 3221225472,
-          fileType: 'application/zip'
-        },
-        {
-          name: 'gt_annotations.json',
-          description: 'Chú thích đa giác và phân loại lỗi.',
-          filePath: 'https://res.cloudinary.com/demo/raw/upload/sample_data/gt_annotations.json',
-          fileSize: 4567890,
-          fileType: 'application/json'
-        }
-      ]
+        'Bộ dữ liệu camera công nghiệp nội bộ ở độ phân giải 4K được chia thành train/val/test với tỷ lệ lỗi được cố ý làm lệch.'
     },
     rulesContent: {
       description: `
@@ -1309,12 +1274,7 @@ const challenges: ChallengeSeed[] = [
       prizePool: '300.000.000'
     },
     dataResources: {
-      datasetDescription: 'Bao gồm giao dịch POS, dữ liệu khách hàng CRM và bảng sản phẩm.',
-      datasetFiles: [
-        { name: 'transactions.parquet', description: 'Giao dịch tổng sản phẩm (Parquet).' },
-        { name: 'customers.csv', description: 'Thông tin khách hàng giả lập.' },
-        { name: 'products.csv', description: 'Danh mục sản phẩm chuẩn hóa.' }
-      ]
+      datasetDescription: 'Bao gồm giao dịch POS, dữ liệu khách hàng CRM và bảng sản phẩm.'
     },
     leaderboard: [
       { displayName: 'thanh.truon*****', avatarUrl: 'https://i.pravatar.cc/100?img=41', rank: 1 },
@@ -1413,7 +1373,6 @@ export const seedChallenges = async (): Promise<void> => {
         dataRepository.create({
           challengeId: seed.id,
           datasetDescription: fullDataResources.datasetDescription,
-          datasetFiles: fullDataResources.datasetFiles ?? [],
           dataFields: fullDataResources.dataFields ?? [],
           dataExplorerFiles: fullDataResources.dataExplorerFiles ?? [],
           summary: fullDataResources.summary ?? [],
@@ -1422,23 +1381,6 @@ export const seedChallenges = async (): Promise<void> => {
           actions: fullDataResources.actions ?? null
         })
       )
-
-      // Seed data files as separate records
-      await challengeDataFileRepository.delete({ challengeId: seed.id })
-      if (fullDataResources.datasetFiles && fullDataResources.datasetFiles.length > 0) {
-        const dataFileEntries = fullDataResources.datasetFiles.map((file, index) =>
-          challengeDataFileRepository.create({
-            challengeId: seed.id,
-            fileName: file.name,
-            filePath: file.filePath || `https://example.com/files/${file.name}`,
-            description: file.description || null,
-            fileSize: file.fileSize || null,
-            fileType: file.fileType || null,
-            displayOrder: index
-          })
-        )
-        await challengeDataFileRepository.save(dataFileEntries)
-      }
 
       await notebookRepository.delete({ challengeId: seed.id })
 

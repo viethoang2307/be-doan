@@ -32,12 +32,27 @@ export class ChallengeSubmissionController {
     try {
       const { id: challengeId } = req.params
       const { title, description } = req.body
-      const file = req.file
+      const files = req.files as Express.Multer.File[]
 
-      if (!file) {
+      if (!files || files.length === 0) {
         buildResponse(res, {
           statusCode: HTTP_STATUS.BAD_REQUEST,
           message: 'Không có file được tải lên',
+          data: null
+        })
+        return
+      }
+
+      // Validate all files are CSV
+      const invalidFiles = files.filter(file => {
+        const ext = file.originalname.toLowerCase().split('.').pop()
+        return ext !== 'csv'
+      })
+
+      if (invalidFiles.length > 0) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Chỉ chấp nhận file CSV. Vui lòng tải lên file có phần mở rộng .csv',
           data: null
         })
         return
@@ -55,15 +70,17 @@ export class ChallengeSubmissionController {
       // Get user ID from request (should be set by auth middleware)
       const userId = (req as any).user?.id ?? 1 // Default to 1 for testing
 
-      // Store the file path for later use
-      const filePath = `/api/v1/challenges/submissions/download/${challengeId}/${file.filename}`
+      // Store file paths as JSON array
+      const filePaths = files.map(file => 
+        `/api/v1/challenges/submissions/download/${challengeId}/${file.filename}`
+      )
 
       const submission = await this.submissionService.createSubmission(
         challengeId,
         userId,
         title,
         description || null,
-        filePath
+        JSON.stringify(filePaths)
       )
 
       buildResponse(res, {
@@ -76,7 +93,7 @@ export class ChallengeSubmissionController {
           score: submission.score,
           description: submission.description,
           submittedAt: submission.submittedAt,
-          filePath
+          filePaths
         }
       })
     } catch (error) {

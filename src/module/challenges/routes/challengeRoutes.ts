@@ -30,12 +30,13 @@ router.post('/:id/discussion', discussionController.createDiscussionTopic)
 router.get('/:id/leaderboard', leaderboardController.getLeaderboard)
 router.get('/:id/rules', rulesController.getRules)
 router.get('/:id/submissions', submissionController.listSubmissions)
-router.post('/:id/submissions', challengeFileUploadLocal.single('file'), submissionController.createSubmission)
+router.post('/:id/submissions', challengeFileUploadLocal.array('files', 10), submissionController.createSubmission)
 
 // File upload routes
 router.post('/:challengeId/files/upload', challengeFileUploadLocal.single('file'), ChallengeFileController.uploadFile)
 router.get('/:challengeId/files', ChallengeFileController.getFiles)
 router.get('/files/download/:challengeId/:filename', ChallengeFileController.downloadFile)
+router.get('/:challengeId/files/download-all', ChallengeFileController.downloadAllFiles)
 router.delete('/files/:fileId', ChallengeFileController.deleteFile)
 
 // Participant routes

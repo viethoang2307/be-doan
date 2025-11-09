@@ -37,6 +37,9 @@ export class ChallengeSubmission {
   @Column({ type: 'text', nullable: true })
   description?: string | null
 
+  @Column({ name: 'file_paths', type: 'text', nullable: true })
+  filePaths?: string | null
+
   @Column({ name: 'submitted_at', type: 'text' })
   submittedAt: string
 

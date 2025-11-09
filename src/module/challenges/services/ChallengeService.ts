@@ -23,6 +23,7 @@ export interface CreateChallengeDto {
   description: string
   organizer: string
   phase?: string
+  problemType?: string
   bannerImage?: string
   logo?: string
   tags?: string[]
@@ -174,6 +175,7 @@ export class ChallengeService {
         description: dto.description,
         organizer: dto.organizer,
         phase: dto.phase,
+        problemType: dto.problemType,
         bannerImage: dto.bannerImage,
         logo: dto.logo,
         tags: dto.tags ?? [],
@@ -229,7 +231,6 @@ export class ChallengeService {
         const data = dataRepository.create({
           challengeId: dto.id,
           datasetDescription: dto.dataResources.datasetDescription || '',
-          datasetFiles: dto.dataResources.datasetFiles || [],
           dataFields: dto.dataResources.dataFields || [],
           dataExplorerFiles: dto.dataResources.dataExplorerFiles || [],
           summary: dto.dataResources.summary || [],
@@ -238,24 +239,6 @@ export class ChallengeService {
           actions: dto.dataResources.actions || null
         })
         await manager.save(data)
-
-        // Save data files if provided
-        if (dto.dataResources.datasetFiles && Array.isArray(dto.dataResources.datasetFiles)) {
-          const dataFileRepository = getChallengeDataFileRepository()
-          for (let i = 0; i < dto.dataResources.datasetFiles.length; i++) {
-            const file = dto.dataResources.datasetFiles[i]
-            const entity = dataFileRepository.create({
-              challengeId: dto.id,
-              fileName: file.name,
-              filePath: file.filePath || '',
-              description: file.description,
-              fileSize: file.fileSize || null,
-              fileType: file.fileType || null,
-              displayOrder: i
-            })
-            await manager.save(entity)
-          }
-        }
       }
 
       // Create rules record if rules content is provided

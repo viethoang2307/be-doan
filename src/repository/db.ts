@@ -31,6 +31,7 @@ const ensureChallengeSchema = async () => {
       description TEXT NOT NULL,
       organizer VARCHAR(255) NOT NULL,
       phase VARCHAR(255),
+      problem_type VARCHAR(50),
       banner_image TEXT,
       logo TEXT,
       tags TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
@@ -76,7 +77,6 @@ const ensureChallengeSchema = async () => {
     `CREATE TABLE IF NOT EXISTS challenge_data (
       challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
       dataset_description TEXT,
-      dataset_files JSONB NOT NULL DEFAULT '[]'::jsonb,
       data_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
       data_explorer_files JSONB NOT NULL DEFAULT '[]'::jsonb,
       summary JSONB NOT NULL DEFAULT '[]'::jsonb,

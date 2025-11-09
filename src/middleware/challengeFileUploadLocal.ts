@@ -30,11 +30,16 @@ const storage = multer.diskStorage({
   }
 })
 
-// File filter
+// File filter - only accept CSV files
 const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  // Accept all file types for now
-  // You can add specific filters if needed
-  cb(null, true)
+  // Only accept CSV files - check extension first (more reliable than MIME type)
+  const fileExt = path.extname(file.originalname).toLowerCase()
+  
+  if (fileExt === '.csv') {
+    cb(null, true)
+  } else {
+    cb(new Error('Chỉ chấp nhận file CSV. Vui lòng tải lên file có phần mở rộng .csv'))
+  }
 }
 
 // Configure multer

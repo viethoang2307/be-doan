@@ -32,13 +32,6 @@ export interface ChallengeOverviewContent {
 
 export interface ChallengeDataResources {
   datasetDescription?: string
-  datasetFiles: Array<{
-    name: string
-    description: string
-    filePath?: string
-    fileSize?: number | null
-    fileType?: string | null
-  }>
   dataFields: Array<{ name: string; description: string }>
   dataExplorerFiles: Array<{ name: string; type: string; size: string }>
   summary: Array<{ label: string; value: string }>
@@ -67,6 +60,9 @@ export class Challenge {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   phase?: string
+
+  @Column({ name: 'problem_type', type: 'varchar', length: 50, nullable: true })
+  problemType?: string
 
   @Column({ name: 'banner_image', type: 'text', nullable: true })
   bannerImage?: string

@@ -188,7 +188,7 @@ export class ChallengeSubmissionService {
     userId: number,
     title: string,
     description: string | null,
-    filePath: string
+    filePaths: string
   ): Promise<ChallengeSubmission> {
     const repository = getChallengeSubmissionRepository()
     
@@ -201,6 +201,7 @@ export class ChallengeSubmissionService {
       submissionId,
       title,
       description,
+      filePaths,
       status: 'success', // Default to success; can be updated after evaluation
       score: null, // Score will be calculated later
       submittedAt: new Date().toLocaleString('vi-VN')

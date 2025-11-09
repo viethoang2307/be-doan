@@ -190,6 +190,7 @@ export class ChallengeController {
         description: body.description,
         organizer: body.organizer,
         phase: body.phase,
+        problemType: body.problemType,
         bannerImage: body.bannerImage,
         logo: body.logo,
         tags: body.tags || [],
