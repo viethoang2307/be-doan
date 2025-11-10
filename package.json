@@ -16,6 +16,12 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "@xenova/transformers": "latest",
+    "better-sqlite3": "latest",
+     "clsx": "^2.1.1",
+    "duckdb": "latest",
+    "zod": "^3.25.76",
+     "@google-cloud/storage": "latest",
     "@eslint/js": "^9.35.0",
     "@types/cors": "^2.8.19",
     "@types/dotenv": "^6.1.1",
