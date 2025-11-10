@@ -92,9 +92,9 @@ CREATE TABLE challenge_data (
     banner JSONB,
     actions JSONB,
     training_files JSONB NOT NULL DEFAULT '[]'::jsonb,
-    test_files JSONB NOT NULL DEFAULT '[]'::jsonb,
-    example_submission_files JSONB NOT NULL DEFAULT '[]'::jsonb,
-    expected_output_files JSONB NOT NULL DEFAULT '[]'::jsonb,
+    test_files JSONB,
+    example_submission_files JSONB,
+    expected_output_files JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
