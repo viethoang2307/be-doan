@@ -9,6 +9,7 @@ import authRoutes from '@/module/auth/routes/auth.route'
 import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
 import itemRoutes from '@/module/challenges/routes/itemRoutes'
 import datasetRoutes from '@/module/dataset/routes/dataset.route'
+import tagRoutes from '@/module/tag/routes/tag.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
@@ -33,6 +34,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec))
 // app.use('/api/v1/', emailRoutes);
 app.use('', authRoutes)
 app.use('', datasetRoutes)
+app.use('', tagRoutes)
 app.use('/api/v1/challenges', challengeRoutes)
 app.use('/items', itemRoutes)
 // Error middleware

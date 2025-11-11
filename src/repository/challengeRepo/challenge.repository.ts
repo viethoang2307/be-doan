@@ -108,4 +108,3 @@ export const getChallengeParticipantRepository = (): Repository<ChallengePartici
 
   return AppDataSource.getRepository(ChallengeParticipant)
 }
-

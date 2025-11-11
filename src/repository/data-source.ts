@@ -9,8 +9,8 @@ export const AppDataSource = new DataSource({
   host: process.env.DB_HOST || 'localhost',
   port: parseInt(process.env.DB_PORT || '5432', 10),
   username: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres123',
-  database: process.env.DB_NAME || 'appdb',
+  password: process.env.DB_PASSWORD || '123456',
+  database: process.env.DB_NAME || 'doan',
 
   synchronize: true, // Chỉ dùng cho dev, production nên để false
   logging: false,
