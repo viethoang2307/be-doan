@@ -11,7 +11,7 @@ import { readDatabaseSchema, printSchema, type DatabaseSchema } from "./db-schem
 import { initializeMockDatabase } from "./mock-database"
 import type { Catalog } from "./gcs-catalog"
 import type { ChatbotSession, SessionState, QueryRequest, QueryResponse } from "../interfaces/chatbot.interface"
-import { SessionModel } from "../models/session.model"
+import { SessionModel } from "../../../models/entity/session.model"
 
 export class ChatbotService {
   private static isInitialized = false

@@ -1,4 +1,4 @@
-import { removeAccents, normalizeText } from "../utils/text-utils"
+import { removeAccents, normalizeText } from "../../../utils/text-utils"
 import type { Column, Metric } from "./gcs-catalog"
 
 export interface RuleMatch {
