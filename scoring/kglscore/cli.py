@@ -54,23 +54,61 @@ def score_classification(
     # Check if we need probabilities
     needs_proba = metric in ["logloss", "log_loss", "auc", "roc_auc"]
     
+    # Initialize variables to avoid UnboundLocalError
+    y_true = None
+    y_pred = None
+    y_proba = None
+    
     if needs_proba:
         # For binary, check if we have probability column
         pred_col = f"{target_col}_pred"
-        if pred_col in merged.columns:
-            y_proba = merged[pred_col].values.astype(float)
-            y_true = merged[f"{target_col}_gt"].values.astype(int)
-        else:
-            raise ValueError(f"Probability column '{pred_col}' required for {metric}")
+        gt_col = f"{target_col}_gt"
+        
+        if pred_col not in merged.columns:
+            # Try without suffix as fallback
+            if target_col in merged.columns:
+                pred_col = target_col
+            else:
+                available_cols = [c for c in merged.columns if target_col.lower() in c.lower() or '_pred' in c]
+                raise ValueError(
+                    f"Probability column '{target_col}_pred' required for {metric}. "
+                    f"Available columns: {list(merged.columns)}. "
+                    f"Columns containing '{target_col}': {available_cols}"
+                )
+        
+        if gt_col not in merged.columns:
+            raise ValueError(f"Ground truth column '{gt_col}' not found. Available columns: {list(merged.columns)}")
+        
+        y_proba = merged[pred_col].values.astype(float)
+        y_true = merged[gt_col].values.astype(int)
+        
+        # Validate that probabilities are in valid range [0, 1]
+        if np.any(y_proba < 0) or np.any(y_proba > 1):
+            # Check if they're class predictions (only 0 and 1)
+            unique_vals = np.unique(y_proba)
+            if len(unique_vals) <= 2 and all(v in [0.0, 1.0] for v in unique_vals):
+                raise ValueError(
+                    f"Metric {metric} requires probability values (0.0 to 1.0), "
+                    f"but received class predictions (0/1). Please provide probability scores."
+                )
+            else:
+                raise ValueError(f"Probability values must be in range [0, 1], but found values outside this range")
     else:
         y_true, y_pred = extract_targets(merged, target_col, is_probability=False)
-        y_proba = None
+    
+    # Ensure y_true is set (should always be set by now, but safety check)
+    if y_true is None:
+        raise ValueError("Failed to extract ground truth values")
     
     # Validate data
     if np.any(np.isnan(y_true)) or (y_pred is not None and np.any(np.isnan(y_pred))):
         raise ValueError("Ground truth or predictions contain NaN values")
     if np.any(np.isinf(y_true)) or (y_pred is not None and np.any(np.isinf(y_pred))):
         raise ValueError("Ground truth or predictions contain infinite values")
+    # Also validate y_proba if it's used
+    if y_proba is not None:
+        if np.any(np.isnan(y_proba)) or np.any(np.isinf(y_proba)):
+            raise ValueError("Prediction probabilities contain NaN or infinite values")
     
     metric_fn = REGISTRY["classification"][metric]
     

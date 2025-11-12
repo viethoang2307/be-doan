@@ -16,17 +16,17 @@ export class UserEntity extends BaseEntity {
   @PrimaryGeneratedColumn()
   id: number
 
-  @Column({ type: 'varchar', length: 190, unique: true })
-  email: string
+  @Column({ type: 'varchar', length: 190, unique: true, nullable: true })
+  email?: string | null
 
-  @Column({ type: 'varchar', length: 120 })
-  displayName: string
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  displayName?: string | null
 
   @Column({ nullable: true })
   passwordHash: string
 
-  @Column({ type: 'varchar', length: 255 })
-  avatar: string
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  avatar?: string | null
 
   @OneToMany(() => OrgMemberEntity, (m) => m.user)
   orgMembers: OrgMemberEntity[]

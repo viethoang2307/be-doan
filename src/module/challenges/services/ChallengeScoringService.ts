@@ -426,7 +426,20 @@ export class ChallengeScoringService {
   ): Promise<ScoringResult> {
     // Build Python command
     const scoringScriptPath = path.join(process.cwd(), 'scoring')
-    const pythonCmd = process.env.PYTHON_CMD || (process.platform === 'win32' ? 'python' : 'python3')
+    
+    // Prefer virtual environment Python if it exists
+    const venvPython = process.platform === 'win32' 
+      ? path.join(scoringScriptPath, 'venv', 'Scripts', 'python.exe')
+      : path.join(scoringScriptPath, 'venv', 'bin', 'python3')
+    
+    let pythonCmd: string
+    if (process.env.PYTHON_CMD) {
+      pythonCmd = process.env.PYTHON_CMD
+    } else if (fs.existsSync(venvPython)) {
+      pythonCmd = venvPython
+    } else {
+      pythonCmd = process.platform === 'win32' ? 'python' : 'python3'
+    }
     
     let cmd = `${pythonCmd} -m kglscore.cli ${task}`
     cmd += ` --metric ${metric}`

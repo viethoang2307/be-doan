@@ -1,10 +1,11 @@
-import {
+import { 
   Challenge,
   ChallengeDataResources,
   ChallengeOverviewContent,
   ChallengeRulesContent,
   ChallengeStatus
 } from '@/models/entity/challenge.entity'
+import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import { 
   getChallengeRepository,
   getChallengeOverviewRepository,
@@ -193,13 +194,21 @@ export class ChallengeService {
 
       // Create overview record if overview content is provided
       if (dto.overviewContent) {
-        const overviewRepository = getChallengeOverviewRepository()
+        const overviewRepository = manager.getRepository(ChallengeOverview)
         const overview = overviewRepository.create({
           challengeId: dto.id,
           tagline: dto.overviewContent.tagline || '',
           summary: dto.overviewContent.summary || '',
-          overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
-          descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
+          overviewParagraphs: Array.isArray(dto.overviewContent.overviewParagraphs)
+            ? dto.overviewContent.overviewParagraphs
+            : typeof dto.overviewContent.overviewParagraphs === 'string'
+              ? dto.overviewContent.overviewParagraphs.split('\n\n').filter(p => p.trim())
+              : [],
+          descriptionParagraphs: Array.isArray(dto.overviewContent.descriptionParagraphs)
+            ? dto.overviewContent.descriptionParagraphs
+            : typeof dto.overviewContent.descriptionParagraphs === 'string'
+              ? dto.overviewContent.descriptionParagraphs.split('\n\n').filter(p => p.trim())
+              : [],
           host: dto.overviewContent.host || dto.organizer,
           awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
           prizePool: dto.overviewContent.prizePool || null,

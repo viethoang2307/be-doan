@@ -1343,8 +1343,16 @@ export const seedChallenges = async (): Promise<void> => {
           challengeId: seed.id,
           tagline: fullOverview.tagline,
           summary: fullOverview.summary,
-          overviewParagraphs: fullOverview.overviewParagraphs,
-          descriptionParagraphs: fullOverview.descriptionParagraphs,
+          overviewParagraphs: Array.isArray(fullOverview.overviewParagraphs)
+            ? fullOverview.overviewParagraphs
+            : typeof fullOverview.overviewParagraphs === 'string'
+              ? fullOverview.overviewParagraphs.split('\n\n').filter(p => p.trim())
+              : [],
+          descriptionParagraphs: Array.isArray(fullOverview.descriptionParagraphs)
+            ? fullOverview.descriptionParagraphs
+            : typeof fullOverview.descriptionParagraphs === 'string'
+              ? fullOverview.descriptionParagraphs.split('\n\n').filter(p => p.trim())
+              : [],
           awards: fullOverview.awards,
           host: fullOverview.host,
           prizePool: fullOverview.prizePool,
