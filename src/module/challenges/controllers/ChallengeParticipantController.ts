@@ -80,7 +80,8 @@ export class ChallengeParticipantController {
 
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
-        message: 'Successfully left challenge'
+        message: 'Successfully left challenge',
+        data: { success: true }
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to leave challenge'

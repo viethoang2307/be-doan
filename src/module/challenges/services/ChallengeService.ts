@@ -199,16 +199,8 @@ export class ChallengeService {
           challengeId: dto.id,
           tagline: dto.overviewContent.tagline || '',
           summary: dto.overviewContent.summary || '',
-          overviewParagraphs: Array.isArray(dto.overviewContent.overviewParagraphs)
-            ? dto.overviewContent.overviewParagraphs
-            : typeof dto.overviewContent.overviewParagraphs === 'string'
-              ? dto.overviewContent.overviewParagraphs.split('\n\n').filter(p => p.trim())
-              : [],
-          descriptionParagraphs: Array.isArray(dto.overviewContent.descriptionParagraphs)
-            ? dto.overviewContent.descriptionParagraphs
-            : typeof dto.overviewContent.descriptionParagraphs === 'string'
-              ? dto.overviewContent.descriptionParagraphs.split('\n\n').filter(p => p.trim())
-              : [],
+          overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
+          descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
           host: dto.overviewContent.host || dto.organizer,
           awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
           prizePool: dto.overviewContent.prizePool || null,

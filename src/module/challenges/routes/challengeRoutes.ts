@@ -8,6 +8,7 @@ import { ChallengeSubmissionController } from '@/module/challenges/controllers/C
 import { ChallengeFileController } from '@/module/challenges/controllers/ChallengeFileController'
 import { ChallengeParticipantController } from '@/module/challenges/controllers/ChallengeParticipantController'
 import challengeFileUploadLocal from '@/middleware/challengeFileUploadLocal'
+import { authenticateToken } from '@/middleware/auth.middleware'
 import { Router } from 'express'
 
 const router = Router()
@@ -20,17 +21,20 @@ const rulesController = new ChallengeRulesController()
 const submissionController = new ChallengeSubmissionController()
 const participantController = new ChallengeParticipantController()
 
-router.post('/', challengeController.createChallenge)
+router.post('/', authenticateToken, challengeController.createChallenge)
 router.get('/', challengeController.listChallenges)
 router.get('/:id/overview', overviewController.getOverview)
 router.get('/:id/data', dataController.getData)
 router.get('/:id/discussion/:discussionId', discussionController.getDiscussionTopic)
 router.get('/:id/discussion', discussionController.getDiscussionTopics)
-router.post('/:id/discussion', discussionController.createDiscussionTopic)
+router.post('/:id/discussion', authenticateToken, discussionController.createDiscussionTopic)
+router.post('/:id/discussion/:discussionId/upvote', authenticateToken, discussionController.upvoteDiscussionTopic)
+router.post('/:id/discussion/:discussionId/comment', authenticateToken, discussionController.addCommentToTopic)
+router.post('/:id/discussion/:discussionId/comment/:commentId/upvote', authenticateToken, discussionController.upvoteComment)
 router.get('/:id/leaderboard', leaderboardController.getLeaderboard)
 router.get('/:id/rules', rulesController.getRules)
 router.get('/:id/submissions', submissionController.listSubmissions)
-router.post('/:id/submissions', challengeFileUploadLocal.array('files', 10), submissionController.createSubmission)
+router.post('/:id/submissions', authenticateToken, challengeFileUploadLocal.array('files', 10), submissionController.createSubmission)
 
 // File upload routes
 router.post('/:challengeId/files/upload', challengeFileUploadLocal.single('file'), ChallengeFileController.uploadFile)
@@ -39,10 +43,10 @@ router.get('/files/download/:challengeId/:filename', ChallengeFileController.dow
 router.get('/:challengeId/files/download-all', ChallengeFileController.downloadAllFiles)
 router.delete('/files/:fileId', ChallengeFileController.deleteFile)
 
-// Participant routes
-router.post('/:id/join', participantController.joinChallenge)
-router.post('/:id/leave', participantController.leaveChallenge)
-router.get('/:id/participation', participantController.getParticipationStatus)
+// Participant routes (protected)
+router.post('/:id/join', authenticateToken, participantController.joinChallenge)
+router.post('/:id/leave', authenticateToken, participantController.leaveChallenge)
+router.get('/:id/participation', authenticateToken, participantController.getParticipationStatus)
 router.get('/:id/participants', participantController.getChallengeParticipants)
 
 router.get('/:id', challengeController.getChallengeById)

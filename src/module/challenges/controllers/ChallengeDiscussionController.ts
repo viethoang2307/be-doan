@@ -141,4 +141,138 @@ export class ChallengeDiscussionController {
       })
     }
   }
+
+  public upvoteDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId, discussionId: topicId } = req.params
+      const topic = await this.discussionService.upvoteDiscussionTopic(challengeId, topicId)
+
+      if (!topic) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: RESPONSE.CHALLENGE.DISCUSSION_NOT_FOUND
+        })
+        return
+      }
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Upvoted successfully',
+        data: topic
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to upvote discussion topic'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public addCommentToTopic = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId, discussionId: topicId } = req.params
+      const { content, parentCommentId } = req.body
+
+      if (!content || !content.trim()) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Nội dung bình luận là bắt buộc',
+          data: null
+        })
+        return
+      }
+
+      // Get user info from request (should be set by auth middleware)
+      const user = (req as any).user
+      const authorName = user?.name || user?.displayName || user?.username || 'Anonymous User'
+      const authorAvatar = user?.avatar || user?.avatarUrl || undefined
+
+      const parentId = parentCommentId ? parseInt(parentCommentId, 10) : undefined
+      if (parentCommentId && isNaN(parentId!)) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'parentCommentId phải là một số hợp lệ',
+          data: null
+        })
+        return
+      }
+
+      const topic = await this.discussionService.addCommentToTopic(
+        challengeId,
+        topicId,
+        content,
+        authorName,
+        authorAvatar,
+        parentId
+      )
+
+      if (!topic) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: RESPONSE.CHALLENGE.DISCUSSION_NOT_FOUND
+        })
+        return
+      }
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Bình luận đã được thêm thành công',
+        data: topic
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to add comment'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public upvoteComment = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId, discussionId: topicId, commentId } = req.params
+      const commentIdNum = parseInt(commentId, 10)
+
+      if (isNaN(commentIdNum)) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Comment ID phải là một số hợp lệ'
+        })
+        return
+      }
+
+      const comment = await this.discussionService.upvoteComment(challengeId, topicId, commentIdNum)
+
+      if (!comment) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: 'Không tìm thấy bình luận'
+        })
+        return
+      }
+
+      // Return updated topic with all comments
+      const topic = await this.discussionService.getDiscussionTopicById(challengeId, topicId)
+      
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Đã upvote bình luận thành công',
+        data: topic
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to upvote comment'
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
 }

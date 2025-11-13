@@ -64,8 +64,8 @@ const ensureChallengeSchema = async () => {
       challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
       tagline TEXT NOT NULL,
       summary TEXT NOT NULL,
-      overview_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
-      description_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
+      overview_paragraphs TEXT NOT NULL DEFAULT '',
+      description_paragraphs TEXT NOT NULL DEFAULT '',
       evaluation_criteria JSONB NOT NULL DEFAULT '[]'::jsonb,
       awards JSONB NOT NULL DEFAULT '[]'::jsonb,
       host TEXT,
@@ -116,6 +116,20 @@ const ensureChallengeSchema = async () => {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS challenge_discussion_comment (
+      id SERIAL PRIMARY KEY,
+      topic_id VARCHAR(120) NOT NULL REFERENCES challenge_discussion_topic(id) ON DELETE CASCADE,
+      challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
+      parent_comment_id INTEGER REFERENCES challenge_discussion_comment(id) ON DELETE CASCADE,
+      author JSONB NOT NULL,
+      content TEXT NOT NULL,
+      likes INTEGER NOT NULL DEFAULT 0 CHECK (likes >= 0),
+      posted_ago TEXT,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_discussion_comment_topic ON challenge_discussion_comment (topic_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_discussion_comment_parent ON challenge_discussion_comment (parent_comment_id)`,
     `CREATE TABLE IF NOT EXISTS challenge_rules (
       challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
       description TEXT,
@@ -477,6 +491,61 @@ const ensureChallengeSchema = async () => {
         ALTER TABLE challenge_code 
         ADD CONSTRAINT challenge_code_challenge_id_fkey 
         FOREIGN KEY (challenge_id) REFERENCES challenge(id) ON DELETE CASCADE;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Migrate overview_paragraphs and description_paragraphs from JSONB arrays to TEXT strings
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'challenge_overview'
+        AND column_name = 'overview_paragraphs'
+        AND data_type = 'jsonb'
+      ) THEN
+        -- Convert arrays to strings by joining with newlines
+        UPDATE challenge_overview
+        SET overview_paragraphs = CASE
+          WHEN jsonb_typeof(overview_paragraphs) = 'array'
+          THEN array_to_string(ARRAY(
+            SELECT jsonb_array_elements_text(overview_paragraphs)
+          ), E'\n\n')
+          ELSE overview_paragraphs::text
+        END;
+
+        -- Change column type from JSONB to TEXT
+        ALTER TABLE challenge_overview
+        ALTER COLUMN overview_paragraphs TYPE TEXT;
+
+        -- Set default for new column
+        ALTER TABLE challenge_overview
+        ALTER COLUMN overview_paragraphs SET DEFAULT '';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'challenge_overview'
+        AND column_name = 'description_paragraphs'
+        AND data_type = 'jsonb'
+      ) THEN
+        -- Convert arrays to strings by joining with newlines
+        UPDATE challenge_overview
+        SET description_paragraphs = CASE
+          WHEN jsonb_typeof(description_paragraphs) = 'array'
+          THEN array_to_string(ARRAY(
+            SELECT jsonb_array_elements_text(description_paragraphs)
+          ), E'\n\n')
+          ELSE description_paragraphs::text
+        END;
+
+        -- Change column type from JSONB to TEXT
+        ALTER TABLE challenge_overview
+        ALTER COLUMN description_paragraphs TYPE TEXT;
+
+        -- Set default for new column
+        ALTER TABLE challenge_overview
+        ALTER COLUMN description_paragraphs SET DEFAULT '';
       END IF;
     END $$`
   ]
