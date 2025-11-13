@@ -6,6 +6,7 @@ import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
 import { ICreateDataset, IUpdateDataset } from '@/types/index'
+import { FILTER } from '@/utils/constants/Constant'
 import { injectable } from 'tsyringe'
 
 @injectable()
@@ -32,7 +33,6 @@ export class DatasetService {
       }
     }
 
-    
     if (datasetData.data_source_id) {
       const dataSourceRepository = AppDataSource.getRepository(DataSourceEntity)
       dataSource = await dataSourceRepository.findOne({ where: { id: datasetData.data_source_id } })
@@ -47,6 +47,7 @@ export class DatasetService {
       description: datasetData.description || null,
       price: datasetData.price,
       url: datasetData.url,
+      format: datasetData.format || null,
       thumbnail: datasetData.thumbnail,
       license: datasetData.license,
       terms: datasetData.terms,
@@ -69,6 +70,20 @@ export class DatasetService {
     return datasets
   }
 
+  public async getActiveDatasets(page = FILTER.FILTER.PAGE, limit = FILTER.FILTER.LIMIT): Promise<{ datasets: DatasetEntity[]; total: number }> {
+    const skip = (page - 1) * limit
+    const [datasets, total] = await datasetRepository.findAndCount({
+      where: { deletedAt: null },
+      relations: ['user', 'org', 'dataSource', 'tags'],
+      order: { createdAt: 'DESC' },
+      take: limit,
+      skip,
+      withDeleted: false
+    })
+
+    return { datasets, total }
+  }
+
   public async getDatasetById(id: number): Promise<DatasetEntity | null> {
     const dataset = await datasetRepository.findOne({
       where: { id },
@@ -89,6 +104,7 @@ export class DatasetService {
     if (updateData.description !== undefined) dataset.description = updateData.description
     if (updateData.price !== undefined) dataset.price = updateData.price
     if (updateData.url !== undefined) dataset.url = updateData.url
+    if (updateData.format !== undefined) dataset.format = updateData.format || null
     if (updateData.thumbnail !== undefined) dataset.thumbnail = updateData.thumbnail
     if (updateData.license !== undefined) dataset.license = updateData.license
     if (updateData.terms !== undefined) dataset.terms = updateData.terms

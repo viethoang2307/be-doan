@@ -35,6 +35,9 @@ export class DatasetEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 255 })
   url: string
 
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  format: string
+
   @Column({ type: 'varchar', length: 255 })
   thumbnail: string
 

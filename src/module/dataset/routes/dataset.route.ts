@@ -1,103 +1,123 @@
+import datasetUpload from '@/middleware/datasetUpload'
 import { DatasetController } from '@/module/dataset/controllers/dataset.controller'
 import express from 'express'
 import { container } from 'tsyringe'
 const router = express.Router()
 
-const datasetController = container.resolve(DatasetController) // ✅ tsyringe inject DatasetService tự động
+const datasetController = container.resolve(DatasetController)
 
 /**
  * @swagger
- * /datasets:
+ * /api/datasets:
+ *   get:
+ *     summary: Get all datasets that have not been deleted (paginated)
+ *     tags: [Dataset]
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Page number
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *         description: Number of datasets per page
+ *     responses:
+ *       200:
+ *         description: List of datasets retrieved successfully
+ *       400:
+ *         description: Bad request
+ */
+router.get('/api/datasets', datasetController.getAllDatasets)
+
+/**
+ * @swagger
+ * /api/datasets:
  *   post:
  *     summary: Create a new dataset
  *     tags: [Dataset]
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
  *             required:
  *               - name
  *               - slug
  *               - price
- *               - url
- *               - thumbnail
  *               - license
  *               - terms
  *             properties:
+ *               datasetFile:
+ *                 type: string
+ *                 format: binary
+ *                 description: Dataset file to be uploaded to Cloudinary (sets the `url` field)
+ *               thumbnail:
+ *                 type: string
+ *                 format: binary
+ *                 description: Thumbnail image uploaded to Cloudinary
  *               name:
  *                 type: string
- *                 description: Dataset name
  *                 example: "Sample Dataset"
  *               slug:
  *                 type: string
- *                 description: Unique slug for the dataset
  *                 example: "sample-dataset"
  *               description:
  *                 type: string
- *                 description: Dataset description
  *                 example: "This is a sample dataset"
  *               price:
  *                 type: number
- *                 description: Dataset price
  *                 example: 99.99
  *               url:
  *                 type: string
- *                 description: Dataset URL
+ *                 description: Fallback URL if no dataset file is uploaded
  *                 example: "https://example.com/dataset"
- *               thumbnail:
+ *               format:
  *                 type: string
- *                 description: Thumbnail image URL
- *                 example: "https://example.com/thumbnail.jpg"
+ *                 description: Dataset file format (e.g., csv, parquet)
+ *                 example: "csv"
  *               license:
  *                 type: string
- *                 description: License information
  *                 example: "MIT License"
  *               terms:
  *                 type: string
- *                 description: Terms and conditions
  *                 example: "Terms and conditions text"
  *               visibility:
  *                 type: string
  *                 enum: [private, org, public]
- *                 description: Dataset visibility
  *                 default: public
- *                 example: "public"
  *               created_by:
- *                 type: number
- *                 description: User ID who creates the dataset
+ *                 type: integer
  *                 example: 1
  *               org_id:
- *                 type: number
- *                 description: Organization ID (optional)
+ *                 type: integer
  *                 example: 1
  *               data_source_id:
- *                 type: number
- *                 description: Data source ID (optional)
+ *                 type: integer
  *                 example: 1
  *     responses:
  *       200:
  *         description: Dataset created successfully
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 data:
- *                   type: object
- *                   description: Created dataset information
- *                 message:
- *                   type: string
- *                   example: "Tao dataset thanh cong"
  *       400:
  *         description: Bad request
  */
-router.post('/datasets', datasetController.createDataset)
+
+router.post(
+  '/api/datasets',
+  datasetUpload.fields([
+    { name: 'datasetFile', maxCount: 1 },
+    { name: 'thumbnail', maxCount: 1 }
+  ]),
+  datasetController.createDataset
+)
 
 /**
  * @swagger
- * /datasets/user:
+ * /api/datasets/user:
  *   get:
  *     summary: Get list of datasets by user ID
  *     tags: [Dataset]
@@ -128,11 +148,11 @@ router.post('/datasets', datasetController.createDataset)
  *       400:
  *         description: Bad request
  */
-router.get('/datasets/user', datasetController.getDatasetsByUser)
+router.get('/api/datasets/user', datasetController.getDatasetsByUser)
 
 /**
  * @swagger
- * /datasets/{id}:
+ * /api/datasets/{id}:
  *   get:
  *     summary: Get dataset detail by ID
  *     tags: [Dataset]
@@ -163,11 +183,11 @@ router.get('/datasets/user', datasetController.getDatasetsByUser)
  *       404:
  *         description: Dataset not found
  */
-router.get('/datasets/:id', datasetController.getDatasetById)
+router.get('/api/datasets/:id', datasetController.getDatasetById)
 
 /**
  * @swagger
- * /datasets/{id}:
+ * /api/datasets/{id}:
  *   put:
  *     summary: Update a dataset
  *     tags: [Dataset]
@@ -206,6 +226,10 @@ router.get('/datasets/:id', datasetController.getDatasetById)
  *                 type: string
  *                 description: Dataset URL
  *                 example: "https://example.com/updated-dataset"
+ *               format:
+ *                 type: string
+ *                 description: Dataset file format (e.g., csv, parquet)
+ *                 example: "parquet"
  *               thumbnail:
  *                 type: string
  *                 description: Thumbnail image URL
@@ -250,11 +274,11 @@ router.get('/datasets/:id', datasetController.getDatasetById)
  *       404:
  *         description: Dataset not found
  */
-router.put('/datasets/:id', datasetController.updateDataset)
+router.put('/api/datasets/:id', datasetController.updateDataset)
 
 /**
  * @swagger
- * /datasets/{id}:
+ * /api/datasets/{id}:
  *   delete:
  *     summary: Delete a dataset
  *     tags: [Dataset]
@@ -284,6 +308,6 @@ router.put('/datasets/:id', datasetController.updateDataset)
  *       404:
  *         description: Dataset not found
  */
-router.delete('/datasets/:id', datasetController.deleteDataset)
+router.delete('/api/datasets/:id', datasetController.deleteDataset)
 
 export default router

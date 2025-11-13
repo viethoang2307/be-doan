@@ -8,6 +8,7 @@ export interface ICreateDataset {
   description?: string
   price: number
   url: string
+  format?: string
   thumbnail: string
   license: string
   terms: string
@@ -23,6 +24,7 @@ export interface IUpdateDataset {
   description?: string
   price?: number
   url?: string
+  format?: string
   thumbnail?: string
   license?: string
   terms?: string
