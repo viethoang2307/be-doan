@@ -3,12 +3,12 @@ import { BaseEntity } from '../base.entity'
 import { DataCardEntity } from './dataCard.entity'
 import { DatasetTableEntity } from './datasetTable.entity'
 import { DataSourceEntity } from './dataSource.entity'
-import { OrgEntity } from './org.entity'
-import { StorageObjectEntity } from './storageObject.entity'
-import { UserEntity } from './user.entity'
-import { ReviewEntity } from './review.entity'
 import { OrderEntity } from './order.entity'
+import { OrgEntity } from './org.entity'
+import { ReviewEntity } from './review.entity'
+import { StorageObjectEntity } from './storageObject.entity'
 import { TagEntity } from './tag.entity'
+import { UserEntity } from './user.entity'
 
 @Entity('datasets')
 export class DatasetEntity extends BaseEntity {
@@ -23,23 +23,11 @@ export class DatasetEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 160 })
   name: string
 
-  @Column({ type: 'varchar', length: 160, unique: true })
-  slug: string
-
   @Column({ type: 'text', nullable: true })
   description: string
 
   @Column({ type: 'float' })
   price: number
-
-  @Column({ type: 'varchar', length: 255 })
-  url: string
-
-  @Column({ type: 'varchar', length: 32, nullable: true })
-  format: string
-
-  @Column({ type: 'varchar', length: 255 })
-  thumbnail: string
 
   @Column({ type: 'text' })
   license: string

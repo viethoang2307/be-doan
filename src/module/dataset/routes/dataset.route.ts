@@ -1,3 +1,4 @@
+import { authenticateToken } from '@/middleware/auth.middleware'
 import datasetUpload from '@/middleware/datasetUpload'
 import { DatasetController } from '@/module/dataset/controllers/dataset.controller'
 import express from 'express'
@@ -12,6 +13,8 @@ const datasetController = container.resolve(DatasetController)
  *   get:
  *     summary: Get all datasets that have not been deleted (paginated)
  *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: query
  *         name: page
@@ -30,8 +33,10 @@ const datasetController = container.resolve(DatasetController)
  *         description: List of datasets retrieved successfully
  *       400:
  *         description: Bad request
+ *       401:
+ *         description: Unauthorized - token required
  */
-router.get('/api/datasets', datasetController.getAllDatasets)
+router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
 
 /**
  * @swagger
@@ -39,6 +44,8 @@ router.get('/api/datasets', datasetController.getAllDatasets)
  *   post:
  *     summary: Create a new dataset
  *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -47,39 +54,28 @@ router.get('/api/datasets', datasetController.getAllDatasets)
  *             type: object
  *             required:
  *               - name
- *               - slug
  *               - price
  *               - license
  *               - terms
+ *               - datasetFile
  *             properties:
  *               datasetFile:
  *                 type: string
  *                 format: binary
- *                 description: Dataset file to be uploaded to Cloudinary (sets the `url` field)
+ *                 description: Dataset file to be uploaded to Cloudinary
  *               thumbnail:
  *                 type: string
  *                 format: binary
- *                 description: Thumbnail image uploaded to Cloudinary
+ *                 description: Thumbnail image uploaded to Cloudinary (optional)
  *               name:
  *                 type: string
  *                 example: "Sample Dataset"
- *               slug:
- *                 type: string
- *                 example: "sample-dataset"
  *               description:
  *                 type: string
  *                 example: "This is a sample dataset"
  *               price:
  *                 type: number
  *                 example: 99.99
- *               url:
- *                 type: string
- *                 description: Fallback URL if no dataset file is uploaded
- *                 example: "https://example.com/dataset"
- *               format:
- *                 type: string
- *                 description: Dataset file format (e.g., csv, parquet)
- *                 example: "csv"
  *               license:
  *                 type: string
  *                 example: "MIT License"
@@ -90,24 +86,31 @@ router.get('/api/datasets', datasetController.getAllDatasets)
  *                 type: string
  *                 enum: [private, org, public]
  *                 default: public
- *               created_by:
- *                 type: integer
- *                 example: 1
- *               org_id:
- *                 type: integer
- *                 example: 1
- *               data_source_id:
- *                 type: integer
- *                 example: 1
  *     responses:
  *       200:
  *         description: Dataset created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   description: Created dataset with url and thumbnail StorageObject references
+ *                 message:
+ *                   type: string
+ *                   example: "Tao dataset thanh cong"
  *       400:
- *         description: Bad request
+ *         description: Bad request - validation error
+ *       401:
+ *         description: Unauthorized - token required
+ *       500:
+ *         description: Internal server error
  */
 
 router.post(
   '/api/datasets',
+  authenticateToken,
   datasetUpload.fields([
     { name: 'datasetFile', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 }
@@ -121,6 +124,8 @@ router.post(
  *   get:
  *     summary: Get list of datasets by user ID
  *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: query
  *         name: userId
@@ -147,8 +152,10 @@ router.post(
  *                   example: "Lay danh sach dataset thanh cong"
  *       400:
  *         description: Bad request
+ *       401:
+ *         description: Unauthorized - token required
  */
-router.get('/api/datasets/user', datasetController.getDatasetsByUser)
+router.get('/api/datasets/user', authenticateToken, datasetController.getDatasetsByUser)
 
 /**
  * @swagger
@@ -156,6 +163,8 @@ router.get('/api/datasets/user', datasetController.getDatasetsByUser)
  *   get:
  *     summary: Get dataset detail by ID
  *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -180,10 +189,12 @@ router.get('/api/datasets/user', datasetController.getDatasetsByUser)
  *                   example: "Lay chi tiet dataset thanh cong"
  *       400:
  *         description: Bad request
+ *       401:
+ *         description: Unauthorized - token required
  *       404:
  *         description: Dataset not found
  */
-router.get('/api/datasets/:id', datasetController.getDatasetById)
+router.get('/api/datasets/:id', authenticateToken, datasetController.getDatasetById)
 
 /**
  * @swagger
@@ -191,6 +202,9 @@ router.get('/api/datasets/:id', datasetController.getDatasetById)
  *   put:
  *     summary: Update a dataset
  *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
+ *     description: Update dataset metadata. Note - url and thumbnail fields are read-only and managed via file uploads during creation. To update dataset files, delete and recreate the dataset.
  *     parameters:
  *       - in: path
  *         name: id
@@ -210,10 +224,6 @@ router.get('/api/datasets/:id', datasetController.getDatasetById)
  *                 type: string
  *                 description: Dataset name
  *                 example: "Updated Dataset Name"
- *               slug:
- *                 type: string
- *                 description: Unique slug for the dataset
- *                 example: "updated-dataset-slug"
  *               description:
  *                 type: string
  *                 description: Dataset description
@@ -222,18 +232,6 @@ router.get('/api/datasets/:id', datasetController.getDatasetById)
  *                 type: number
  *                 description: Dataset price
  *                 example: 149.99
- *               url:
- *                 type: string
- *                 description: Dataset URL
- *                 example: "https://example.com/updated-dataset"
- *               format:
- *                 type: string
- *                 description: Dataset file format (e.g., csv, parquet)
- *                 example: "parquet"
- *               thumbnail:
- *                 type: string
- *                 description: Thumbnail image URL
- *                 example: "https://example.com/updated-thumbnail.jpg"
  *               license:
  *                 type: string
  *                 description: License information
@@ -247,14 +245,6 @@ router.get('/api/datasets/:id', datasetController.getDatasetById)
  *                 enum: [private, org, public]
  *                 description: Dataset visibility
  *                 example: "public"
- *               org_id:
- *                 type: number
- *                 description: Organization ID (optional)
- *                 example: 1
- *               data_source_id:
- *                 type: number
- *                 description: Data source ID (optional)
- *                 example: 1
  *     responses:
  *       200:
  *         description: Dataset updated successfully
@@ -270,11 +260,13 @@ router.get('/api/datasets/:id', datasetController.getDatasetById)
  *                   type: string
  *                   example: "Cap nhat dataset thanh cong"
  *       400:
- *         description: Bad request
+ *         description: Bad request - validation error
+ *       401:
+ *         description: Unauthorized - token required
  *       404:
  *         description: Dataset not found
  */
-router.put('/api/datasets/:id', datasetController.updateDataset)
+router.put('/api/datasets/:id', authenticateToken, datasetController.updateDataset)
 
 /**
  * @swagger
@@ -282,6 +274,9 @@ router.put('/api/datasets/:id', datasetController.updateDataset)
  *   delete:
  *     summary: Delete a dataset
  *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
+ *     description: Soft delete a dataset. This will also cascade delete all associated StorageObjects (dataset file and thumbnail files).
  *     parameters:
  *       - in: path
  *         name: id
@@ -292,7 +287,7 @@ router.put('/api/datasets/:id', datasetController.updateDataset)
  *         example: 1
  *     responses:
  *       200:
- *         description: Dataset deleted successfully
+ *         description: Dataset deleted successfully (cascade deletes StorageObjects)
  *         content:
  *           application/json:
  *             schema:
@@ -305,9 +300,11 @@ router.put('/api/datasets/:id', datasetController.updateDataset)
  *                   example: "Xoa dataset thanh cong"
  *       400:
  *         description: Bad request
+ *       401:
+ *         description: Unauthorized - token required
  *       404:
  *         description: Dataset not found
  */
-router.delete('/api/datasets/:id', datasetController.deleteDataset)
+router.delete('/api/datasets/:id', authenticateToken, datasetController.deleteDataset)
 
 export default router

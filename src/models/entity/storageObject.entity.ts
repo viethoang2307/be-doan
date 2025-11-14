@@ -8,21 +8,43 @@ export class StorageObjectEntity extends BaseEntity {
   @JoinColumn({ name: 'dataset_id' })
   dataset: DatasetEntity
 
+  @Column({ type: 'varchar', length: 255 })
+  fieldName: string
+
   @Column({ type: 'varchar', length: 1024 })
   uri: string
 
+  @Column({ type: 'varchar', length: 500 })
+  originalName: string
+
+  @Column({ type: 'varchar', length: 100 })
+  mimeType: string
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  format?: string
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  filename?: string
+
+  @Column({ type: 'bigint', nullable: true })
+  size?: number
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  encoding?: string
+
   @Column({
     type: 'enum',
-    enum: ['parquet', 'csv', 'json', 'orc', 'delta']
+    enum: ['dataset', 'thumbnail'],
+    default: 'dataset'
   })
-  format: string
+  fileType: 'dataset' | 'thumbnail'
 
-  @Column({ type: 'bigint' })
-  byteSize: number
+  @Column({ type: 'bigint', nullable: true })
+  byteSize?: number
 
-  @Column({ type: 'bigint' })
-  rowCount: number
+  @Column({ type: 'bigint', nullable: true })
+  rowCount?: number
 
-  @Column({ type: 'varchar', length: 128 })
-  etag: string
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  etag?: string
 }

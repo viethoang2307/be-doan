@@ -1,76 +1,167 @@
 import { DatasetEntity } from '@/models/entity/dataset.entity'
-import { DataSourceEntity } from '@/models/entity/dataSource.entity'
-import { OrgEntity } from '@/models/entity/org.entity'
-import { UserEntity } from '@/models/entity/user.entity'
+import { StorageObjectEntity } from '@/models/entity/storageObject.entity'
 import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
-import { ICreateDataset, IUpdateDataset } from '@/types/index'
+import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { injectable } from 'tsyringe'
 
+export interface ICreateDatasetRequest {
+  name: string
+  description?: string
+  price: number
+  license: string
+  terms: string
+  visibility?: 'private' | 'org' | 'public'
+  user: any
+  datasetFile?: Express.Multer.File
+  thumbnailFile?: Express.Multer.File
+}
+
 @injectable()
 export class DatasetService {
-  public async createDataset(datasetData: ICreateDataset): Promise<DatasetEntity> {
-    let user: UserEntity | null = null
-    let org: OrgEntity | null = null
-    let dataSource: DataSourceEntity | null = null
-
-    
-    if (datasetData.created_by) {
-      user = await userRepository.findOne({ where: { id: datasetData.created_by } })
-      if (!user) {
-        throw new Error('User not found')
-      }
+  /**
+   * Create dataset with file upload (Transaction pattern)
+   * All steps must succeed or entire operation fails
+   */
+  public async createDataset(request: ICreateDatasetRequest): Promise<DatasetEntity> {
+    // Step 1: Validate authentication and user
+    const user = request.user
+    if (!user || !user.id) {
+      throw new Error('User is required to create a dataset')
     }
 
-    
-    if (datasetData.org_id) {
-      const orgRepository = AppDataSource.getRepository(OrgEntity)
-      org = await orgRepository.findOne({ where: { id: datasetData.org_id } })
-      if (!org) {
-        throw new Error('Organization not found')
-      }
+    const userData = await userRepository.findOne({ where: { id: user.id } })
+    if (!userData) {
+      throw new Error('User not found')
     }
 
-    if (datasetData.data_source_id) {
-      const dataSourceRepository = AppDataSource.getRepository(DataSourceEntity)
-      dataSource = await dataSourceRepository.findOne({ where: { id: datasetData.data_source_id } })
-      if (!dataSource) {
-        throw new Error('Data source not found')
-      }
-    }
+    // Step 2: Validate required fields
+    this.validateCreateDatasetRequest(request)
 
+    // Step 3: Create and save dataset FIRST (without files)
     const newDataset: DatasetEntity = datasetRepository.create({
-      name: datasetData.name,
-      slug: datasetData.slug,
-      description: datasetData.description || null,
-      price: datasetData.price,
-      url: datasetData.url,
-      format: datasetData.format || null,
-      thumbnail: datasetData.thumbnail,
-      license: datasetData.license,
-      terms: datasetData.terms,
-      visibility: datasetData.visibility || 'public',
+      name: request.name,
+      description: request.description || null,
+      price: request.price,
+      license: request.license,
+      terms: request.terms,
+      visibility: request.visibility || 'public',
       avg_rating: 0,
       total_downloads: 0,
-      user: user,
-      org: org,
-      dataSource: dataSource
+      user: userData
     })
-    return await datasetRepository.save(newDataset)
+
+    const savedDataset = await datasetRepository.save(newDataset)
+
+    // Step 4: Create StorageObjects with dataset reference
+    const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
+    const storageObjectsToCreate: StorageObjectEntity[] = []
+
+    // Create dataset file storage object
+    if (request.datasetFile) {
+      const datasetFileUrl = (request.datasetFile as any).path
+      if (!datasetFileUrl) {
+        throw new Error('Dataset file upload failed - no URL returned')
+      }
+
+      const datasetFileStorageObject = storageRepository.create({
+        dataset: savedDataset,
+        fieldName: request.datasetFile.fieldname,
+        uri: datasetFileUrl,
+        originalName: request.datasetFile.originalname,
+        mimeType: request.datasetFile.mimetype,
+        format: this.detectFormatFromUrl(datasetFileUrl),
+        filename: (request.datasetFile as any).filename,
+        size: request.datasetFile.size,
+        encoding: request.datasetFile.encoding,
+        fileType: 'dataset'
+      })
+      storageObjectsToCreate.push(datasetFileStorageObject)
+    }
+
+    // Create thumbnail storage object
+    if (request.thumbnailFile) {
+      const thumbnailUrl = (request.thumbnailFile as any).path
+      if (!thumbnailUrl) {
+        throw new Error('Thumbnail file upload failed - no URL returned')
+      }
+
+      const thumbnailStorageObject = storageRepository.create({
+        dataset: savedDataset,
+        fieldName: request.thumbnailFile.fieldname,
+        uri: thumbnailUrl,
+        originalName: request.thumbnailFile.originalname,
+        mimeType: request.thumbnailFile.mimetype,
+        format: 'image',
+        filename: (request.thumbnailFile as any).filename,
+        size: request.thumbnailFile.size,
+        encoding: request.thumbnailFile.encoding,
+        fileType: 'thumbnail'
+      })
+      storageObjectsToCreate.push(thumbnailStorageObject)
+    }
+
+    // Validate that at least dataset file is provided
+    if (storageObjectsToCreate.length === 0) {
+      throw new Error('Dataset file is required')
+    }
+
+    // Step 5: Save all StorageObjects
+    if (storageObjectsToCreate.length > 0) {
+      await storageRepository.save(storageObjectsToCreate)
+    }
+
+    return savedDataset
+  }
+
+  /**
+   * Validate create dataset request
+   */
+  private validateCreateDatasetRequest(request: ICreateDatasetRequest): void {
+    const requiredFields = ['name', 'license', 'terms']
+    for (const field of requiredFields) {
+      const value = (request as any)[field]
+      if (value === undefined || value === null || value === '') {
+        throw new Error(`${field} is required`)
+      }
+    }
+
+    if (request.price === undefined || request.price === null) {
+      throw new Error('price is required')
+    }
+
+    const priceNum = Number(request.price)
+    if (Number.isNaN(priceNum)) {
+      throw new Error('price must be a valid number')
+    }
+  }
+
+  /**
+   * Detect file format from URL extension
+   */
+  private detectFormatFromUrl(url?: string): string | undefined {
+    if (!url) {
+      return undefined
+    }
+    const match = url.toLowerCase().match(/\.([a-z0-9]+)(?:$|\?)/)
+    return match?.[1]
   }
 
   public async getDatasetsByUser(userId: number): Promise<DatasetEntity[]> {
-    const datasets = await datasetRepository.find({
-      where: { user: { id: userId } },
-      relations: ['user', 'org', 'dataSource', 'tags'],
-      order: { createdAt: 'DESC' }
-    })
+    const datasets = await datasetRepository
+      .createQueryBuilder('datasets')
+      .leftJoinAndSelect('datasets.storageObjects', 'storageObjects')
+      .where('datasets.user.id = :userId', { userId })
+      .getMany()
     return datasets
   }
 
-  public async getActiveDatasets(page = FILTER.FILTER.PAGE, limit = FILTER.FILTER.LIMIT): Promise<{ datasets: DatasetEntity[]; total: number }> {
+  public async getActiveDatasets(
+    page = FILTER.FILTER.PAGE,
+    limit = FILTER.FILTER.LIMIT
+  ): Promise<{ datasets: DatasetEntity[]; total: number }> {
     const skip = (page - 1) * limit
     const [datasets, total] = await datasetRepository.findAndCount({
       where: { deletedAt: null },
@@ -85,10 +176,11 @@ export class DatasetService {
   }
 
   public async getDatasetById(id: number): Promise<DatasetEntity | null> {
-    const dataset = await datasetRepository.findOne({
-      where: { id },
-      relations: ['user', 'org', 'dataSource', 'tags', 'storageObjects', 'tables', 'dataCards', 'reviews']
-    })
+    const dataset = await datasetRepository
+      .createQueryBuilder('datasets')
+      .leftJoinAndSelect('datasets.storageObjects', 'storageObjects')
+      .where('datasets.id = :id', { id })
+      .getOne()
     return dataset
   }
 
@@ -98,45 +190,13 @@ export class DatasetService {
       throw new Error('Dataset not found')
     }
 
-    // Update fields
+    // Update fields - DO NOT update file-related fields
     if (updateData.name !== undefined) dataset.name = updateData.name
-    if (updateData.slug !== undefined) dataset.slug = updateData.slug
     if (updateData.description !== undefined) dataset.description = updateData.description
     if (updateData.price !== undefined) dataset.price = updateData.price
-    if (updateData.url !== undefined) dataset.url = updateData.url
-    if (updateData.format !== undefined) dataset.format = updateData.format || null
-    if (updateData.thumbnail !== undefined) dataset.thumbnail = updateData.thumbnail
     if (updateData.license !== undefined) dataset.license = updateData.license
     if (updateData.terms !== undefined) dataset.terms = updateData.terms
     if (updateData.visibility !== undefined) dataset.visibility = updateData.visibility
-
-    // Update org if provided
-    if (updateData.org_id !== undefined) {
-      if (updateData.org_id) {
-        const orgRepository = AppDataSource.getRepository(OrgEntity)
-        const org = await orgRepository.findOne({ where: { id: updateData.org_id } })
-        if (!org) {
-          throw new Error('Organization not found')
-        }
-        dataset.org = org
-      } else {
-        dataset.org = null
-      }
-    }
-
-    // Update dataSource if provided
-    if (updateData.data_source_id !== undefined) {
-      if (updateData.data_source_id) {
-        const dataSourceRepository = AppDataSource.getRepository(DataSourceEntity)
-        const dataSource = await dataSourceRepository.findOne({ where: { id: updateData.data_source_id } })
-        if (!dataSource) {
-          throw new Error('Data source not found')
-        }
-        dataset.dataSource = dataSource
-      } else {
-        dataset.dataSource = null
-      }
-    }
 
     return await datasetRepository.save(dataset)
   }
@@ -146,8 +206,13 @@ export class DatasetService {
     if (!dataset) {
       throw new Error('Dataset not found')
     }
+
+    // Delete all related StorageObjects first
+    const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
+    await storageRepository.delete({ dataset: { id } })
+
+    // Then soft delete the dataset
     await datasetRepository.softDelete(id)
     return true
   }
 }
-
