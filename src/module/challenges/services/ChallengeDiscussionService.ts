@@ -1,5 +1,6 @@
-import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
-import { getChallengeDiscussionRepository } from '@/repository/challengeRepo/challenge.repository'
+import { ChallengeDiscussionTopic, ChallengeDiscussionCommentData } from '@/models/entity/challengeDiscussion.entity'
+import { ChallengeDiscussionComment } from '@/models/entity/challengeDiscussionComment.entity'
+import { getChallengeDiscussionRepository, getChallengeDiscussionCommentRepository } from '@/repository/challengeRepo/challenge.repository'
 import { QueryFailedError } from 'typeorm'
 
 export interface ChallengeDiscussionListResult {
@@ -238,9 +239,53 @@ export class ChallengeDiscussionService {
 
   public async getDiscussionTopicById(challengeId: string, topicId: string): Promise<ChallengeDiscussionTopic | null> {
     const repository = getChallengeDiscussionRepository()
+    const commentRepository = getChallengeDiscussionCommentRepository()
     try {
       const topic = await repository.findOne({ where: { challengeId, id: topicId } })
       if (topic) {
+        // Load comments from the separate table
+        const comments = await commentRepository.find({
+          where: { topicId },
+          order: { createdAt: 'ASC' }
+        })
+        
+        // Convert to interface format and build reply structure
+        const commentsMap = new Map<number, ChallengeDiscussionCommentData>()
+        const rootComments: ChallengeDiscussionCommentData[] = []
+        
+        // First pass: create all comment objects
+        for (const comment of comments) {
+          const commentInterface: ChallengeDiscussionCommentData = {
+            id: comment.id.toString(),
+            author: comment.author,
+            postedAgo: comment.postedAgo || this.formatPostedAgo(comment.createdAt),
+            content: comment.content,
+            likes: comment.likes,
+            replies: []
+          }
+          commentsMap.set(comment.id, commentInterface)
+        }
+        
+        // Second pass: build parent-child relationships
+        for (const comment of comments) {
+          const commentInterface = commentsMap.get(comment.id)!
+          if (comment.parentCommentId) {
+            const parent = commentsMap.get(comment.parentCommentId)
+            if (parent) {
+              if (!parent.replies) {
+                parent.replies = []
+              }
+              parent.replies.push(commentInterface)
+            }
+          } else {
+            rootComments.push(commentInterface)
+          }
+        }
+        
+        // Update topic with loaded comments
+        topic.comments = rootComments
+        topic.commentCount = comments.length
+        
         return topic
       }
       return this.getFallbackTopic(challengeId, topicId)
@@ -250,6 +295,19 @@ export class ChallengeDiscussionService {
       }
       throw error
     }
+  }
+
+  private formatPostedAgo(date: Date): string {
+    const now = new Date()
+    const diffMs = now.getTime() - date.getTime()
+    const diffMins = Math.floor(diffMs / 60000)
+    const diffHours = Math.floor(diffMs / 3600000)
+    const diffDays = Math.floor(diffMs / 86400000)
+
+    if (diffMins < 1) return 'Posted just now'
+    if (diffMins < 60) return `Posted ${diffMins} minute${diffMins > 1 ? 's' : ''} ago`
+    if (diffHours < 24) return `Posted ${diffHours} hour${diffHours > 1 ? 's' : ''} ago`
+    return `Posted ${diffDays} day${diffDays > 1 ? 's' : ''} ago`
   }
 
   private getFallbackTopics(
@@ -370,5 +428,130 @@ export class ChallengeDiscussionService {
     
     await repository.save(topic)
     return topic
+  }
+
+  public async upvoteDiscussionTopic(challengeId: string, topicId: string): Promise<ChallengeDiscussionTopic | null> {
+    const repository = getChallengeDiscussionRepository()
+    
+    try {
+      const topic = await repository.findOne({ where: { challengeId, id: topicId } })
+      
+      if (!topic) {
+        return null
+      }
+      
+      // Increment votes
+      topic.votes = (topic.votes || 0) + 1
+      await repository.save(topic)
+      
+      return topic
+    } catch (error) {
+      if (this.shouldFallback(error)) {
+        // For fallback data, just return the topic with incremented votes
+        const fallbackTopic = this.getFallbackTopic(challengeId, topicId)
+        if (fallbackTopic) {
+          fallbackTopic.votes = (fallbackTopic.votes || 0) + 1
+          return fallbackTopic
+        }
+        return null
+      }
+      throw error
+    }
+  }
+
+  public async addCommentToTopic(
+    challengeId: string,
+    topicId: string,
+    content: string,
+    authorName: string,
+    authorAvatar?: string,
+    parentCommentId?: number
+  ): Promise<ChallengeDiscussionTopic | null> {
+    const repository = getChallengeDiscussionRepository()
+    const commentRepository = getChallengeDiscussionCommentRepository()
+    
+    try {
+      const topic = await repository.findOne({ where: { challengeId, id: topicId } })
+      
+      if (!topic) {
+        return null
+      }
+      
+      // Create new comment in the database
+      const newComment = commentRepository.create({
+        topicId,
+        challengeId,
+        parentCommentId: parentCommentId || null,
+        author: {
+          name: authorName,
+          avatarUrl: authorAvatar
+        },
+        content: content.trim(),
+        likes: 0,
+        postedAgo: 'Posted just now'
+      })
+      
+      await commentRepository.save(newComment)
+      
+      // Recalculate comment count from database
+      const commentCount = await commentRepository.count({ where: { topicId } })
+      topic.commentCount = commentCount
+      await repository.save(topic)
+      
+      // Return updated topic with comments loaded
+      return this.getDiscussionTopicById(challengeId, topicId)
+    } catch (error) {
+      if (this.shouldFallback(error)) {
+        // For fallback data, add comment to the fallback topic
+        const fallbackTopic = this.getFallbackTopic(challengeId, topicId)
+        if (fallbackTopic) {
+          const commentId = `comment-${topicId}-${Date.now()}`
+          const newComment: ChallengeDiscussionCommentData = {
+            id: commentId,
+            author: {
+              name: authorName,
+              avatarUrl: authorAvatar
+            },
+            postedAgo: 'Posted just now',
+            content: content.trim(),
+            likes: 0
+          }
+          fallbackTopic.comments = [...(fallbackTopic.comments || []), newComment]
+          fallbackTopic.commentCount = (fallbackTopic.commentCount || 0) + 1
+          return fallbackTopic
+        }
+        return null
+      }
+      throw error
+    }
+  }
+
+  public async upvoteComment(challengeId: string, topicId: string, commentId: number): Promise<ChallengeDiscussionComment | null> {
+    const commentRepository = getChallengeDiscussionCommentRepository()
+    
+    try {
+      const comment = await commentRepository.findOne({ 
+        where: { 
+          id: commentId,
+          topicId,
+          challengeId
+        } 
+      })
+      
+      if (!comment) {
+        return null
+      }
+      
+      // Increment likes
+      comment.likes = (comment.likes || 0) + 1
+      await commentRepository.save(comment)
+      
+      return comment
+    } catch (error) {
+      if (this.shouldFallback(error)) {
+        return null
+      }
+      throw error
+    }
   }
 }

@@ -1,5 +1,6 @@
 import { ChallengeLeaderboardEntry } from '@/models/entity/challengeLeaderboard.entity'
-import { getChallengeLeaderboardRepository } from '@/repository/challengeRepo/challenge.repository'
+import { getChallengeLeaderboardRepository, getChallengeSubmissionRepository } from '@/repository/challengeRepo/challenge.repository'
+import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { QueryFailedError } from 'typeorm'
 
 const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
@@ -173,5 +174,77 @@ export class ChallengeLeaderboardService {
     }
 
     return candidates.filter((entry) => entry.displayName.toLowerCase().includes(search))
+  }
+
+  /**
+   * Update leaderboard from submissions
+   * Groups submissions by user, finds best score, and ranks them
+   */
+  public async updateLeaderboardFromSubmissions(challengeId: string): Promise<void> {
+    const submissionRepo = getChallengeSubmissionRepository()
+    const leaderboardRepo = getChallengeLeaderboardRepository()
+
+    // Get all successful submissions with scores
+    const submissions = await submissionRepo.find({
+      where: {
+        challengeId,
+        status: 'success'
+      }
+    })
+
+    // Group by user (extract from submissionId: {challengeId}-sub-{userId}-{timestamp})
+    const userScores: Map<number, { bestScore: number; submissionCount: number; lastSubmission: Date }> = new Map()
+
+    for (const submission of submissions) {
+      if (!submission.score) continue
+
+      const userIdMatch = submission.submissionId.match(/-sub-(\d+)-/)
+      if (!userIdMatch) continue
+
+      const userId = parseInt(userIdMatch[1])
+      const score = parseFloat(submission.score)
+
+      if (isNaN(score)) continue
+
+      const existing = userScores.get(userId)
+      if (!existing || score > existing.bestScore) {
+        userScores.set(userId, {
+          bestScore: score,
+          submissionCount: (existing?.submissionCount || 0) + 1,
+          lastSubmission: submission.createdAt > (existing?.lastSubmission || new Date(0)) 
+            ? submission.createdAt 
+            : (existing?.lastSubmission || submission.createdAt)
+        })
+      } else {
+        existing.submissionCount++
+      }
+    }
+
+    // Convert to array and sort by score (descending)
+    const sortedUsers = Array.from(userScores.entries())
+      .map(([userId, data]) => ({ userId, ...data }))
+      .sort((a, b) => b.bestScore - a.bestScore)
+
+    // Delete existing leaderboard entries
+    await leaderboardRepo.delete({ challengeId })
+
+    // Create new leaderboard entries
+    // TODO: Get user display names and avatars from user repository
+    const entries = sortedUsers.map((user, index) => {
+      return leaderboardRepo.create({
+        challengeId,
+        displayName: `User ${user.userId}`, // TODO: Get actual display name
+        avatarUrl: undefined,
+        score: user.bestScore.toFixed(6),
+        entries: user.submissionCount,
+        rank: index + 1,
+        lastSubmission: user.lastSubmission.toISOString(),
+        joined: null // TODO: Get join date from participant table
+      })
+    })
+
+    if (entries.length > 0) {
+      await leaderboardRepo.save(entries)
+    }
   }
 }

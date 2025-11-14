@@ -12,7 +12,7 @@ export const AppDataSource = new DataSource({
   password: process.env.DB_PASSWORD || '123456',
   database: process.env.DB_NAME || 'doan',
 
-  synchronize: true, // Chỉ dùng cho dev, production nên để false
+  synchronize: false, // Disabled - using manual schema management via ensureChallengeSchema
   logging: false,
   entities: [__dirname + '/../models/entity/*.entity.{ts,js}'], // Đường dẫn tới các entity
   migrations: [],

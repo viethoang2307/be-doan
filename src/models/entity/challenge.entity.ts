@@ -3,6 +3,7 @@ import { ChallengeNotebook } from '@/models/entity/challengeNotebook.entity'
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import { ChallengeData } from '@/models/entity/challengeData.entity'
 import { ChallengeCodeMeta } from '@/models/entity/challengeCode.entity'
+import { ChallengeModelMeta } from '@/models/entity/challengeModel.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
@@ -139,6 +140,12 @@ export class Challenge {
     eager: false
   })
   codeEntries: ChallengeCodeMeta[]
+
+  @OneToMany(() => ChallengeModelMeta, (model) => model.challenge, {
+    cascade: false,
+    eager: false
+  })
+  modelEntries: ChallengeModelMeta[]
 
   @OneToMany(() => ChallengeDiscussionTopic, (topic) => topic.challenge, {
     cascade: false,

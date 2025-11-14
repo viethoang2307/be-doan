@@ -5,6 +5,7 @@ import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import { ChallengeData } from '@/models/entity/challengeData.entity'
 import { ChallengeCodeMeta } from '@/models/entity/challengeCode.entity'
 import { ChallengeDiscussionTopic } from '@/models/entity/challengeDiscussion.entity'
+import { ChallengeDiscussionComment } from '@/models/entity/challengeDiscussionComment.entity'
 import { ChallengeRules } from '@/models/entity/challengeRules.entity'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { ChallengeEvaluationCriterion } from '@/models/entity/challengeEvaluationCriterion.entity'
@@ -108,3 +109,12 @@ export const getChallengeParticipantRepository = (): Repository<ChallengePartici
 
   return AppDataSource.getRepository(ChallengeParticipant)
 }
+
+export const getChallengeDiscussionCommentRepository = (): Repository<ChallengeDiscussionComment> => {
+  if (!AppDataSource.isInitialized) {
+    throw new Error('Data source has not been initialized')
+  }
+
+  return AppDataSource.getRepository(ChallengeDiscussionComment)
+}
+

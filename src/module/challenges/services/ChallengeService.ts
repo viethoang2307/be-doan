@@ -1,10 +1,11 @@
-import {
+import { 
   Challenge,
   ChallengeDataResources,
   ChallengeOverviewContent,
   ChallengeRulesContent,
   ChallengeStatus
 } from '@/models/entity/challenge.entity'
+import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
 import { 
   getChallengeRepository,
   getChallengeOverviewRepository,
@@ -193,7 +194,7 @@ export class ChallengeService {
 
       // Create overview record if overview content is provided
       if (dto.overviewContent) {
-        const overviewRepository = getChallengeOverviewRepository()
+        const overviewRepository = manager.getRepository(ChallengeOverview)
         const overview = overviewRepository.create({
           challengeId: dto.id,
           tagline: dto.overviewContent.tagline || '',

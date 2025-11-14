@@ -1,5 +1,5 @@
 import { Storage } from "@google-cloud/storage"
-import {LRU}
+import { LRUCache } from "lru-cache"
 
 export interface Column {
   name: string

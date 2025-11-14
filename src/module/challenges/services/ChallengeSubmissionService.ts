@@ -210,4 +210,13 @@ export class ChallengeSubmissionService {
     await repository.save(submission)
     return submission
   }
+
+  public async updateSubmissionScore(
+    submissionId: number,
+    score: string | null,
+    status: ChallengeSubmissionStatus
+  ): Promise<void> {
+    const repository = getChallengeSubmissionRepository()
+    await repository.update(submissionId, { score, status })
+  }
 }

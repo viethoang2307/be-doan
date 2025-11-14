@@ -64,9 +64,9 @@ export class ChallengeFileController {
             summary: [],
             metadata: [],
             trainingFiles: [],
-            testFiles: [],
-            exampleSubmissionFiles: [],
-            expectedOutputFiles: []
+            testFiles: null,
+            exampleSubmissionFiles: null,
+            expectedOutputFiles: null
           })
         }
 
@@ -80,11 +80,14 @@ export class ChallengeFileController {
         if (fileCategory === 'training') {
           challengeData.trainingFiles = [...(challengeData.trainingFiles || []), fileEntry]
         } else if (fileCategory === 'test') {
-          challengeData.testFiles = [...(challengeData.testFiles || []), fileEntry]
+          // Replace instead of append for test files (single file only)
+          challengeData.testFiles = fileEntry
         } else if (fileCategory === 'exampleSubmission') {
-          challengeData.exampleSubmissionFiles = [...(challengeData.exampleSubmissionFiles || []), fileEntry]
+          // Replace instead of append for example submission files (single file only)
+          challengeData.exampleSubmissionFiles = fileEntry
         } else if (fileCategory === 'expectedOutput' || isExpectedOutput === 'true') {
-          challengeData.expectedOutputFiles = [...(challengeData.expectedOutputFiles || []), fileEntry]
+          // Replace instead of append for expected output files (single file only)
+          challengeData.expectedOutputFiles = fileEntry
         }
         
         await dataRepository.save(challengeData)
@@ -243,42 +246,30 @@ export class ChallengeFileController {
         })
       }
 
-      // Add test files
-      if (challengeData.testFiles && challengeData.testFiles.length > 0) {
-        challengeData.testFiles.forEach((file) => {
-          if (file.filePath) {
-            allFiles.push({
-              fileName: file.fileName,
-              filePath: file.filePath,
-              category: 'test'
-            })
-          }
+      // Add test file (single file)
+      if (challengeData.testFiles && challengeData.testFiles.filePath) {
+        allFiles.push({
+          fileName: challengeData.testFiles.fileName,
+          filePath: challengeData.testFiles.filePath,
+          category: 'test'
         })
       }
 
-      // Add example submission files
-      if (challengeData.exampleSubmissionFiles && challengeData.exampleSubmissionFiles.length > 0) {
-        challengeData.exampleSubmissionFiles.forEach((file) => {
-          if (file.filePath) {
-            allFiles.push({
-              fileName: file.fileName,
-              filePath: file.filePath,
-              category: 'example_submission'
-            })
-          }
+      // Add example submission file (single file)
+      if (challengeData.exampleSubmissionFiles && challengeData.exampleSubmissionFiles.filePath) {
+        allFiles.push({
+          fileName: challengeData.exampleSubmissionFiles.fileName,
+          filePath: challengeData.exampleSubmissionFiles.filePath,
+          category: 'example_submission'
         })
       }
 
-      // Add expected output files
-      if (challengeData.expectedOutputFiles && challengeData.expectedOutputFiles.length > 0) {
-        challengeData.expectedOutputFiles.forEach((file) => {
-          if (file.filePath) {
-            allFiles.push({
-              fileName: file.fileName,
-              filePath: file.filePath,
-              category: 'expected_output'
-            })
-          }
+      // Add expected output file (single file)
+      if (challengeData.expectedOutputFiles && challengeData.expectedOutputFiles.filePath) {
+        allFiles.push({
+          fileName: challengeData.expectedOutputFiles.fileName,
+          filePath: challengeData.expectedOutputFiles.filePath,
+          category: 'expected_output'
         })
       }
 

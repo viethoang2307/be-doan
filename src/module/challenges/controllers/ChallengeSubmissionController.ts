@@ -1,10 +1,16 @@
 import { buildResponse } from '@/exceptions/api'
 import { ChallengeSubmissionService } from '@/module/challenges/services/ChallengeSubmissionService'
+import { ChallengeScoringService } from '@/module/challenges/services/ChallengeScoringService'
+import { ChallengeLeaderboardService } from '@/module/challenges/services/ChallengeLeaderboardService'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
+import path from 'path'
+import fs from 'fs'
 
 export class ChallengeSubmissionController {
   private readonly submissionService = new ChallengeSubmissionService()
+  private readonly scoringService = new ChallengeScoringService()
+  private readonly leaderboardService = new ChallengeLeaderboardService()
 
   public listSubmissions = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -58,6 +64,105 @@ export class ChallengeSubmissionController {
         return
       }
 
+      // Validate file sizes (max 100MB per file)
+      const maxFileSize = 100 * 1024 * 1024 // 100MB
+      const oversizedFiles = files.filter(file => file.size > maxFileSize)
+      
+      if (oversizedFiles.length > 0) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: `File quá lớn. Kích thước tối đa là 100MB. File "${oversizedFiles[0].originalname}" có kích thước ${(oversizedFiles[0].size / 1024 / 1024).toFixed(2)}MB`,
+          data: null
+        })
+        return
+      }
+
+      // Validate file content (basic CSV structure check)
+      for (const file of files) {
+        try {
+          // Read file from disk (multer diskStorage stores files on disk, not in buffer)
+          const filePath = file.path
+          if (!fs.existsSync(filePath)) {
+            buildResponse(res, {
+              statusCode: HTTP_STATUS.BAD_REQUEST,
+              message: `Không thể tìm thấy file "${file.originalname}" sau khi upload`,
+              data: null
+            })
+            return
+          }
+          
+          // Read file content for validation
+          const fileContent = fs.readFileSync(filePath, 'utf-8')
+          
+          // Check for suspicious patterns
+          const suspiciousPatterns = [
+            /<script/i,
+            /javascript:/i,
+            /onerror=/i,
+            /onload=/i,
+            /eval\(/i,
+            /exec\(/i,
+            /system\(/i,
+            /\.exe/i,
+            /\.bat/i,
+            /\.cmd/i,
+            /\.ps1/i,
+            /\.sh/i
+          ]
+          
+          for (const pattern of suspiciousPatterns) {
+            if (pattern.test(fileContent)) {
+              buildResponse(res, {
+                statusCode: HTTP_STATUS.BAD_REQUEST,
+                message: `File "${file.originalname}" chứa nội dung không hợp lệ và không thể xử lý`,
+                data: null
+              })
+              return
+            }
+          }
+          
+          // Basic CSV structure validation
+          const lines = fileContent.split('\n').filter(line => line.trim().length > 0)
+          if (lines.length === 0) {
+            buildResponse(res, {
+              statusCode: HTTP_STATUS.BAD_REQUEST,
+              message: `File "${file.originalname}" không phải là file CSV hợp lệ (file trống)`,
+              data: null
+            })
+            return
+          }
+          
+          // Check header exists and has proper format
+          const headerLine = lines[0]
+          if (!headerLine || (!headerLine.includes(',') && !headerLine.includes(';'))) {
+            buildResponse(res, {
+              statusCode: HTTP_STATUS.BAD_REQUEST,
+              message: `File "${file.originalname}" không phải là file CSV hợp lệ (thiếu header hoặc định dạng sai)`,
+              data: null
+            })
+            return
+          }
+          
+          // Check for reasonable column count
+          const headerColumns = headerLine.split(',').length
+          if (headerColumns < 1 || headerColumns > 1000) {
+            buildResponse(res, {
+              statusCode: HTTP_STATUS.BAD_REQUEST,
+              message: `File "${file.originalname}" có số cột không hợp lệ (${headerColumns} cột). Số cột phải từ 1 đến 1000`,
+              data: null
+            })
+            return
+          }
+        } catch (error: any) {
+          buildResponse(res, {
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: `Không thể đọc file "${file.originalname}". Vui lòng kiểm tra định dạng file. ${error.message}`,
+            data: null
+          })
+          return
+        }
+      }
+
       if (!title) {
         buildResponse(res, {
           statusCode: HTTP_STATUS.BAD_REQUEST,
@@ -75,6 +180,12 @@ export class ChallengeSubmissionController {
         `/api/v1/challenges/submissions/download/${challengeId}/${file.filename}`
       )
 
+      // Get the first file path for scoring (assuming single submission file)
+      // Files are stored in uploads/challenges/{challengeId}/
+      const firstFile = files[0]
+      const submissionFilePath = path.join(process.cwd(), 'uploads/challenges', challengeId, firstFile.filename)
+
+      // Create submission first
       const submission = await this.submissionService.createSubmission(
         challengeId,
         userId,
@@ -83,14 +194,48 @@ export class ChallengeSubmissionController {
         JSON.stringify(filePaths)
       )
 
+      // Score the submission asynchronously
+      let score: string | null = null
+      let status: 'success' | 'error' = 'success'
+      
+      try {
+        const scoringResult = await this.scoringService.scoreSubmission(
+          challengeId,
+          submissionFilePath
+        )
+        
+        score = scoringResult.overall_score.toFixed(6)
+        status = 'success'
+        
+        // Update submission with score
+        await this.submissionService.updateSubmissionScore(
+          submission.id,
+          score,
+          status
+        )
+        
+        // Update leaderboard
+        await this.leaderboardService.updateLeaderboardFromSubmissions(challengeId)
+      } catch (scoringError) {
+        console.error('Scoring error:', scoringError)
+        status = 'error'
+        
+        // Update submission with error status
+        await this.submissionService.updateSubmissionScore(
+          submission.id,
+          null,
+          status
+        )
+      }
+
       buildResponse(res, {
         statusCode: HTTP_STATUS.CREATED,
         message: 'Nộp bài thành công',
         data: {
           id: submission.submissionId,
           title: submission.title,
-          status: submission.status,
-          score: submission.score,
+          status: status,
+          score: score,
           description: submission.description,
           submittedAt: submission.submittedAt,
           filePaths

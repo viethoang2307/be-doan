@@ -64,8 +64,8 @@ const ensureChallengeSchema = async () => {
       challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
       tagline TEXT NOT NULL,
       summary TEXT NOT NULL,
-      overview_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
-      description_paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
+      overview_paragraphs TEXT NOT NULL DEFAULT '',
+      description_paragraphs TEXT NOT NULL DEFAULT '',
       evaluation_criteria JSONB NOT NULL DEFAULT '[]'::jsonb,
       awards JSONB NOT NULL DEFAULT '[]'::jsonb,
       host TEXT,
@@ -116,6 +116,20 @@ const ensureChallengeSchema = async () => {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS challenge_discussion_comment (
+      id SERIAL PRIMARY KEY,
+      topic_id VARCHAR(120) NOT NULL REFERENCES challenge_discussion_topic(id) ON DELETE CASCADE,
+      challenge_id VARCHAR(120) NOT NULL REFERENCES challenge(id) ON DELETE CASCADE,
+      parent_comment_id INTEGER REFERENCES challenge_discussion_comment(id) ON DELETE CASCADE,
+      author JSONB NOT NULL,
+      content TEXT NOT NULL,
+      likes INTEGER NOT NULL DEFAULT 0 CHECK (likes >= 0),
+      posted_ago TEXT,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_discussion_comment_topic ON challenge_discussion_comment (topic_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_challenge_discussion_comment_parent ON challenge_discussion_comment (parent_comment_id)`,
     `CREATE TABLE IF NOT EXISTS challenge_rules (
       challenge_id VARCHAR(120) PRIMARY KEY REFERENCES challenge(id) ON DELETE CASCADE,
       description TEXT,
@@ -297,10 +311,286 @@ const ensureChallengeSchema = async () => {
       ) THEN
         ALTER TABLE challenge DROP COLUMN participants_count;
       END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge' 
+        AND column_name = 'problem_type'
+      ) THEN
+        ALTER TABLE challenge ADD COLUMN problem_type VARCHAR(50);
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Add missing columns to challenge_data table
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_data' 
+        AND column_name = 'data_explorer_files'
+      ) THEN
+        ALTER TABLE challenge_data ADD COLUMN data_explorer_files JSONB NOT NULL DEFAULT '[]'::jsonb;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_data' 
+        AND column_name = 'training_files'
+      ) THEN
+        ALTER TABLE challenge_data ADD COLUMN training_files JSONB NOT NULL DEFAULT '[]'::jsonb;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_data' 
+        AND column_name = 'test_files'
+      ) THEN
+        ALTER TABLE challenge_data ADD COLUMN test_files JSONB;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_data' 
+        AND column_name = 'example_submission_files'
+      ) THEN
+        ALTER TABLE challenge_data ADD COLUMN example_submission_files JSONB;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_data' 
+        AND column_name = 'expected_output_files'
+      ) THEN
+        ALTER TABLE challenge_data ADD COLUMN expected_output_files JSONB;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Ensure challenge_rules has description column
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_rules' 
+        AND column_name = 'description'
+      ) THEN
+        ALTER TABLE challenge_rules ADD COLUMN description TEXT;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Ensure challenge_submission has file_paths column
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'challenge_submission' 
+        AND column_name = 'file_paths'
+      ) THEN
+        ALTER TABLE challenge_submission ADD COLUMN file_paths TEXT;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Fix challenge_overview foreign key constraint
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_overview_challenge_id_fkey'
+        AND table_name = 'challenge_overview'
+      ) THEN
+        ALTER TABLE challenge_overview DROP CONSTRAINT IF EXISTS challenge_overview_challenge_id_fkey;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_overview_challenge_id_fkey'
+        AND table_name = 'challenge_overview'
+      ) THEN
+        ALTER TABLE challenge_overview 
+        ADD CONSTRAINT challenge_overview_challenge_id_fkey 
+        FOREIGN KEY (challenge_id) REFERENCES challenge(id) ON DELETE CASCADE;
+      END IF;
+      
+      -- Fix challenge_data foreign key constraint
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_data_challenge_id_fkey'
+        AND table_name = 'challenge_data'
+      ) THEN
+        ALTER TABLE challenge_data DROP CONSTRAINT IF EXISTS challenge_data_challenge_id_fkey;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_data_challenge_id_fkey'
+        AND table_name = 'challenge_data'
+      ) THEN
+        ALTER TABLE challenge_data 
+        ADD CONSTRAINT challenge_data_challenge_id_fkey 
+        FOREIGN KEY (challenge_id) REFERENCES challenge(id) ON DELETE CASCADE;
+      END IF;
+      
+      -- Fix challenge_rules foreign key constraint
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_rules_challenge_id_fkey'
+        AND table_name = 'challenge_rules'
+      ) THEN
+        ALTER TABLE challenge_rules DROP CONSTRAINT IF EXISTS challenge_rules_challenge_id_fkey;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_rules_challenge_id_fkey'
+        AND table_name = 'challenge_rules'
+      ) THEN
+        ALTER TABLE challenge_rules 
+        ADD CONSTRAINT challenge_rules_challenge_id_fkey 
+        FOREIGN KEY (challenge_id) REFERENCES challenge(id) ON DELETE CASCADE;
+      END IF;
+      
+      -- Fix challenge_model foreign key constraint
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name LIKE 'challenge_model%challenge_id%'
+        AND table_name = 'challenge_model'
+      ) THEN
+        ALTER TABLE challenge_model DROP CONSTRAINT IF EXISTS challenge_model_challenge_id_fkey;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_model_challenge_id_fkey'
+        AND table_name = 'challenge_model'
+      ) THEN
+        ALTER TABLE challenge_model 
+        ADD CONSTRAINT challenge_model_challenge_id_fkey 
+        FOREIGN KEY (challenge_id) REFERENCES challenge(id) ON DELETE CASCADE;
+      END IF;
+      
+      -- Fix challenge_code foreign key constraint
+      IF EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name LIKE 'challenge_code%challenge_id%'
+        AND table_name = 'challenge_code'
+      ) THEN
+        ALTER TABLE challenge_code DROP CONSTRAINT IF EXISTS challenge_code_challenge_id_fkey;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.table_constraints 
+        WHERE constraint_name = 'challenge_code_challenge_id_fkey'
+        AND table_name = 'challenge_code'
+      ) THEN
+        ALTER TABLE challenge_code 
+        ADD CONSTRAINT challenge_code_challenge_id_fkey 
+        FOREIGN KEY (challenge_id) REFERENCES challenge(id) ON DELETE CASCADE;
+      END IF;
+    END $$`,
+    `DO $$
+    BEGIN
+      -- Migrate overview_paragraphs and description_paragraphs from JSONB arrays to TEXT strings
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'challenge_overview'
+        AND column_name = 'overview_paragraphs'
+        AND data_type = 'jsonb'
+      ) THEN
+        -- Convert arrays to strings by joining with newlines
+        UPDATE challenge_overview
+        SET overview_paragraphs = CASE
+          WHEN jsonb_typeof(overview_paragraphs) = 'array'
+          THEN array_to_string(ARRAY(
+            SELECT jsonb_array_elements_text(overview_paragraphs)
+          ), E'\n\n')
+          ELSE overview_paragraphs::text
+        END;
+
+        -- Change column type from JSONB to TEXT
+        ALTER TABLE challenge_overview
+        ALTER COLUMN overview_paragraphs TYPE TEXT;
+
+        -- Set default for new column
+        ALTER TABLE challenge_overview
+        ALTER COLUMN overview_paragraphs SET DEFAULT '';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'challenge_overview'
+        AND column_name = 'description_paragraphs'
+        AND data_type = 'jsonb'
+      ) THEN
+        -- Convert arrays to strings by joining with newlines
+        UPDATE challenge_overview
+        SET description_paragraphs = CASE
+          WHEN jsonb_typeof(description_paragraphs) = 'array'
+          THEN array_to_string(ARRAY(
+            SELECT jsonb_array_elements_text(description_paragraphs)
+          ), E'\n\n')
+          ELSE description_paragraphs::text
+        END;
+
+        -- Change column type from JSONB to TEXT
+        ALTER TABLE challenge_overview
+        ALTER COLUMN description_paragraphs TYPE TEXT;
+
+        -- Set default for new column
+        ALTER TABLE challenge_overview
+        ALTER COLUMN description_paragraphs SET DEFAULT '';
+      END IF;
     END $$`
   ]
 
   for (const statement of statements) {
     await AppDataSource.query(statement)
+  }
+
+  // Clean up orphaned data after tables are created (before TypeORM synchronize creates foreign keys)
+  const cleanupStatements = [
+    // Remove orphaned challenge_overview rows
+    `DELETE FROM challenge_overview 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_data rows
+    `DELETE FROM challenge_data 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_model rows
+    `DELETE FROM challenge_model 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_code rows
+    `DELETE FROM challenge_code 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_rules rows
+    `DELETE FROM challenge_rules 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_leaderboard rows
+    `DELETE FROM challenge_leaderboard 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_discussion_topic rows
+    `DELETE FROM challenge_discussion_topic 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`,
+    // Remove orphaned challenge_submission rows
+    `DELETE FROM challenge_submission 
+     WHERE challenge_id NOT IN (SELECT id FROM challenge)`
+  ]
+
+  // Execute cleanup statements (ignore errors if tables don't exist yet)
+  for (const statement of cleanupStatements) {
+    try {
+      await AppDataSource.query(statement)
+    } catch (error: any) {
+      // Ignore errors - tables might not exist yet or might be empty
+      if (error?.code !== '42P01') { // Only log if it's not a "table doesn't exist" error
+        console.log('Cleanup warning:', error.message)
+      }
+    }
   }
 }
