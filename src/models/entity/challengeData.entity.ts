@@ -85,14 +85,14 @@ export class ChallengeData {
   @Column({ name: 'training_files', type: 'jsonb', default: () => "'[]'::jsonb" })
   trainingFiles: Array<{ fileName: string; filePath: string; description?: string }>
 
-  @Column({ name: 'test_files', type: 'jsonb', default: () => "'[]'::jsonb" })
-  testFiles: Array<{ fileName: string; filePath: string; description?: string }>
+  @Column({ name: 'test_files', type: 'jsonb', nullable: true })
+  testFiles?: { fileName: string; filePath: string; description?: string } | null
 
-  @Column({ name: 'example_submission_files', type: 'jsonb', default: () => "'[]'::jsonb" })
-  exampleSubmissionFiles: Array<{ fileName: string; filePath: string; description?: string }>
+  @Column({ name: 'example_submission_files', type: 'jsonb', nullable: true })
+  exampleSubmissionFiles?: { fileName: string; filePath: string; description?: string } | null
 
-  @Column({ name: 'expected_output_files', type: 'jsonb', default: () => "'[]'::jsonb" })
-  expectedOutputFiles: Array<{ fileName: string; filePath: string; description?: string }>
+  @Column({ name: 'expected_output_files', type: 'jsonb', nullable: true })
+  expectedOutputFiles?: { fileName: string; filePath: string; description?: string } | null
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date

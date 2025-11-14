@@ -5,9 +5,11 @@ import {
   Entity,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryColumn,
   UpdateDateColumn
 } from 'typeorm'
+import { ChallengeDiscussionComment } from './challengeDiscussionComment.entity'
 
 export interface ChallengeDiscussionUser {
   name: string
@@ -29,13 +31,13 @@ export interface ChallengeDiscussionReaction {
   emoji: string
 }
 
-export interface ChallengeDiscussionComment {
+export interface ChallengeDiscussionCommentData {
   id: string
   author: ChallengeDiscussionUser
   postedAgo: string
   content: string
   likes: number
-  replies?: ChallengeDiscussionComment[]
+  replies?: ChallengeDiscussionCommentData[]
 }
 
 @Entity({ name: 'challenge_discussion_topic' })
@@ -80,7 +82,12 @@ export class ChallengeDiscussionTopic {
   reactions: ChallengeDiscussionReaction[]
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  comments: ChallengeDiscussionComment[]
+  comments: ChallengeDiscussionCommentData[]
+
+  @OneToMany(() => ChallengeDiscussionComment, (comment) => comment.topic, {
+    cascade: true
+  })
+  commentEntries: ChallengeDiscussionComment[]
 
   owned?: boolean
 
