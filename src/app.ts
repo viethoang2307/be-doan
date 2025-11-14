@@ -10,6 +10,7 @@ import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
 import itemRoutes from '@/module/challenges/routes/itemRoutes'
 import datasetRoutes from '@/module/dataset/routes/dataset.route'
 import tagRoutes from '@/module/tag/routes/tag.route'
+import userRoutes from '@/module/users/routes/userRoutes'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
@@ -33,6 +34,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec))
 // Email routes
 // app.use('/api/v1/', emailRoutes);
 app.use('', authRoutes)
+app.use('', userRoutes)
 app.use('', datasetRoutes)
 app.use('', tagRoutes)
 app.use('/api/v1/challenges', challengeRoutes)
