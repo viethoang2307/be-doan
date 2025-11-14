@@ -13,22 +13,14 @@ export interface ICreateDataset {
   license: string
   terms: string
   visibility?: 'private' | 'org' | 'public'
-  created_by?: number
-  org_id?: number
-  data_source_id?: number
+  user: any
 }
 
 export interface IUpdateDataset {
   name?: string
-  slug?: string
   description?: string
   price?: number
-  url?: string
-  format?: string
-  thumbnail?: string
   license?: string
   terms?: string
   visibility?: 'private' | 'org' | 'public'
-  org_id?: number
-  data_source_id?: number
 }

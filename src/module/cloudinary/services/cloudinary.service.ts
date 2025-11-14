@@ -12,13 +12,40 @@ export class CloudinaryService {
    */
   uploadFile(file: Express.Multer.File): Promise<CloudinaryResponse> {
     return new Promise<CloudinaryResponse>((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream((error, result) => {
-        if (error) return reject(error)
-        if (!result) return reject(new Error('Upload failed with no result'))
-        resolve(result)
+      // Validate file buffer
+      if (!file || !file.buffer) {
+        return reject(new Error('File buffer is required'))
+      }
+
+      if (!Buffer.isBuffer(file.buffer)) {
+        return reject(new Error('File buffer must be a valid Buffer'))
+      }
+
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          resource_type: 'auto',
+          use_filename: true,
+          unique_filename: true
+        },
+        (error, result) => {
+          if (error) return reject(error)
+          if (!result) return reject(new Error('Upload failed with no result'))
+          resolve(result)
+        }
+      )
+
+      // Create read stream from buffer and pipe to upload stream
+      const readStream = streamifier.createReadStream(file.buffer)
+
+      readStream.on('error', (error) => {
+        reject(new Error(`Read stream error: ${error.message}`))
       })
 
-      streamifier.createReadStream(file.buffer).pipe(uploadStream)
+      uploadStream.on('error', (error) => {
+        reject(new Error(`Upload stream error: ${error.message}`))
+      })
+
+      readStream.pipe(uploadStream)
     })
   }
 
