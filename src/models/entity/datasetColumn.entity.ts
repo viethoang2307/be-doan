@@ -17,9 +17,6 @@ export class DatasetColumnEntity extends BaseEntity {
   @Column({ type: 'boolean' })
   nullable: boolean
 
-  @Column({ type: 'jsonb', nullable: true })
-  statsJson: Record<string, any>
-
   @Column({ type: 'int' })
   ordinalPos: number
 }

@@ -5,22 +5,18 @@ import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
 import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
-import { injectable } from 'tsyringe'
+import { inject, injectable } from 'tsyringe'
+import { ICreateDatasetRequest } from '../interfaces/dataset.interface'
+import { DatasetSchemaService } from './dataset-schema.service'
 
-export interface ICreateDatasetRequest {
-  name: string
-  description?: string
-  price: number
-  license: string
-  terms: string
-  visibility?: 'private' | 'org' | 'public'
-  user: any
-  datasetFile?: Express.Multer.File
-  thumbnailFile?: Express.Multer.File
-}
+export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 
 @injectable()
 export class DatasetService {
+  constructor(
+    @inject(DatasetSchemaService)
+    private readonly datasetSchemaService: DatasetSchemaService
+  ) {}
   /**
    * Create dataset with file upload (Transaction pattern)
    * All steps must succeed or entire operation fails
@@ -111,6 +107,24 @@ export class DatasetService {
     // Step 5: Save all StorageObjects
     if (storageObjectsToCreate.length > 0) {
       await storageRepository.save(storageObjectsToCreate)
+    }
+
+    // Step 6: Process CSV file and create schema (DataTable + DataColumns)
+    if (request.datasetFile) {
+      const datasetFileUrl = (request.datasetFile as any).path
+      const originalName = request.datasetFile.originalname.toLowerCase()
+
+      // Check if file is CSV
+      if (originalName.endsWith('.csv')) {
+        try {
+          const localFilePath = (request.datasetFile as any).path
+          await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUrl)
+        } catch (error) {
+          // Log error but don't fail the entire dataset creation
+          console.error('Failed to process CSV schema:', error)
+          // Continue without schema - dataset is already created
+        }
+      }
     }
 
     return savedDataset

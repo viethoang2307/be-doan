@@ -12,8 +12,8 @@ export class DatasetTableEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 190 })
   tableName: string
 
-  @Column({ type: 'jsonb' })
-  physicalRef: Record<string, any>
+  @Column({ type: 'varchar', length: 1024, nullable: true })
+  uri: string
 
   @Column({ type: 'bigint' })
   rowEstimate: number
