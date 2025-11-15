@@ -13,6 +13,8 @@ type DiscussionViewFilter = 'owned' | 'bookmarks'
 interface DiscussionTopicFilters {
   search?: string
   view?: DiscussionViewFilter
+  currentUserName?: string
+  currentUserId?: number
 }
 
 const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
@@ -227,6 +229,13 @@ export class ChallengeDiscussionService {
         return this.getFallbackTopics(challengeId, filters)
       }
 
+      // Set owned property based on current user ID
+      if (filters.currentUserId !== undefined) {
+        topics.forEach(topic => {
+          topic.owned = topic.createdBy === filters.currentUserId
+        })
+      }
+
       const filtered = this.applyFilters(topics, filters)
       return this.partitionTopics(filtered)
     } catch (error) {
@@ -237,12 +246,17 @@ export class ChallengeDiscussionService {
     }
   }
 
-  public async getDiscussionTopicById(challengeId: string, topicId: string): Promise<ChallengeDiscussionTopic | null> {
+  public async getDiscussionTopicById(challengeId: string, topicId: string, currentUserId?: number): Promise<ChallengeDiscussionTopic | null> {
     const repository = getChallengeDiscussionRepository()
     const commentRepository = getChallengeDiscussionCommentRepository()
     try {
       const topic = await repository.findOne({ where: { challengeId, id: topicId } })
       if (topic) {
+        // Set owned property based on current user ID
+        if (currentUserId !== undefined) {
+          topic.owned = topic.createdBy === currentUserId
+        }
+
         // Load comments from the separate table
         const comments = await commentRepository.find({
           where: { topicId },
@@ -255,13 +269,22 @@ export class ChallengeDiscussionService {
         
         // First pass: create all comment objects
         for (const comment of comments) {
-          const commentInterface: ChallengeDiscussionCommentData = {
+          // Ensure author.id is set from createdBy if available
+          const authorId = comment.createdBy !== null && comment.createdBy !== undefined 
+            ? comment.createdBy 
+            : (comment.author?.id !== undefined && comment.author?.id !== null ? comment.author.id : undefined)
+          
+          const commentInterface: ChallengeDiscussionCommentData & { createdAt?: Date } = {
             id: comment.id.toString(),
-            author: comment.author,
+            author: {
+              ...comment.author,
+              id: authorId
+            },
             postedAgo: comment.postedAgo || this.formatPostedAgo(comment.createdAt),
             content: comment.content,
             likes: comment.likes,
-            replies: []
+            replies: [],
+            createdAt: comment.createdAt
           }
           commentsMap.set(comment.id, commentInterface)
         }
@@ -395,7 +418,8 @@ export class ChallengeDiscussionService {
     title: string,
     content: string,
     authorName: string,
-    authorAvatar?: string
+    authorAvatar?: string,
+    userId?: number
   ): Promise<ChallengeDiscussionTopic> {
     const repository = getChallengeDiscussionRepository()
     
@@ -408,9 +432,11 @@ export class ChallengeDiscussionService {
       challengeId,
       title,
       author: {
+        id: userId || undefined,
         name: authorName,
         avatarUrl: authorAvatar
       },
+      createdBy: userId || null,
       meta: 'Posted just now',
       commentCount: 0,
       votes: 0,
@@ -465,7 +491,8 @@ export class ChallengeDiscussionService {
     content: string,
     authorName: string,
     authorAvatar?: string,
-    parentCommentId?: number
+    parentCommentId?: number,
+    userId?: number
   ): Promise<ChallengeDiscussionTopic | null> {
     const repository = getChallengeDiscussionRepository()
     const commentRepository = getChallengeDiscussionCommentRepository()
@@ -483,9 +510,11 @@ export class ChallengeDiscussionService {
         challengeId,
         parentCommentId: parentCommentId || null,
         author: {
+          id: userId || undefined,
           name: authorName,
           avatarUrl: authorAvatar
         },
+        createdBy: userId || null,
         content: content.trim(),
         likes: 0,
         postedAgo: 'Posted just now'
@@ -498,8 +527,8 @@ export class ChallengeDiscussionService {
       topic.commentCount = commentCount
       await repository.save(topic)
       
-      // Return updated topic with comments loaded
-      return this.getDiscussionTopicById(challengeId, topicId)
+      // Return updated topic with comments loaded (pass userId to ensure author.id is set)
+      return this.getDiscussionTopicById(challengeId, topicId, userId)
     } catch (error) {
       if (this.shouldFallback(error)) {
         // For fallback data, add comment to the fallback topic
@@ -551,6 +580,76 @@ export class ChallengeDiscussionService {
       if (this.shouldFallback(error)) {
         return null
       }
+      throw error
+    }
+  }
+
+  public async deleteDiscussionTopic(challengeId: string, topicId: string, userId?: number): Promise<boolean> {
+    const repository = getChallengeDiscussionRepository()
+    try {
+      const topic = await repository.findOne({ where: { challengeId, id: topicId } })
+      
+      if (!topic) {
+        return false
+      }
+
+      // Check if user is the author by comparing user ID
+      if (userId !== undefined && topic.createdBy !== null) {
+        if (topic.createdBy !== userId) {
+          throw new Error('Bạn không có quyền xóa chủ đề thảo luận này')
+        }
+      } else if (userId === undefined) {
+        throw new Error('Bạn cần đăng nhập để thực hiện thao tác này')
+      }
+
+      await repository.remove(topic)
+      return true
+    } catch (error) {
+      console.error('Error deleting discussion topic:', error)
+      throw error
+    }
+  }
+
+  public async deleteComment(challengeId: string, topicId: string, commentId: number, userId?: number): Promise<boolean> {
+    const commentRepository = getChallengeDiscussionCommentRepository()
+    const repository = getChallengeDiscussionRepository()
+    
+    try {
+      const comment = await commentRepository.findOne({ 
+        where: { 
+          challengeId, 
+          topicId, 
+          id: commentId 
+        } 
+      })
+      
+      if (!comment) {
+        return false
+      }
+
+      // Check if user is the author by comparing user ID
+      if (userId !== undefined && comment.createdBy !== null) {
+        if (comment.createdBy !== userId) {
+          throw new Error('Bạn không có quyền xóa bình luận này')
+        }
+      } else if (userId === undefined) {
+        throw new Error('Bạn cần đăng nhập để thực hiện thao tác này')
+      }
+
+      // Delete the comment (cascade will handle replies)
+      await commentRepository.remove(comment)
+      
+      // Update comment count on topic
+      const topic = await repository.findOne({ where: { challengeId, id: topicId } })
+      if (topic) {
+        const commentCount = await commentRepository.count({ where: { topicId } })
+        topic.commentCount = commentCount
+        await repository.save(topic)
+      }
+      
+      return true
+    } catch (error) {
+      console.error('Error deleting comment:', error)
       throw error
     }
   }

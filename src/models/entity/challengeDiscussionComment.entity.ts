@@ -11,6 +11,7 @@ import {
 } from 'typeorm'
 
 export interface ChallengeDiscussionUser {
+  id?: number
   name: string
   avatarUrl?: string
   roleBadge?: string
@@ -49,6 +50,9 @@ export class ChallengeDiscussionComment {
   @Column({ type: 'jsonb' })
   author: ChallengeDiscussionUser
 
+  @Column({ name: 'created_by', type: 'integer', nullable: true })
+  createdBy?: number | null
+
   @Column({ type: 'text' })
   content: string
 
@@ -66,4 +70,6 @@ export class ChallengeDiscussionComment {
 
   replies?: ChallengeDiscussionComment[]
 }
+
+
 

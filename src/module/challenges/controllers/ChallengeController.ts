@@ -20,8 +20,6 @@ interface ChallengeDto {
   id: string
   name: string
   description: string
-  organizer: string
-  phase?: string | null
   bannerImage?: string | null
   logo?: string | null
   tags: string[]
@@ -32,6 +30,8 @@ interface ChallengeDto {
   isFeatured: boolean
   hasJoined?: boolean
   createdBy?: number | null
+  createdAt?: string | null
+  updatedAt?: string | null
   leaderboard: ChallengeLeaderboardDto[]
   overviewContent?: ChallengeOverviewContent | null
   dataResources?: ChallengeDataResources | null
@@ -48,8 +48,6 @@ const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean })
   id: challenge.id,
   name: challenge.name,
   description: challenge.description,
-  organizer: challenge.organizer,
-  phase: challenge.phase ?? null,
   bannerImage: challenge.bannerImage ?? null,
   logo: challenge.logo ?? null,
   tags: challenge.tags ?? [],
@@ -60,6 +58,8 @@ const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean })
   isFeatured: challenge.isFeatured ?? false,
   hasJoined: challenge.hasJoined,
   createdBy: challenge.createdBy ?? null,
+  createdAt: challenge.createdAt ? challenge.createdAt.toISOString() : null,
+  updatedAt: challenge.updatedAt ? challenge.updatedAt.toISOString() : null,
   leaderboard: (challenge.leaderboard ?? []).map(toLeaderboardDto),
   overviewContent: challenge.overviewContent ?? null,
   dataResources: challenge.dataResources ?? null,
@@ -77,7 +77,10 @@ export class ChallengeController {
       const page = parseInt(req.query.page as string) || 1
       const limit = parseInt(req.query.limit as string) || 12
       
-      const { challenges, total } = await this.challengeService.getAllChallengesWithParticipation(userId, page, limit)
+      // Get filter parameter from query (all, created, joined)
+      const filter = (req.query.filter as 'all' | 'created' | 'joined') || 'all'
+      
+      const { challenges, total } = await this.challengeService.getAllChallengesWithParticipation(userId, page, limit, filter)
       const data = challenges.map(toChallengeDto)
 
       buildResponse(res, {
@@ -155,17 +158,57 @@ export class ChallengeController {
     try {
       const body = req.body as Partial<CreateChallengeDto>
       
-      // Extract user ID from request (for now, from body; later from auth middleware)
-      const userId = (req as any).user?.id ?? body.createdBy
+      // Extract user ID from request - prioritize req.user.id from auth middleware
+      const userIdFromAuth = (req as any).user?.id
+      const userIdFromBody = body.createdBy
+      const userId = userIdFromAuth !== undefined && userIdFromAuth !== null
+        ? Number(userIdFromAuth)
+        : (userIdFromBody !== undefined && userIdFromBody !== null ? Number(userIdFromBody) : undefined)
 
       // Validate required fields
-      if (!body.id || !body.name || !body.description || !body.organizer) {
+      if (!body.id || !body.name || !body.description) {
         buildResponse(res, {
           success: false,
           statusCode: HTTP_STATUS.BAD_REQUEST,
-          message: 'Missing required fields: id, name, description, organizer'
+          message: 'Missing required fields: id, name, description'
         })
         return
+      }
+
+      // Validate user ID is present
+      if (!userId || isNaN(userId)) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'User ID is required to create a challenge. Please ensure you are authenticated.'
+        })
+        return
+      }
+
+      // Validate date range: end date must be later than start date
+      if (body.startDate && body.endDate) {
+        const startDate = new Date(body.startDate)
+        const endDate = new Date(body.endDate)
+        
+        // Check if dates are valid
+        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+          buildResponse(res, {
+            success: false,
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: 'Invalid date format for startDate or endDate'
+          })
+          return
+        }
+        
+        // Check if end date is after start date
+        if (endDate <= startDate) {
+          buildResponse(res, {
+            success: false,
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: 'End date must be later than start date'
+          })
+          return
+        }
       }
 
       // Use provided ID or generate from name
@@ -184,25 +227,23 @@ export class ChallengeController {
         }
       }
 
-      const createDto: CreateChallengeDto = {
-        id: slug,
-        name: body.name,
-        description: body.description,
-        organizer: body.organizer,
-        phase: body.phase,
-        problemType: body.problemType,
-        bannerImage: body.bannerImage,
-        logo: body.logo,
-        tags: body.tags || [],
-        startDate: body.startDate,
-        endDate: body.endDate,
-        status,
-        isFeatured: body.isFeatured || false,
-        createdBy: userId,
-        overviewContent: body.overviewContent,
-        dataResources: body.dataResources,
-        rulesContent: body.rulesContent
-      }
+            const createDto: CreateChallengeDto = {
+              id: slug,
+              name: body.name,
+              description: body.description,
+              problemType: body.problemType,
+              bannerImage: body.bannerImage,
+              logo: body.logo,
+              tags: body.tags || [],
+              startDate: body.startDate,
+              endDate: body.endDate,
+              status,
+              isFeatured: body.isFeatured || false,
+              createdBy: userId,
+              overviewContent: body.overviewContent,
+              dataResources: body.dataResources,
+              rulesContent: body.rulesContent
+            }
 
       const challenge = await this.challengeService.createChallenge(createDto)
 

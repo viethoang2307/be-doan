@@ -32,10 +32,13 @@ export class ChallengeDiscussionController {
       const search =
         typeof req.query.search === 'string' && req.query.search.trim().length ? req.query.search : undefined
       const view = parseViewFilter(req.query.view)
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
 
       const result = await this.discussionService.getDiscussionTopics(id, {
         search,
-        view
+        view,
+        currentUserId: userId
       })
 
       if (!result) {
@@ -65,7 +68,9 @@ export class ChallengeDiscussionController {
   public getDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id, discussionId } = req.params
-      const topic = await this.discussionService.getDiscussionTopicById(id, discussionId)
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
+      const topic = await this.discussionService.getDiscussionTopicById(id, discussionId, userId)
 
       if (!topic) {
         buildResponse(res, {
@@ -116,15 +121,17 @@ export class ChallengeDiscussionController {
 
       // Get user info from request (should be set by auth middleware)
       const user = (req as any).user
-      const authorName = user?.name || user?.displayName || 'Anonymous User'
-      const authorAvatar = user?.avatarUrl || user?.avatar || undefined
+      const authorName = user?.displayName || user?.name || user?.username || 'Anonymous User'
+      const authorAvatar = user?.avatar || user?.avatarUrl || undefined
+      const userId = user?.id ? Number(user.id) : undefined
 
       const topic = await this.discussionService.createDiscussionTopic(
         challengeId,
         title,
         content,
         authorName,
-        authorAvatar
+        authorAvatar,
+        userId
       )
 
       buildResponse(res, {
@@ -200,13 +207,16 @@ export class ChallengeDiscussionController {
         return
       }
 
+      const userId = user?.id ? Number(user.id) : undefined
+      
       const topic = await this.discussionService.addCommentToTopic(
         challengeId,
         topicId,
         content,
         authorName,
         authorAvatar,
-        parentId
+        parentId,
+        userId
       )
 
       if (!topic) {
@@ -271,6 +281,100 @@ export class ChallengeDiscussionController {
       buildResponse(res, {
         success: false,
         statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public deleteDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId, discussionId: topicId } = req.params
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
+
+      if (!userId) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'Bạn cần đăng nhập để thực hiện thao tác này'
+        })
+        return
+      }
+
+      const deleted = await this.discussionService.deleteDiscussionTopic(challengeId, topicId, userId)
+
+      if (!deleted) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: 'Không tìm thấy chủ đề thảo luận'
+        })
+        return
+      }
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Đã xóa chủ đề thảo luận thành công',
+        data: null
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete discussion topic'
+      const statusCode = message.includes('quyền') ? HTTP_STATUS.FORBIDDEN : HTTP_STATUS.INTERNAL_SERVER_ERROR
+      buildResponse(res, {
+        success: false,
+        statusCode,
+        message
+      })
+    }
+  }
+
+  public deleteComment = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id: challengeId, discussionId: topicId, commentId } = req.params
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
+
+      if (!userId) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'Bạn cần đăng nhập để thực hiện thao tác này'
+        })
+        return
+      }
+
+      const commentIdNum = parseInt(commentId, 10)
+      if (isNaN(commentIdNum)) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Comment ID phải là một số hợp lệ'
+        })
+        return
+      }
+
+      const deleted = await this.discussionService.deleteComment(challengeId, topicId, commentIdNum, userId)
+
+      if (!deleted) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: 'Không tìm thấy bình luận'
+        })
+        return
+      }
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Đã xóa bình luận thành công',
+        data: null
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete comment'
+      const statusCode = message.includes('quyền') ? HTTP_STATUS.FORBIDDEN : HTTP_STATUS.INTERNAL_SERVER_ERROR
+      buildResponse(res, {
+        success: false,
+        statusCode,
         message
       })
     }

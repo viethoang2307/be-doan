@@ -8,7 +8,7 @@ import { ChallengeSubmissionController } from '@/module/challenges/controllers/C
 import { ChallengeFileController } from '@/module/challenges/controllers/ChallengeFileController'
 import { ChallengeParticipantController } from '@/module/challenges/controllers/ChallengeParticipantController'
 import challengeFileUploadLocal from '@/middleware/challengeFileUploadLocal'
-import { authenticateToken } from '@/middleware/auth.middleware'
+import { authenticateToken, optionalAuthenticateToken } from '@/middleware/auth.middleware'
 import { Router } from 'express'
 
 const router = Router()
@@ -22,14 +22,16 @@ const submissionController = new ChallengeSubmissionController()
 const participantController = new ChallengeParticipantController()
 
 router.post('/', authenticateToken, challengeController.createChallenge)
-router.get('/', challengeController.listChallenges)
+router.get('/', optionalAuthenticateToken, challengeController.listChallenges)
 router.get('/:id/overview', overviewController.getOverview)
 router.get('/:id/data', dataController.getData)
-router.get('/:id/discussion/:discussionId', discussionController.getDiscussionTopic)
-router.get('/:id/discussion', discussionController.getDiscussionTopics)
+router.get('/:id/discussion/:discussionId', optionalAuthenticateToken, discussionController.getDiscussionTopic)
+router.get('/:id/discussion', optionalAuthenticateToken, discussionController.getDiscussionTopics)
 router.post('/:id/discussion', authenticateToken, discussionController.createDiscussionTopic)
+router.delete('/:id/discussion/:discussionId', authenticateToken, discussionController.deleteDiscussionTopic)
 router.post('/:id/discussion/:discussionId/upvote', authenticateToken, discussionController.upvoteDiscussionTopic)
 router.post('/:id/discussion/:discussionId/comment', authenticateToken, discussionController.addCommentToTopic)
+router.delete('/:id/discussion/:discussionId/comment/:commentId', authenticateToken, discussionController.deleteComment)
 router.post('/:id/discussion/:discussionId/comment/:commentId/upvote', authenticateToken, discussionController.upvoteComment)
 router.get('/:id/leaderboard', leaderboardController.getLeaderboard)
 router.get('/:id/rules', rulesController.getRules)
