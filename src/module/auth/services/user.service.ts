@@ -4,7 +4,7 @@ import { RESPONSE } from '@/utils/constants/Constant'
 import { injectable } from 'tsyringe'
 @injectable()
 export class UserService {
-  async getUser(options: Partial<UserEntity>): Promise<UserEntity> {
+  async getUser(options: Partial<UserEntity>): Promise<UserEntity | null> {
     return userRepository.createQueryBuilder('user').where(options).getOne()
   }
 

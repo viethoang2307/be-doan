@@ -29,12 +29,7 @@ const options: swaggerJsdoc.Options = {
           bearerFormat: 'JWT'
         }
       }
-    },
-    security: [
-      {
-        bearerAuth: []
-      }
-    ]
+    }
   },
   apis: ['./src/module/**/routes/*.ts', './src/module/**/*.route.ts'] // Path to the API routes
 }
