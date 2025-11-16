@@ -7,7 +7,7 @@ const tagController = container.resolve(TagController)
 
 /**
  * @swagger
- * /tags:
+ * /api/tags:
  *   get:
  *     summary: Get list of all tags
  *     tags: [Tag]
@@ -38,7 +38,7 @@ const tagController = container.resolve(TagController)
  *       400:
  *         description: Bad request
  */
-router.get('/tags', tagController.getAllTags)
+router.get('/api/tags', tagController.getAllTags)
 
 export default router
 

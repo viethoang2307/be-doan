@@ -8,6 +8,7 @@ import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
 import { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 import { DatasetSchemaService } from './dataset-schema.service'
+import { IsNull } from 'typeorm'
 
 export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 
@@ -47,7 +48,7 @@ export class DatasetService {
       avg_rating: 0,
       total_downloads: 0,
       user: userData
-    })
+    } as DatasetEntity)
 
     const savedDataset = await datasetRepository.save(newDataset)
 
@@ -178,7 +179,7 @@ export class DatasetService {
   ): Promise<{ datasets: DatasetEntity[]; total: number }> {
     const skip = (page - 1) * limit
     const [datasets, total] = await datasetRepository.findAndCount({
-      where: { deletedAt: null },
+      where: { deletedAt: IsNull() },
       relations: ['user', 'org', 'dataSource', 'tags'],
       order: { createdAt: 'DESC' },
       take: limit,
