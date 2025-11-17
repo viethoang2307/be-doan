@@ -33,9 +33,6 @@ export class ChallengeOverview {
   challenge: Challenge
 
   @Column({ type: 'text' })
-  tagline: string
-
-  @Column({ type: 'text' })
   summary: string
 
   @Column({ name: 'overview_paragraphs', type: 'text', default: '' })
@@ -49,9 +46,6 @@ export class ChallengeOverview {
 
   @Column({ type: 'jsonb', default: () => "'{\"first\":0,\"second\":0,\"third\":0}'::jsonb" })
   awards: ChallengeAwards
-
-  @Column({ type: 'text', nullable: true })
-  host?: string | null
 
   @Column({ name: 'prize_pool', type: 'text', nullable: true })
   prizePool?: string | null

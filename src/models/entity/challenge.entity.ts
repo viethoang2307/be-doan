@@ -20,13 +20,11 @@ export enum ChallengeStatus {
 }
 
 export interface ChallengeOverviewContent {
-  tagline: string
   summary: string
   overviewParagraphs: string
   descriptionParagraphs: string
   evaluationCriteria: Array<{ title: string; weight?: string; description: string }>
   awards: { first: number; second: number; third: number }
-  host: string
   prizePool: string
   startDate: string
 }
@@ -55,12 +53,6 @@ export class Challenge {
 
   @Column({ type: 'text' })
   description: string
-
-  @Column({ type: 'varchar', length: 255 })
-  organizer: string
-
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  phase?: string
 
   @Column({ name: 'problem_type', type: 'varchar', length: 50, nullable: true })
   problemType?: string

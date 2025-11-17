@@ -60,3 +60,45 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
   }
 }
 
+/**
+ * Optional authentication middleware - doesn't fail if no token is provided
+ * but sets req.user if a valid token is present
+ */
+export const optionalAuthenticateToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization
+    const token = authHeader && authHeader.split(' ')[1] // Bearer TOKEN
+
+    if (!token) {
+      // No token provided, continue without authentication
+      next()
+      return
+    }
+
+    try {
+      const decoded = jwtService.verifyAccessToken(token)
+      if (decoded && decoded.email) {
+        // Find user by email from token
+        const user = await userRepository.findOneBy({ email: decoded.email })
+        if (user) {
+          // Attach user to request
+          ;(req as any).user = {
+            id: user.id,
+            email: user.email,
+            displayName: user.displayName,
+            avatar: user.avatar
+          }
+        }
+      }
+    } catch (error) {
+      // Invalid token, but continue without authentication
+      console.warn('Optional auth: Invalid token provided, continuing without authentication')
+    }
+
+    next()
+  } catch (error) {
+    // On any error, continue without authentication
+    next()
+  }
+}
+

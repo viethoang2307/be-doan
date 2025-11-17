@@ -12,6 +12,7 @@ import {
 import { ChallengeDiscussionComment } from './challengeDiscussionComment.entity'
 
 export interface ChallengeDiscussionUser {
+  id?: number
   name: string
   avatarUrl?: string
   roleBadge?: string
@@ -38,6 +39,7 @@ export interface ChallengeDiscussionCommentData {
   content: string
   likes: number
   replies?: ChallengeDiscussionCommentData[]
+  createdAt?: Date
 }
 
 @Entity({ name: 'challenge_discussion_topic' })
@@ -59,6 +61,9 @@ export class ChallengeDiscussionTopic {
 
   @Column({ type: 'jsonb' })
   author: ChallengeDiscussionUser
+
+  @Column({ name: 'created_by', type: 'integer', nullable: true })
+  createdBy?: number | null
 
   @Column({ type: 'text' })
   meta: string

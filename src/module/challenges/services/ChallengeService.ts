@@ -22,8 +22,6 @@ export interface CreateChallengeDto {
   id: string
   name: string
   description: string
-  organizer: string
-  phase?: string
   problemType?: string
   bannerImage?: string
   logo?: string
@@ -41,22 +39,51 @@ export interface CreateChallengeDto {
 export type ChallengeWithCount = Challenge & { participantsCount: number }
 
 export class ChallengeService {
-  public async getAllChallenges(page?: number, limit?: number): Promise<{ challenges: ChallengeWithCount[], total: number }> {
+  public async getAllChallenges(
+    page?: number, 
+    limit?: number, 
+    filter?: 'all' | 'created' | 'joined',
+    userId?: number
+  ): Promise<{ challenges: ChallengeWithCount[], total: number }> {
     const repository = getChallengeRepository()
     const participantRepository = getChallengeParticipantRepository()
 
-    // First, get the total count of challenges (without joins to avoid duplication)
-    const countQuery = repository
+    // Build base query for counting and filtering
+    let countQuery = repository
       .createQueryBuilder('challenge')
       .select('COUNT(DISTINCT challenge.id)', 'count')
+    
+    let queryBuilder = repository
+      .createQueryBuilder('challenge')
+
+    // Apply filter if provided (skip 'all' filter)
+    if (filter && filter !== 'all' && userId) {
+      if (filter === 'created') {
+        countQuery = countQuery.where('challenge.created_by = :userId', { userId })
+        queryBuilder = queryBuilder.where('challenge.created_by = :userId', { userId })
+      } else if (filter === 'joined') {
+        // For joined filter, we need to join with participants table
+        countQuery = countQuery
+          .innerJoin('challenge_participant', 'participant', 'participant.challenge_id = challenge.id')
+          .where('participant.user_id = :userId', { userId })
+          .andWhere('participant.status = :status', { status: 'active' })
+        
+        queryBuilder = queryBuilder
+          .innerJoin('challenge_participant', 'participant', 'participant.challenge_id = challenge.id')
+          .where('participant.user_id = :userId', { userId })
+          .andWhere('participant.status = :status', { status: 'active' })
+      }
+    }
     
     const countResult = await countQuery.getRawOne()
     const total = parseInt(countResult.count) || 0
 
     // Build main query with proper ordering
-    let queryBuilder = repository
-      .createQueryBuilder('challenge')
+    // Sort by: featured first, then by latest updated/created (newest first)
+    queryBuilder = queryBuilder
       .orderBy('challenge.isFeatured', 'DESC')
+      .addOrderBy('challenge.updatedAt', 'DESC', 'NULLS LAST')
+      .addOrderBy('challenge.createdAt', 'DESC', 'NULLS LAST')
       .addOrderBy('challenge.endDate', 'DESC', 'NULLS LAST')
 
     // Apply pagination if provided
@@ -99,12 +126,16 @@ export class ChallengeService {
     const repository = getChallengeRepository()
     const participantRepository = getChallengeParticipantRepository()
 
-    const challenge = await repository
-      .createQueryBuilder('challenge')
-      .leftJoinAndSelect('challenge.leaderboard', 'leaderboard')
-      .where('challenge.id = :id', { id })
-      .orderBy('leaderboard.rank', 'ASC')
-      .getOne()
+    // Use findOne with relations to ensure all fields are loaded
+    const challenge = await repository.findOne({
+      where: { id },
+      relations: ['leaderboard'],
+      order: {
+        leaderboard: {
+          rank: 'ASC'
+        }
+      }
+    })
 
     if (!challenge) {
       return null
@@ -137,9 +168,10 @@ export class ChallengeService {
   public async getAllChallengesWithParticipation(
     userId?: number, 
     page?: number, 
-    limit?: number
+    limit?: number,
+    filter?: 'all' | 'created' | 'joined'
   ): Promise<{ challenges: Array<ChallengeWithCount & { hasJoined?: boolean }>, total: number }> {
-    const { challenges, total } = await this.getAllChallenges(page, limit)
+    const { challenges, total } = await this.getAllChallenges(page, limit, filter, userId)
 
     if (!userId) {
       return { 
@@ -174,8 +206,6 @@ export class ChallengeService {
         id: dto.id,
         name: dto.name,
         description: dto.description,
-        organizer: dto.organizer,
-        phase: dto.phase,
         problemType: dto.problemType,
         bannerImage: dto.bannerImage,
         logo: dto.logo,
@@ -197,11 +227,9 @@ export class ChallengeService {
         const overviewRepository = manager.getRepository(ChallengeOverview)
         const overview = overviewRepository.create({
           challengeId: dto.id,
-          tagline: dto.overviewContent.tagline || '',
           summary: dto.overviewContent.summary || '',
           overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
           descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
-          host: dto.overviewContent.host || dto.organizer,
           awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
           prizePool: dto.overviewContent.prizePool || null,
           startDate: dto.overviewContent.startDate || null
