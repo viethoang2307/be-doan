@@ -28,6 +28,7 @@ export interface CreateChallengeDto {
   tags?: string[]
   startDate?: string
   endDate?: string
+  maxSubmissions?: number | null
   status: ChallengeStatus
   isFeatured?: boolean
   createdBy?: number
@@ -212,6 +213,7 @@ export class ChallengeService {
         tags: dto.tags ?? [],
         startDate: dto.startDate,
         endDate: dto.endDate,
+        maxSubmissions: dto.maxSubmissions ?? null,
         status: dto.status,
         isFeatured: dto.isFeatured ?? false,
         createdBy: dto.createdBy,
@@ -232,7 +234,8 @@ export class ChallengeService {
           descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
           awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
           prizePool: dto.overviewContent.prizePool || null,
-          startDate: dto.overviewContent.startDate || null
+          startDate: dto.overviewContent.startDate || null,
+          maxSubmissions: dto.maxSubmissions ?? null
         })
         await manager.save(overview)
 
@@ -281,6 +284,148 @@ export class ChallengeService {
       }
 
       return savedChallenge
+    })
+  }
+
+  public async updateChallenge(id: string, dto: CreateChallengeDto): Promise<Challenge> {
+    // Use transaction to ensure all related records are updated
+    return await AppDataSource.transaction(async (manager) => {
+      const challengeRepository = manager.getRepository(Challenge)
+      
+      // Check if challenge exists
+      const existingChallenge = await challengeRepository.findOne({ where: { id } })
+      if (!existingChallenge) {
+        throw new Error('Challenge not found')
+      }
+
+      // Update main challenge record
+      await challengeRepository.update(id, {
+        name: dto.name,
+        description: dto.description,
+        problemType: dto.problemType,
+        bannerImage: dto.bannerImage,
+        logo: dto.logo,
+        tags: dto.tags ?? [],
+        startDate: dto.startDate,
+        endDate: dto.endDate,
+        maxSubmissions: dto.maxSubmissions ?? null,
+        status: dto.status,
+        isFeatured: dto.isFeatured ?? false,
+        overviewContent: dto.overviewContent,
+        dataResources: dto.dataResources,
+        rulesContent: dto.rulesContent
+      })
+
+      const updatedChallenge = await challengeRepository.findOne({ where: { id } })
+      if (!updatedChallenge) {
+        throw new Error('Failed to update challenge')
+      }
+
+      // Update overview record if overview content is provided
+      if (dto.overviewContent) {
+        const overviewRepository = manager.getRepository(ChallengeOverview)
+        const existingOverview = await overviewRepository.findOne({ where: { challengeId: id } })
+        
+        if (existingOverview) {
+          await overviewRepository.update(existingOverview.challengeId, {
+            summary: dto.overviewContent.summary || '',
+            overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
+            descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
+            awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
+            prizePool: dto.overviewContent.prizePool || null,
+            startDate: dto.overviewContent.startDate || null,
+            maxSubmissions: dto.maxSubmissions ?? null
+          })
+        } else {
+          const overview = overviewRepository.create({
+            challengeId: id,
+            summary: dto.overviewContent.summary || '',
+            overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
+            descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
+            awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
+            prizePool: dto.overviewContent.prizePool || null,
+            startDate: dto.overviewContent.startDate || null,
+            maxSubmissions: dto.maxSubmissions ?? null
+          })
+          await manager.save(overview)
+        }
+
+        // Update evaluation criteria - delete old ones and create new ones
+        if (dto.overviewContent.evaluationCriteria && Array.isArray(dto.overviewContent.evaluationCriteria)) {
+          const criterionRepository = getChallengeEvaluationCriterionRepository()
+          // Delete existing criteria
+          await criterionRepository.delete({ challengeId: id })
+          // Create new criteria
+          for (let i = 0; i < dto.overviewContent.evaluationCriteria.length; i++) {
+            const criterion = dto.overviewContent.evaluationCriteria[i]
+            const entity = criterionRepository.create({
+              challengeId: id,
+              title: criterion.title,
+              description: criterion.description,
+              weight: criterion.weight,
+              maxScore: 100,
+              displayOrder: i
+            })
+            await manager.save(entity)
+          }
+        }
+      }
+
+      // Update data record if data resources are provided
+      if (dto.dataResources) {
+        const dataRepository = getChallengeDataRepository()
+        const existingData = await dataRepository.findOne({ where: { challengeId: id } })
+        
+        if (existingData) {
+          await dataRepository.update(existingData.challengeId, {
+            datasetDescription: dto.dataResources.datasetDescription || '',
+            dataFields: dto.dataResources.dataFields || [],
+            dataExplorerFiles: dto.dataResources.dataExplorerFiles || [],
+            summary: dto.dataResources.summary || [],
+            metadata: dto.dataResources.metadata || [],
+            banner: dto.dataResources.banner || null,
+            actions: dto.dataResources.actions || null
+            // Note: trainingFiles, testFiles, exampleSubmissionFiles, expectedOutputFiles
+            // are managed separately through file uploads, not through the DTO
+          })
+        } else {
+          const data = dataRepository.create({
+            challengeId: id,
+            datasetDescription: dto.dataResources.datasetDescription || '',
+            dataFields: dto.dataResources.dataFields || [],
+            dataExplorerFiles: dto.dataResources.dataExplorerFiles || [],
+            summary: dto.dataResources.summary || [],
+            metadata: dto.dataResources.metadata || [],
+            banner: dto.dataResources.banner || null,
+            actions: dto.dataResources.actions || null,
+            trainingFiles: [],
+            testFiles: null,
+            exampleSubmissionFiles: null,
+            expectedOutputFiles: null
+          })
+          await manager.save(data)
+        }
+      }
+
+      // Update rules record if rules content is provided
+      if (dto.rulesContent) {
+        const rulesRepository = getChallengeRulesRepository()
+        const existingRules = await rulesRepository.findOne({ where: { challengeId: id } })
+        
+        if (existingRules) {
+          await rulesRepository.update(existingRules.challengeId, {
+            description: dto.rulesContent.description || ''
+          })
+        } else {
+          const rules = rulesRepository.create({
+            challengeId: id,
+            description: dto.rulesContent.description || ''
+          })
+          await manager.save(rules)
+        }
+      }
+
+      return updatedChallenge
     })
   }
 

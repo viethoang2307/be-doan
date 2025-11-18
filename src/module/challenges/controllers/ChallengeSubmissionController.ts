@@ -2,6 +2,7 @@ import { buildResponse } from '@/exceptions/api'
 import { ChallengeSubmissionService } from '@/module/challenges/services/ChallengeSubmissionService'
 import { ChallengeScoringService } from '@/module/challenges/services/ChallengeScoringService'
 import { ChallengeLeaderboardService } from '@/module/challenges/services/ChallengeLeaderboardService'
+import { getChallengeDataRepository, getChallengeRepository, getChallengeSubmissionRepository } from '@/repository/challengeRepo/challenge.repository'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import path from 'path'
@@ -39,6 +40,38 @@ export class ChallengeSubmissionController {
       const { id: challengeId } = req.params
       const { title, description } = req.body
       const files = req.files as Express.Multer.File[]
+      const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
+
+      if (!userId) {
+        buildResponse(res, {
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'Vui lòng đăng nhập để nộp bài',
+          data: null
+        })
+        return
+      }
+
+      // Check max submissions limit
+      const challengeRepo = getChallengeRepository()
+      const challenge = await challengeRepo.findOne({ where: { id: challengeId } })
+      
+      if (challenge?.maxSubmissions) {
+        const submissionRepo = getChallengeSubmissionRepository()
+        // Count user's submissions by checking submission IDs that match the pattern
+        const allSubmissions = await submissionRepo.find({ where: { challengeId } })
+        const userSubmissionCount = allSubmissions.filter(sub => 
+          sub.submissionId.includes(`-sub-${userId}-`)
+        ).length
+
+        if (userSubmissionCount >= challenge.maxSubmissions) {
+          buildResponse(res, {
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: `Bạn đã đạt giới hạn số lần nộp bài (${challenge.maxSubmissions} lần). Không thể nộp thêm.`,
+            data: null
+          })
+          return
+        }
+      }
 
       if (!files || files.length === 0) {
         buildResponse(res, {
@@ -77,7 +110,51 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Validate file content (basic CSV structure check)
+      // Get expected columns from challenge data (example submission or expected output file)
+      const dataRepo = getChallengeDataRepository()
+      const challengeData = await dataRepo.findOne({ where: { challengeId } })
+      
+      let expectedColumns: string[] | null = null
+      let expectedFilePath: string | null = null
+      
+      // Try to get expected columns from example submission file first, then expected output file
+      if (challengeData?.exampleSubmissionFiles?.filePath) {
+        expectedFilePath = challengeData.exampleSubmissionFiles.filePath
+      } else if (challengeData?.expectedOutputFiles?.filePath) {
+        expectedFilePath = challengeData.expectedOutputFiles.filePath
+      }
+      
+      // Read expected columns if reference file exists
+      if (expectedFilePath) {
+        try {
+          // Convert relative path to absolute
+          let referencePath: string
+          if (expectedFilePath.startsWith('/api/v1/')) {
+            const relativePath = expectedFilePath.replace('/api/v1/challenges/files/download/', '')
+            referencePath = path.join(process.cwd(), 'uploads/challenges', relativePath)
+          } else if (expectedFilePath.includes('/')) {
+            referencePath = path.join(process.cwd(), 'uploads/challenges', expectedFilePath)
+          } else {
+            referencePath = path.join(process.cwd(), 'uploads/challenges', challengeId, expectedFilePath)
+          }
+          
+          if (fs.existsSync(referencePath)) {
+            const referenceContent = fs.readFileSync(referencePath, 'utf-8')
+            const referenceLines = referenceContent.split('\n').filter(line => line.trim().length > 0)
+            if (referenceLines.length > 0) {
+              const referenceHeader = referenceLines[0].trim()
+              // Parse CSV header (handle both comma and semicolon delimiters)
+              const delimiter = referenceHeader.includes(',') ? ',' : ';'
+              expectedColumns = referenceHeader.split(delimiter).map(col => col.trim().toLowerCase())
+            }
+          }
+        } catch (error) {
+          console.warn('Could not read expected columns from reference file:', error)
+          // Continue without column validation if reference file can't be read
+        }
+      }
+
+      // Validate file content (CSV structure and column matching)
       for (const file of files) {
         try {
           // Read file from disk (multer diskStorage stores files on disk, not in buffer)
@@ -133,7 +210,7 @@ export class ChallengeSubmissionController {
           }
           
           // Check header exists and has proper format
-          const headerLine = lines[0]
+          const headerLine = lines[0].trim()
           if (!headerLine || (!headerLine.includes(',') && !headerLine.includes(';'))) {
             buildResponse(res, {
               statusCode: HTTP_STATUS.BAD_REQUEST,
@@ -143,15 +220,58 @@ export class ChallengeSubmissionController {
             return
           }
           
+          // Parse CSV header
+          const delimiter = headerLine.includes(',') ? ',' : ';'
+          const submissionColumns = headerLine.split(delimiter).map(col => col.trim().toLowerCase())
+          
           // Check for reasonable column count
-          const headerColumns = headerLine.split(',').length
-          if (headerColumns < 1 || headerColumns > 1000) {
+          if (submissionColumns.length < 1 || submissionColumns.length > 1000) {
             buildResponse(res, {
               statusCode: HTTP_STATUS.BAD_REQUEST,
-              message: `File "${file.originalname}" có số cột không hợp lệ (${headerColumns} cột). Số cột phải từ 1 đến 1000`,
+              message: `File "${file.originalname}" có số cột không hợp lệ (${submissionColumns.length} cột). Số cột phải từ 1 đến 1000`,
               data: null
             })
             return
+          }
+          
+          // Validate column matching if expected columns are available
+          if (expectedColumns && expectedColumns.length > 0) {
+            // Check if column count matches
+            if (submissionColumns.length !== expectedColumns.length) {
+              buildResponse(res, {
+                statusCode: HTTP_STATUS.BAD_REQUEST,
+                message: `File "${file.originalname}" có số cột không khớp. File của bạn có ${submissionColumns.length} cột nhưng yêu cầu ${expectedColumns.length} cột. Các cột yêu cầu: ${expectedColumns.join(', ')}`,
+                data: null
+              })
+              return
+            }
+            
+            // Check if column names match (case-insensitive, order-sensitive)
+            const missingColumns: string[] = []
+            const extraColumns: string[] = []
+            
+            for (let i = 0; i < expectedColumns.length; i++) {
+              if (submissionColumns[i] !== expectedColumns[i]) {
+                missingColumns.push(expectedColumns[i])
+                if (submissionColumns[i]) {
+                  extraColumns.push(submissionColumns[i])
+                }
+              }
+            }
+            
+            if (missingColumns.length > 0 || extraColumns.length > 0) {
+              const errorMsg = `File "${file.originalname}" có các cột không khớp với yêu cầu. ` +
+                (missingColumns.length > 0 ? `Thiếu hoặc sai vị trí cột: ${missingColumns.join(', ')}. ` : '') +
+                (extraColumns.length > 0 ? `Cột không đúng: ${extraColumns.join(', ')}. ` : '') +
+                `Các cột yêu cầu (theo thứ tự): ${expectedColumns.join(', ')}`
+              
+              buildResponse(res, {
+                statusCode: HTTP_STATUS.BAD_REQUEST,
+                message: errorMsg,
+                data: null
+              })
+              return
+            }
           }
         } catch (error: any) {
           buildResponse(res, {
@@ -171,9 +291,6 @@ export class ChallengeSubmissionController {
         })
         return
       }
-
-      // Get user ID from request (should be set by auth middleware)
-      const userId = (req as any).user?.id ?? 1 // Default to 1 for testing
 
       // Store file paths as JSON array
       const filePaths = files.map(file => 
