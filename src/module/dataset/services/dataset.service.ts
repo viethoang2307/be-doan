@@ -1,12 +1,14 @@
 import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { StorageObjectEntity } from '@/models/entity/storageObject.entity'
+import { TagEntity } from '@/models/entity/tag.entity'
 import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
+import { tagRepository } from '@/repository/tagRepo/tag.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
 import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
-import { ICreateDatasetRequest } from '../interfaces/dataset.interface'
+import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
 import { DatasetSchemaService } from './dataset-schema.service'
 import { IsNull } from 'typeorm'
 
@@ -121,14 +123,52 @@ export class DatasetService {
           const localFilePath = (request.datasetFile as any).path
           await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUrl)
         } catch (error) {
-          // Log error but don't fail the entire dataset creation
+         
           console.error('Failed to process CSV schema:', error)
-          // Continue without schema - dataset is already created
+          
         }
       }
     }
 
-    return savedDataset
+    // Step 7: Process tags - check if exists, create if not, then link to dataset
+    if (request.tags && request.tags.length > 0) {
+      const tagEntities: TagEntity[] = []
+
+      for (const tagName of request.tags) {
+        if (!tagName || tagName.trim() === '') {
+          continue // Skip empty tag names
+        }
+
+        // Check if tag already exists
+        let tag = await tagRepository.findOne({
+          where: { name: tagName.trim() }
+        })
+
+        // If tag doesn't exist, create a new one
+        if (!tag) {
+          tag = tagRepository.create({
+            name: tagName.trim()
+          })
+          tag = await tagRepository.save(tag)
+        }
+
+        tagEntities.push(tag)
+      }
+
+      // Link tags to dataset (TypeORM will handle the junction table dataset_tags)
+      if (tagEntities.length > 0) {
+        savedDataset.tags = tagEntities
+        await datasetRepository.save(savedDataset)
+      }
+    }
+
+    // Reload dataset with all relations to return complete data
+    const finalDataset = await datasetRepository.findOne({
+      where: { id: savedDataset.id },
+      relations: ['user', 'tags', 'storageObjects']
+    })
+
+    return finalDataset || savedDataset
   }
 
   /**
@@ -205,7 +245,6 @@ export class DatasetService {
       throw new Error('Dataset not found')
     }
 
-    // Update fields - DO NOT update file-related fields
     if (updateData.name !== undefined) dataset.name = updateData.name
     if (updateData.description !== undefined) dataset.description = updateData.description
     if (updateData.price !== undefined) dataset.price = updateData.price
@@ -222,12 +261,149 @@ export class DatasetService {
       throw new Error('Dataset not found')
     }
 
-    // Delete all related StorageObjects first
+  
     const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
     await storageRepository.delete({ dataset: { id } })
 
-    // Then soft delete the dataset
+    
     await datasetRepository.softDelete(id)
     return true
+  }
+
+
+  public async filterDatasets(
+    filter: IDatasetFilter
+  ): Promise<{ datasets: DatasetEntity[]; total: number }> {
+    const page = filter.page || FILTER.FILTER.PAGE
+    const limit = filter.limit || FILTER.FILTER.LIMIT
+    const skip = (page - 1) * limit
+
+    // Build base query
+    const queryBuilder = datasetRepository
+      .createQueryBuilder('dataset')
+      .leftJoinAndSelect('dataset.user', 'user')
+      .leftJoinAndSelect('dataset.org', 'org')
+      .leftJoinAndSelect('dataset.dataSource', 'dataSource')
+      .leftJoinAndSelect('dataset.tags', 'tags')
+      .leftJoinAndSelect('dataset.storageObjects', 'storageObjects')
+      .where('dataset.deletedAt IS NULL')
+      .andWhere('dataset.visibility = :visibility', { visibility: 'public' })
+
+    
+    if (filter.format && filter.format.length > 0) {
+      queryBuilder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM storage_objects so_format 
+          WHERE so_format.dataset_id = dataset.id 
+          AND so_format."mimeType" IN (:...mimeTypes)
+          AND so_format."mimeType" NOT LIKE :imagePrefix
+        )`,
+        {
+          mimeTypes: filter.format,
+          imagePrefix: 'image/%'
+        }
+      )
+    }
+
+ 
+    if (filter.time && filter.time !== 'all') {
+      const now = new Date()
+      let startDate: Date
+
+      switch (filter.time) {
+        case 'today':
+          startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+          break
+        case 'this_week':
+          const dayOfWeek = now.getDay()
+          startDate = new Date(now)
+          startDate.setDate(now.getDate() - dayOfWeek)
+          startDate.setHours(0, 0, 0, 0)
+          break
+        case 'this_month':
+          startDate = new Date(now.getFullYear(), now.getMonth(), 1)
+          break
+        case 'this_year':
+          startDate = new Date(now.getFullYear(), 0, 1)
+          break
+        default:
+          startDate = new Date(0)
+      }
+
+      queryBuilder.andWhere('dataset.createdAt >= :startDate', { startDate })
+    }
+
+
+    if (filter.minPrice !== undefined && filter.minPrice !== null) {
+      queryBuilder.andWhere('dataset.price >= :minPrice', { minPrice: filter.minPrice })
+    }
+    if (filter.maxPrice !== undefined && filter.maxPrice !== null) {
+      queryBuilder.andWhere('dataset.price <= :maxPrice', { maxPrice: filter.maxPrice })
+    }
+
+    if (filter.minRating !== undefined && filter.minRating !== null) {
+      queryBuilder.andWhere(
+        `(SELECT COALESCE(AVG(review.rating), 0) 
+          FROM reviews review 
+          WHERE review.dataset_id = dataset.id) >= :minRating`,
+        { minRating: filter.minRating }
+      )
+    }
+
+   
+    if (filter.type) {
+      if (filter.type === 'free') {
+        queryBuilder.andWhere('dataset.price = 0')
+      } else if (filter.type === 'paid') {
+        queryBuilder.andWhere('dataset.price > 0')
+      }
+    }
+
+ 
+    if (filter.minSize !== undefined || filter.maxSize !== undefined) {
+      if (filter.minSize !== undefined) {
+        queryBuilder.andWhere(
+          `(SELECT COALESCE(SUM(COALESCE(so2.size, 0)), 0) / 1048576.0 
+            FROM storage_objects so2 
+            WHERE so2.dataset_id = dataset.id 
+            AND so2."mimeType" NOT LIKE 'image/%') >= :minSizeMB`,
+          { minSizeMB: filter.minSize }
+        )
+      }
+      
+      if (filter.maxSize !== undefined) {
+        queryBuilder.andWhere(
+          `(SELECT COALESCE(SUM(COALESCE(so3.size, so3."byteSize", 0)), 0) / 1048576.0 
+            FROM storage_objects so3 
+            WHERE so3.dataset_id = dataset.id 
+            AND so3."mimeType" NOT LIKE 'image/%') <= :maxSizeMB`,
+          { maxSizeMB: filter.maxSize }
+        )
+      }
+    }
+
+    // Filter by tag IDs
+    if (filter.tagIds && filter.tagIds.length > 0) {
+      queryBuilder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM dataset_tags dt 
+          WHERE dt."datasetsId" = dataset.id 
+          AND dt."tagsId" IN (:...tagIds)
+        )`,
+        { tagIds: filter.tagIds }
+      )
+    }
+
+    // Get total count before pagination
+    const total = await queryBuilder.getCount()
+
+    // Apply pagination and ordering
+    const datasets = await queryBuilder
+      .orderBy('dataset.createdAt', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getMany()
+
+    return { datasets, total }
   }
 }

@@ -13,6 +13,14 @@ const options: swaggerJsdoc.Options = {
       {
         name: 'Authentication',
         description: 'Authentication related endpoints'
+      },
+      {
+        name: 'Order',
+        description: 'Order management endpoints - Create and manage orders for purchasing datasets'
+      },
+      {
+        name: 'Review',
+        description: 'Review management endpoints - Users can review datasets they have purchased'
       }
     ],
     servers: [
