@@ -4,14 +4,15 @@
 import "reflect-metadata";
 /* eslint-enable */
 
+import { gcsConfig } from '@/config/gcs.config'
 import { swaggerSpec, swaggerUi } from '@/config/swagger'
 import authRoutes from '@/module/auth/routes/auth.route'
 import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
 import itemRoutes from '@/module/challenges/routes/itemRoutes'
 import datasetRoutes from '@/module/dataset/routes/dataset.route'
-import wishlistRoutes from '@/module/wishlist/routes/wishlist.route'
 import tagRoutes from '@/module/tag/routes/tag.route'
 import userRoutes from '@/module/users/routes/userRoutes'
+import wishlistRoutes from '@/module/wishlist/routes/wishlist.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
@@ -66,6 +67,15 @@ app.use('/items', itemRoutes)
 
 // Connect to MongoDB
 connectDB()
+
+// Initialize GCS
+try {
+  gcsConfig.initialize()
+  console.log('GCS configuration initialized successfully')
+} catch (error) {
+  console.error('Failed to initialize GCS:', error instanceof Error ? error.message : 'Unknown error')
+  console.warn('Application will continue but dataset file uploads will fail')
+}
 
 app.listen(port, () => {
   console.log(`Server running on port ${port}`)
