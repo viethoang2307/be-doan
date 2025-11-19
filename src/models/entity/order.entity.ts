@@ -35,7 +35,7 @@ export class OrderEntity {
     @CreateDateColumn()
     created_at: Date;
 
-    @Column()
+    @Column({nullable: true})
     payment_time: Date;
 
     @ManyToOne(() => UserEntity, (u) => u.orders)
