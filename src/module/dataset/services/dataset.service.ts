@@ -9,8 +9,8 @@ import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
 import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
-import { DatasetSchemaService } from './dataset-schema.service'
 import { IsNull } from 'typeorm'
+import { DatasetSchemaService } from './dataset-schema.service'
 
 export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 
@@ -60,7 +60,8 @@ export class DatasetService {
 
     // Create dataset file storage object
     if (request.datasetFile) {
-      const datasetFileUrl = (request.datasetFile as any).path
+      // For GCS files, use gcsUri; for Cloudinary, use path
+      const datasetFileUrl = (request.datasetFile as any).gcsUri || (request.datasetFile as any).path
       if (!datasetFileUrl) {
         throw new Error('Dataset file upload failed - no URL returned')
       }
@@ -71,10 +72,9 @@ export class DatasetService {
         uri: datasetFileUrl,
         originalName: request.datasetFile.originalname,
         mimeType: request.datasetFile.mimetype,
-        format: this.detectFormatFromUrl(datasetFileUrl),
-        filename: (request.datasetFile as any).filename,
+        format: this.detectFormatFromUri(datasetFileUrl),
+        filename: (request.datasetFile as any).filename || request.datasetFile.originalname,
         size: request.datasetFile.size,
-        encoding: request.datasetFile.encoding,
         fileType: 'dataset'
       })
       storageObjectsToCreate.push(datasetFileStorageObject)
@@ -82,6 +82,7 @@ export class DatasetService {
 
     // Create thumbnail storage object
     if (request.thumbnailFile) {
+      // Thumbnail always uses Cloudinary path
       const thumbnailUrl = (request.thumbnailFile as any).path
       if (!thumbnailUrl) {
         throw new Error('Thumbnail file upload failed - no URL returned')
@@ -94,9 +95,8 @@ export class DatasetService {
         originalName: request.thumbnailFile.originalname,
         mimeType: request.thumbnailFile.mimetype,
         format: 'image',
-        filename: (request.thumbnailFile as any).filename,
+        filename: (request.thumbnailFile as any).filename || request.thumbnailFile.originalname,
         size: request.thumbnailFile.size,
-        encoding: request.thumbnailFile.encoding,
         fileType: 'thumbnail'
       })
       storageObjectsToCreate.push(thumbnailStorageObject)
@@ -113,20 +113,26 @@ export class DatasetService {
     }
 
     // Step 6: Process CSV file and create schema (DataTable + DataColumns)
+    // Note: CSV processing from GCS requires downloading the file first
+    // This is skipped for now as it requires additional implementation
+    // TODO: Implement CSV schema processing for GCS files
     if (request.datasetFile) {
-      const datasetFileUrl = (request.datasetFile as any).path
       const originalName = request.datasetFile.originalname.toLowerCase()
+      const datasetFileUri = (request.datasetFile as any).gcsUri || (request.datasetFile as any).path
 
       // Check if file is CSV
       if (originalName.endsWith('.csv')) {
         try {
           const localFilePath = (request.datasetFile as any).path
-          await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUrl)
+          await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUri)
         } catch (error) {
          
           console.error('Failed to process CSV schema:', error)
           
         }
+        console.log(`CSV file uploaded: ${datasetFileUri}`)
+        console.log('CSV schema processing for GCS files is not yet implemented')
+        // Future: Download from GCS, process, then delete temp file
       }
     }
 
@@ -194,13 +200,16 @@ export class DatasetService {
   }
 
   /**
-   * Detect file format from URL extension
+   * Detect file format from URI (supports both GCS URI and HTTP URL)
+   * Examples:
+   * - gs://bucket/path/file.csv -> csv
+   * - https://cloudinary.com/path/file.jpg -> jpg
    */
-  private detectFormatFromUrl(url?: string): string | undefined {
-    if (!url) {
+  private detectFormatFromUri(uri?: string): string | undefined {
+    if (!uri) {
       return undefined
     }
-    const match = url.toLowerCase().match(/\.([a-z0-9]+)(?:$|\?)/)
+    const match = uri.toLowerCase().match(/\.([a-z0-9]+)(?:$|\?)/)
     return match?.[1]
   }
 

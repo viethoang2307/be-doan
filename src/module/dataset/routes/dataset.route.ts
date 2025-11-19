@@ -115,11 +115,11 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *               datasetFile:
  *                 type: string
  *                 format: binary
- *                 description: Dataset file to be uploaded to Cloudinary
+ *                 description: Dataset file to be uploaded to Google Cloud Storage (CSV or SQL only, max 150MB)
  *               thumbnail:
  *                 type: string
  *                 format: binary
- *                 description: Thumbnail image uploaded to Cloudinary (optional)
+ *                 description: Thumbnail image uploaded to Cloudinary (optional, max 10MB)
  *               name:
  *                 type: string
  *                 example: "Sample Dataset"
@@ -179,7 +179,7 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *                   type: string
  *                   example: "Tao dataset thanh cong"
  *       400:
- *         description: Bad request - validation error
+ *         description: Bad request - validation error or unsupported file type (only CSV and SQL files are supported for dataset)
  *       401:
  *         description: Unauthorized - token required
  *       500:
