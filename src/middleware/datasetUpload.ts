@@ -1,66 +1,120 @@
+import { gcsConfig } from '@/config/gcs.config'
+import { datasetFileFilter, thumbnailFileFilter } from '@/middleware/storage/fileFilters'
+import { createGCSStorage } from '@/middleware/storage/gcsStorage'
 import { v2 as cloudinary } from 'cloudinary'
-import multer from 'multer'
+import { Request } from 'express'
+import multer, { StorageEngine } from 'multer'
 import { CloudinaryStorage } from 'multer-storage-cloudinary'
 
+// Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET
 })
 
-const imageMimeTypes = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'image/svg+xml'
-])
-
-const datasetMimeTypes = new Set([
-  'application/pdf',
-  'text/plain',
-  'text/csv',
-  'application/json',
-  'application/zip',
-  'application/x-zip-compressed',
-  'application/x-rar-compressed',
-  'application/x-7z-compressed',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/octet-stream'
-])
-
-const storage = new CloudinaryStorage({
+// Cloudinary storage for thumbnails
+const cloudinaryStorage = new CloudinaryStorage({
   cloudinary,
   params: async (_req, file) => ({
-    folder: file.fieldname === 'thumbnail' ? 'datasets/thumbnails' : 'datasets/files',
+    folder: 'datasets/thumbnails',
     resource_type: 'auto',
     use_filename: true,
     unique_filename: true
   })
 })
 
-const datasetFileFilter = (req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  const isThumbnail = file.fieldname === 'thumbnail'
-  const allowedMimeTypes = isThumbnail ? imageMimeTypes : datasetMimeTypes
-  const extensionRegex = /\.(csv|json|zip|rar|7z|txt|xlsx|xls|parquet)$/i
-  const isAllowedExtension = extensionRegex.test(file.originalname)
+// GCS storage for dataset files (lazy initialization)
+let gcsStorage: StorageEngine | null = null
 
-  if (allowedMimeTypes.has(file.mimetype) || (!isThumbnail && isAllowedExtension)) {
-    cb(null, true)
-    return
+const getGCSStorage = () => {
+  if (!gcsStorage) {
+    if (!gcsConfig.isInitialized()) {
+      throw new Error(
+        'GCS is not initialized. Please configure GCS or place gcs-service-account-key.json in src/gcs/ folder.'
+      )
+    }
+
+    gcsStorage = createGCSStorage({
+      bucket: gcsConfig.getBucket(),
+      destination: 'datasets/files',
+      filename: (req, file) => {
+        const timestamp = Date.now()
+        const sanitizedFilename = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_')
+        return `${timestamp}-${sanitizedFilename}`
+      }
+    })
   }
-
-  const error = new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname)
-  error.message = `File ${file.originalname} is not supported for field ${file.fieldname}`
-  cb(error)
+  return gcsStorage
 }
 
+/**
+ * Dual storage engine that routes files to different storages based on field name
+ */
+class DualStorageEngine implements StorageEngine {
+  _handleFile(
+    req: Request,
+    file: Express.Multer.File,
+    callback: (error?: any, info?: Partial<Express.Multer.File>) => void
+  ): void {
+    try {
+      // Route to appropriate storage based on field name
+      if (file.fieldname === 'datasetFile') {
+        // Use GCS storage for dataset files
+        const storage = getGCSStorage()
+        storage._handleFile(req, file, callback)
+      } else if (file.fieldname === 'thumbnail') {
+        // Use Cloudinary storage for thumbnails
+        cloudinaryStorage._handleFile(req, file, callback)
+      } else {
+        callback(new Error(`Unexpected field: ${file.fieldname}`))
+      }
+    } catch (error) {
+      callback(error instanceof Error ? error : new Error('Storage error'))
+    }
+  }
+
+  _removeFile(req: Request, file: Express.Multer.File, callback: (error: Error | null) => void): void {
+    try {
+      // Route to appropriate storage based on field name
+      if (file.fieldname === 'datasetFile') {
+        const storage = getGCSStorage()
+        storage._removeFile(req, file, callback)
+      } else if (file.fieldname === 'thumbnail') {
+        cloudinaryStorage._removeFile(req, file, callback)
+      } else {
+        callback(null)
+      }
+    } catch (error) {
+      callback(error instanceof Error ? error : new Error('Storage error'))
+    }
+  }
+}
+
+/**
+ * Combined file filter for both dataset and thumbnail
+ */
+const combinedFileFilter = (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  if (file.fieldname === 'datasetFile') {
+    datasetFileFilter(req, file, cb)
+  } else if (file.fieldname === 'thumbnail') {
+    thumbnailFileFilter(req, file, cb)
+  } else {
+    const error = new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname)
+    error.message = `Unexpected field: ${file.fieldname}. Only 'datasetFile' and 'thumbnail' are allowed.`
+    cb(error)
+  }
+}
+
+/**
+ * Single multer instance with dual storage
+ */
 const datasetUpload = multer({
-  storage,
-  fileFilter: datasetFileFilter,
+  storage: new DualStorageEngine(),
+  fileFilter: combinedFileFilter,
   limits: {
-    fileSize: 150 * 1024 * 1024 // 150MB
+    fileSize: 150 * 1024 * 1024, // 150MB max (for dataset files)
+    files: 2 // Max 2 files (datasetFile + thumbnail)
   }
 })
 
