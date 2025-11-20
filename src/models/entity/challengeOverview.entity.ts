@@ -53,6 +53,9 @@ export class ChallengeOverview {
   @Column({ name: 'start_date', type: 'text', nullable: true })
   startDate?: string | null
 
+  @Column({ name: 'max_submissions', type: 'int', nullable: true })
+  maxSubmissions?: number | null
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date
 
