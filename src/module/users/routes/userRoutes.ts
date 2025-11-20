@@ -198,4 +198,47 @@ router.delete('/api/users/:userId/unfollow', authenticateToken, uc.unfollowUser)
  */
 router.get('/api/users/followers', authenticateToken, uc.getFollowers)
 
+/**
+ * @openapi
+ * /api/users/me:
+ *   get:
+ *     tags:
+ *       - Users
+ *     summary: Lấy thông tin user hiện tại thông qua access token
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lấy thông tin user thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 statusCode:
+ *                   type: integer
+ *                 message:
+ *                   type: string
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     email:
+ *                       type: string
+ *                     displayName:
+ *                       type: string
+ *                     avatar:
+ *                       type: string
+ *                     createdAt:
+ *                       type: string
+ *                     updatedAt:
+ *                       type: string
+ *       401:
+ *         description: Unauthorized - Token không hợp lệ hoặc không có token
+ */
+router.get('/api/users/me', authenticateToken, uc.getCurrentUser)
+
 export default router

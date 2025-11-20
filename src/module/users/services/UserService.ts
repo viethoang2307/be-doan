@@ -1,6 +1,6 @@
 import { createMetadata } from '@/exceptions/api'
-import { userRepository } from '@/repository/userRepo/user.repository'
 import { followerRepository } from '@/repository/followerRepo/follower.repository'
+import { userRepository } from '@/repository/userRepo/user.repository'
 import { FILTER, HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 
 export class UserService {
@@ -230,21 +230,23 @@ export class UserService {
     })
 
     // Sanitize user data (remove passwordHash)
-    const sanitized = followers.map((f) => {
-      const follower = f.follower as any
-      if (follower) {
-        const { passwordHash, ...rest } = follower
-        return {
-          id: follower.id,
-          email: follower.email,
-          displayName: follower.displayName,
-          avatar: follower.avatar,
-          createdAt: follower.createdAt,
-          updatedAt: follower.updatedAt
+    const sanitized = followers
+      .map((f) => {
+        const follower = f.follower as any
+        if (follower) {
+          const { passwordHash, ...rest } = follower
+          return {
+            id: follower.id,
+            email: follower.email,
+            displayName: follower.displayName,
+            avatar: follower.avatar,
+            createdAt: follower.createdAt,
+            updatedAt: follower.updatedAt
+          }
         }
-      }
-      return null
-    }).filter(Boolean)
+        return null
+      })
+      .filter(Boolean)
 
     const meta = createMetadata({
       totalItems: total,
@@ -259,6 +261,27 @@ export class UserService {
       message: 'Lấy danh sách followers thành công',
       data: sanitized,
       meta
+    }
+  }
+
+  public async getUserById(id: number) {
+    const user = await userRepository.findOneBy({ id })
+    if (!user) {
+      return {
+        success: false,
+        statusCode: HTTP_STATUS.NOT_FOUND,
+        message: RESPONSE.USER.NOT_FOUND
+      }
+    }
+
+    // Remove sensitive data
+    const { passwordHash, ...sanitized } = user as any
+
+    return {
+      success: true,
+      statusCode: HTTP_STATUS.OK,
+      message: RESPONSE.COMMON.ACTION_SUCCESS,
+      data: sanitized
     }
   }
 }
