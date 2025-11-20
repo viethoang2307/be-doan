@@ -9,6 +9,7 @@ import {
 import { ChallengeService, CreateChallengeDto, type ChallengeWithCount } from '@/module/challenges/services/ChallengeService'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
+import { getChallengeRepository, getChallengeParticipantRepository } from '@/repository/challengeRepo/challenge.repository'
 
 interface ChallengeLeaderboardDto {
   name: string
@@ -20,12 +21,14 @@ interface ChallengeDto {
   id: string
   name: string
   description: string
+  problemType?: string | null
   bannerImage?: string | null
   logo?: string | null
   tags: string[]
   participantsCount: number
   startDate?: string | null
   endDate?: string | null
+  maxSubmissions?: number | null
   status: ChallengeStatus
   isFeatured: boolean
   hasJoined?: boolean
@@ -48,12 +51,14 @@ const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean })
   id: challenge.id,
   name: challenge.name,
   description: challenge.description,
+  problemType: challenge.problemType ?? null,
   bannerImage: challenge.bannerImage ?? null,
   logo: challenge.logo ?? null,
   tags: challenge.tags ?? [],
   participantsCount: challenge.participantsCount,
   startDate: challenge.startDate ?? null,
   endDate: challenge.endDate ?? null,
+  maxSubmissions: challenge.maxSubmissions ?? null,
   status: challenge.status,
   isFeatured: challenge.isFeatured ?? false,
   hasJoined: challenge.hasJoined,
@@ -237,6 +242,7 @@ export class ChallengeController {
               tags: body.tags || [],
               startDate: body.startDate,
               endDate: body.endDate,
+              maxSubmissions: body.maxSubmissions ?? null,
               status,
               isFeatured: body.isFeatured || false,
               createdBy: userId,
@@ -265,6 +271,129 @@ export class ChallengeController {
         return
       }
 
+      buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message
+      })
+    }
+  }
+
+  public updateChallenge = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params
+      const body = req.body as Partial<CreateChallengeDto>
+      
+      // Extract user ID from request
+      const userIdFromAuth = (req as any).user?.id
+      const userId = userIdFromAuth !== undefined && userIdFromAuth !== null
+        ? Number(userIdFromAuth)
+        : undefined
+
+      // Check if user is authenticated
+      if (!userId || isNaN(userId)) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'User ID is required to update a challenge. Please ensure you are authenticated.'
+        })
+        return
+      }
+
+      // Check if challenge exists and user is the creator
+      const challengeRepository = getChallengeRepository()
+      const existingChallenge = await challengeRepository.findOne({ where: { id } })
+      
+      if (!existingChallenge) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.NOT_FOUND,
+          message: 'Challenge not found'
+        })
+        return
+      }
+
+      // Verify user is the creator
+      if (existingChallenge.createdBy !== userId) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.FORBIDDEN,
+          message: 'You do not have permission to update this challenge'
+        })
+        return
+      }
+
+      // Validate date range: end date must be later than start date
+      if (body.startDate && body.endDate) {
+        const startDate = new Date(body.startDate)
+        const endDate = new Date(body.endDate)
+        
+        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+          buildResponse(res, {
+            success: false,
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: 'Invalid date format for startDate or endDate'
+          })
+          return
+        }
+        
+        if (endDate <= startDate) {
+          buildResponse(res, {
+            success: false,
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: 'End date must be later than start date'
+          })
+          return
+        }
+      }
+
+      // Determine status based on dates
+      let status = body.status || existingChallenge.status
+      if (body.startDate && body.endDate) {
+        const startDate = new Date(body.startDate)
+        const endDate = new Date(body.endDate)
+        const now = new Date()
+        if (now >= startDate && now <= endDate) {
+          status = ChallengeStatus.ONGOING
+        } else if (now > endDate) {
+          status = ChallengeStatus.ENDED
+        } else {
+          status = ChallengeStatus.UPCOMING
+        }
+      }
+
+      const updateDto: CreateChallengeDto = {
+        id: id, // Keep the same ID
+        name: body.name ?? existingChallenge.name,
+        description: body.description ?? existingChallenge.description,
+        problemType: body.problemType ?? existingChallenge.problemType,
+        bannerImage: body.bannerImage ?? existingChallenge.bannerImage,
+        logo: body.logo ?? existingChallenge.logo,
+        tags: body.tags ?? existingChallenge.tags ?? [],
+        startDate: body.startDate ?? existingChallenge.startDate,
+        endDate: body.endDate ?? existingChallenge.endDate,
+        maxSubmissions: body.maxSubmissions !== undefined ? body.maxSubmissions : existingChallenge.maxSubmissions ?? null,
+        status,
+        isFeatured: body.isFeatured ?? existingChallenge.isFeatured ?? false,
+        createdBy: existingChallenge.createdBy, // Keep original creator
+        overviewContent: body.overviewContent ?? (existingChallenge.overviewContent ?? undefined),
+        dataResources: body.dataResources ?? (existingChallenge.dataResources ?? undefined),
+        rulesContent: body.rulesContent ?? (existingChallenge.rulesContent ?? undefined)
+      }
+
+      const challenge = await this.challengeService.updateChallenge(id, updateDto)
+
+      // Get participants count
+      const participantRepository = getChallengeParticipantRepository()
+      const participantsCount = await participantRepository.count({ where: { challengeId: id } })
+
+      buildResponse(res, {
+        statusCode: HTTP_STATUS.OK,
+        message: 'Challenge updated successfully',
+        data: toChallengeDto({ ...challenge, participantsCount })
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update challenge'
       buildResponse(res, {
         success: false,
         statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,

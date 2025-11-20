@@ -73,6 +73,9 @@ export class Challenge {
   @Column({ name: 'end_date', type: 'date', nullable: true })
   endDate?: string
 
+  @Column({ name: 'max_submissions', type: 'int', nullable: true })
+  maxSubmissions?: number | null
+
   @Index('idx_challenge_status')
   @Column({ type: 'enum', enum: ChallengeStatus })
   status: ChallengeStatus
