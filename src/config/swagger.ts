@@ -13,6 +13,42 @@ const options: swaggerJsdoc.Options = {
       {
         name: 'Authentication',
         description: 'Authentication related endpoints'
+      },
+      {
+        name: 'Challenges',
+        description: 'Challenge management endpoints'
+      },
+      {
+        name: 'Challenge Overview',
+        description: 'Challenge overview content endpoints'
+      },
+      {
+        name: 'Challenge Data',
+        description: 'Challenge data resources endpoints'
+      },
+      {
+        name: 'Challenge Discussion',
+        description: 'Challenge discussion and comments endpoints'
+      },
+      {
+        name: 'Challenge Leaderboard',
+        description: 'Challenge leaderboard endpoints'
+      },
+      {
+        name: 'Challenge Rules',
+        description: 'Challenge rules endpoints'
+      },
+      {
+        name: 'Challenge Submissions',
+        description: 'Challenge submission endpoints'
+      },
+      {
+        name: 'Challenge Files',
+        description: 'Challenge file upload/download endpoints'
+      },
+      {
+        name: 'Challenge Participants',
+        description: 'Challenge participant management endpoints'
       }
     ],
     servers: [
