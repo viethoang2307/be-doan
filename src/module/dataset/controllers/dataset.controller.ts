@@ -1,6 +1,7 @@
 import { buildResponse, createMetadata } from '@/exceptions/api'
 import { except } from '@/exceptions/index'
 import { DatasetService, ICreateDatasetRequest } from '@/module/dataset/services/dataset.service'
+import { IDatasetFilter } from '@/module/dataset/interfaces/dataset.interface'
 import { FILTER } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
@@ -28,6 +29,17 @@ export class DatasetController {
         throw new Error('User authentication required')
       }
 
+      // Parse tags - support both array and comma-separated string
+      let tags: string[] | undefined
+      if (body.tags) {
+        if (Array.isArray(body.tags)) {
+          tags = body.tags
+        } else if (typeof body.tags === 'string') {
+          // Support comma-separated string
+          tags = body.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag.length > 0)
+        }
+      }
+
       // Build request for service
       const createRequest: ICreateDatasetRequest = {
         name: body.name,
@@ -36,6 +48,7 @@ export class DatasetController {
         license: body.license,
         terms: body.terms,
         visibility: body.visibility,
+        tags: tags,
         user: user,
         datasetFile: files.datasetFile?.[0],
         thumbnailFile: files.thumbnail?.[0]
@@ -52,6 +65,24 @@ export class DatasetController {
 
   public getAllDatasets = async (req: Request, res: Response) => {
     try {
+      // Check if any filter parameters are provided
+      const hasFilters =
+        req.query.format ||
+        req.query.time ||
+        req.query.minPrice ||
+        req.query.maxPrice ||
+        req.query.minRating ||
+        req.query.minSize ||
+        req.query.maxSize ||
+        req.query.type ||
+        req.query.tagIds
+
+      if (hasFilters) {
+        // Use filter method
+        return this.filterDatasets(req, res)
+      }
+
+      // Use original method without filters
       const page = this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE)
       const limit = this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
 
@@ -68,6 +99,107 @@ export class DatasetController {
       })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Khong the lay danh sach dataset'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  public filterDatasets = async (req: Request, res: Response) => {
+    try {
+      const page = this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE)
+      const limit = this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
+
+      // Parse filter parameters
+      const filter: IDatasetFilter = {
+        page,
+        limit
+      }
+
+      // Parse format (can be array or single value)
+      if (req.query.format) {
+        if (Array.isArray(req.query.format)) {
+          filter.format = req.query.format as string[]
+        } else {
+          filter.format = [req.query.format as string]
+        }
+      }
+
+      // Parse time filter
+      if (req.query.time) {
+        const timeValue = req.query.time as string
+        if (['all', 'today', 'this_week', 'this_month', 'this_year'].includes(timeValue)) {
+          filter.time = timeValue as 'all' | 'today' | 'this_week' | 'this_month' | 'this_year'
+        }
+      }
+
+      // Parse price range
+      if (req.query.minPrice) {
+        const minPrice = Number.parseFloat(req.query.minPrice as string)
+        if (!Number.isNaN(minPrice)) {
+          filter.minPrice = minPrice
+        }
+      }
+      if (req.query.maxPrice) {
+        const maxPrice = Number.parseFloat(req.query.maxPrice as string)
+        if (!Number.isNaN(maxPrice)) {
+          filter.maxPrice = maxPrice
+        }
+      }
+
+      // Parse minimum rating
+      if (req.query.minRating) {
+        const minRating = Number.parseFloat(req.query.minRating as string)
+        if (!Number.isNaN(minRating)) {
+          filter.minRating = minRating
+        }
+      }
+
+      // Parse size range (in MB)
+      if (req.query.minSize) {
+        const minSize = Number.parseFloat(req.query.minSize as string)
+        if (!Number.isNaN(minSize)) {
+          filter.minSize = minSize
+        }
+      }
+      if (req.query.maxSize) {
+        const maxSize = Number.parseFloat(req.query.maxSize as string)
+        if (!Number.isNaN(maxSize)) {
+          filter.maxSize = maxSize
+        }
+      }
+
+      // Parse type (free or paid)
+      if (req.query.type) {
+        const typeValue = req.query.type as string
+        if (typeValue === 'free' || typeValue === 'paid') {
+          filter.type = typeValue
+        }
+      }
+
+      // Parse tagIds (can be array or single value, comma-separated string)
+      if (req.query.tagIds) {
+        if (Array.isArray(req.query.tagIds)) {
+          filter.tagIds = (req.query.tagIds as string[]).map(id => Number.parseInt(id, 10)).filter(id => !Number.isNaN(id))
+        } else {
+          const tagIdsStr = req.query.tagIds as string
+          // Support comma-separated string or single value
+          const tagIdsArray = tagIdsStr.split(',').map(id => id.trim())
+          filter.tagIds = tagIdsArray.map(id => Number.parseInt(id, 10)).filter(id => !Number.isNaN(id))
+        }
+      }
+
+      const { datasets, total } = await this.datasetService.filterDatasets(filter)
+      buildResponse(res, {
+        data: datasets,
+        message: 'Lay danh sach dataset voi bo loc thanh cong',
+        meta: createMetadata({
+          totalItems: total,
+          itemCount: datasets.length,
+          itemsPerPage: limit,
+          currentPage: page
+        })
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Khong the lay danh sach dataset voi bo loc'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }

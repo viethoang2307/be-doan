@@ -11,7 +11,7 @@ const datasetController = container.resolve(DatasetController)
  * @swagger
  * /api/datasets:
  *   get:
- *     summary: Get all datasets that have not been deleted (paginated)
+ *     summary: Get all datasets that have not been deleted (paginated) with optional filters
  *     tags: [Dataset]
  *     security:
  *       - bearerAuth: []
@@ -28,6 +28,59 @@ const datasetController = container.resolve(DatasetController)
  *           type: integer
  *           default: 10
  *         description: Number of datasets per page
+ *       - in: query
+ *         name: format
+ *         schema:
+ *           type: array
+ *           items:
+ *             type: string
+ *         description: Filter by mimeType from storage_objects (e.g., 'text/csv', 'application/json', 'application/zip', 'text/plain', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+ *       - in: query
+ *         name: time
+ *         schema:
+ *           type: string
+ *           enum: [all, today, this_week, this_month, this_year]
+ *           default: all
+ *         description: Filter by creation time
+ *       - in: query
+ *         name: minPrice
+ *         schema:
+ *           type: number
+ *         description: Minimum price filter
+ *       - in: query
+ *         name: maxPrice
+ *         schema:
+ *           type: number
+ *         description: Maximum price filter
+ *       - in: query
+ *         name: minRating
+ *         schema:
+ *           type: number
+ *         description: Minimum rating filter (0.0 - 5.0)
+ *       - in: query
+ *         name: minSize
+ *         schema:
+ *           type: number
+ *         description: Minimum size in MB (from storage_objects)
+ *       - in: query
+ *         name: maxSize
+ *         schema:
+ *           type: number
+ *         description: Maximum size in MB (from storage_objects)
+ *       - in: query
+ *         name: type
+ *         schema:
+ *           type: string
+ *           enum: [free, paid]
+ *         description: Filter by type - free (price = 0) or paid (price > 0)
+ *       - in: query
+ *         name: tagIds
+ *         schema:
+ *           type: array
+ *           items:
+ *             type: integer
+ *         description: Filter datasets by tag IDs. Returns datasets that have at least one of the specified tags.
+ *         example: [1, 2, 3]
  *     responses:
  *       200:
  *         description: List of datasets retrieved successfully
@@ -86,6 +139,13 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *                 type: string
  *                 enum: [private, org, public]
  *                 default: public
+ *               tags:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                 description: Array of tag names. Tags will be created if they don't exist, then linked to the dataset.
+ *                 example: ["Machine Learning", "Data Science", "Python"]
+ *                 x-example: ["Machine Learning", "Data Science", "Python"]
  *     responses:
  *       200:
  *         description: Dataset created successfully
@@ -96,7 +156,25 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *               properties:
  *                 data:
  *                   type: object
- *                   description: Created dataset with GCS URI for dataset file and Cloudinary URL for thumbnail
+ *                   description: Created dataset with url, thumbnail StorageObject references, and tags
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     name:
+ *                       type: string
+ *                       example: "Sample Dataset"
+ *                     tags:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: integer
+ *                             example: 1
+ *                           name:
+ *                             type: string
+ *                             example: "Machine Learning"
  *                 message:
  *                   type: string
  *                   example: "Tao dataset thanh cong"
