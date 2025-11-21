@@ -1,43 +1,65 @@
 import { buildResponse, createMetadata } from '@/exceptions/api'
 import { except } from '@/exceptions/index'
+import { PayOSWebhookVerifierService } from '@/module/payos/services/payos-webhook-verifier.service'
 import { FILTER } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
-import { ICreateOrderRequest, IOrderFilter, IUpdateOrderRequest } from '../interfaces/order.interface'
+import { IOrderFilter } from '../interfaces/order.interface'
 import { OrderService } from '../services/order.service'
+import { PaymentProcessorService } from '../services/payment-processor.service'
 
 @injectable()
 export class OrderController {
   constructor(
     @inject(OrderService)
-    private readonly orderService: OrderService
+    private readonly orderService: OrderService,
+    @inject(PayOSWebhookVerifierService)
+    private readonly webhookVerifier: PayOSWebhookVerifierService,
+    @inject(PaymentProcessorService)
+    private readonly paymentProcessor: PaymentProcessorService
   ) {}
 
   public createOrder = async (req: Request, res: Response) => {
     try {
-      const body = req.body as Record<string, any>
+      const { datasetId } = req.body
       const user = (req as any).user
 
       if (!user) {
         throw new Error('User authentication required')
       }
 
-      const createRequest: ICreateOrderRequest = {
-        datasetId: Number.parseInt(body.datasetId, 10),
-        paymentMethod: body.paymentMethod,
-        transferNote: body.transferNote,
-        qrContent: body.qrContent,
-        user: user
+      if (!datasetId) {
+        throw new Error('datasetId is required')
       }
 
-      if (!createRequest.datasetId || Number.isNaN(createRequest.datasetId)) {
-        throw new Error('datasetId is required and must be a valid number')
+      const parsedDatasetId = Number.parseInt(datasetId, 10)
+      if (Number.isNaN(parsedDatasetId)) {
+        throw new Error('datasetId must be a valid number')
       }
 
-      const order = await this.orderService.createOrder(createRequest)
-      buildResponse(res, { data: order, message: 'Tao order thanh cong' })
+      const order = await this.orderService.createOrder({
+        datasetId: parsedDatasetId,
+        user
+      })
+
+      // Return order with PayOS payment information
+      const responseData = {
+        orderId: order.id,
+        orderCode: order.order_code,
+        amount: order.amount,
+        paymentLink: order.payment_link,
+        qrContent: order.qr_content,
+        status: order.status,
+        datasetId: order.dataset_id,
+        createdAt: order.created_at
+      }
+
+      buildResponse(res, {
+        data: responseData,
+        message: 'Order created successfully. Please complete payment using the provided link.'
+      })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Khong the tao order'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to create order'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
@@ -62,9 +84,27 @@ export class OrderController {
         return
       }
 
-      buildResponse(res, { data: order, message: 'Lay chi tiet order thanh cong' })
+      // Include PayOS payment information in response
+      const responseData = {
+        id: order.id,
+        orderCode: order.order_code,
+        paymentLink: order.payment_link,
+        amount: order.amount,
+        status: order.status,
+        paymentMethod: order.payment_method,
+        transferNote: order.transfer_note,
+        qrContent: order.qr_content,
+        paymentTime: order.payment_time,
+        createdAt: order.created_at,
+        buyer: order.buyer,
+        seller: order.seller,
+        dataset: order.dataset,
+        paymentLogs: order.payment_logs
+      }
+
+      buildResponse(res, { data: responseData, message: 'Order details retrieved successfully' })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Khong the lay chi tiet order'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve order details'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
@@ -125,49 +165,84 @@ export class OrderController {
 
   public updateOrder = async (req: Request, res: Response) => {
     try {
-      const id = Number.parseInt(req.params.id, 10)
+      const { orderId, status } = req.body
       const user = (req as any).user
 
       if (!user) {
         throw new Error('User authentication required')
       }
 
-      if (Number.isNaN(id)) {
-        throw new Error('Invalid order ID')
+      if (!orderId) {
+        throw new Error('orderId is required')
       }
 
-      const body = req.body as Record<string, any>
-      const updateData: IUpdateOrderRequest = {}
-
-      if (body.status !== undefined) {
-        updateData.status = body.status
+      if (!status) {
+        throw new Error('status is required')
       }
 
-      if (body.paymentMethod !== undefined) {
-        updateData.paymentMethod = body.paymentMethod
+      const parsedOrderId = Number.parseInt(orderId, 10)
+      if (Number.isNaN(parsedOrderId)) {
+        throw new Error('orderId must be a valid number')
       }
 
-      if (body.transferNote !== undefined) {
-        updateData.transferNote = body.transferNote
-      }
-
-      if (body.qrContent !== undefined) {
-        updateData.qrContent = body.qrContent
-      }
-
-      if (body.paymentTime !== undefined) {
-        updateData.paymentTime = new Date(body.paymentTime)
-      }
-
-      if (Object.keys(updateData).length === 0) {
-        throw new Error('At least one field must be provided for update')
-      }
-
-      const order = await this.orderService.updateOrder(id, user.id, updateData)
+      const order = await this.orderService.updateOrder(parsedOrderId, user.id, { status })
       buildResponse(res, { data: order, message: 'Cap nhat order thanh cong' })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Khong the cap nhat order'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Check payment status and update order
+   * Frontend calls this after user completes payment
+   */
+  public checkPaymentStatus = async (req: Request, res: Response) => {
+    try {
+      const orderId = Number.parseInt(req.params.id, 10)
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      if (Number.isNaN(orderId)) {
+        throw new Error('Invalid order ID')
+      }
+
+      // Check payment status from PayOS and update order
+      const result = await this.orderService.checkAndUpdatePaymentStatus(orderId, user.id)
+
+      buildResponse(res, {
+        data: result,
+        message: result.isPaid ? 'Payment confirmed successfully' : 'Payment is still pending'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to check payment status'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Handle PayOS webhook for payment notifications (optional)
+   * PayOS will call this endpoint when payment status changes
+   */
+  public handlePaymentWebhook = async (req: Request, res: Response) => {
+    try {
+      console.log('[Webhook] Received PayOS webhook:', req.body)
+
+      // Simple webhook handler - just acknowledge receipt
+      // The actual payment verification happens via checkPaymentStatus API
+      return res.status(200).json({
+        success: true,
+        message: 'Webhook received'
+      })
+    } catch (error) {
+      console.error('[Webhook] Error:', error)
+      return res.status(500).json({
+        success: false,
+        message: 'Internal server error'
+      })
     }
   }
 
@@ -184,4 +259,3 @@ export class OrderController {
     return parsed
   }
 }
-

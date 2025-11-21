@@ -1,12 +1,15 @@
 import { OrderEntity } from '@/models/entity/order.entity'
+import { PayOSClientService } from '@/module/payos/services/payos-client.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { FILTER } from '@/utils/constants/Constant'
-import { injectable } from 'tsyringe'
+import { generateOrderCode } from '@/utils/order-code-generator'
+import { inject, injectable } from 'tsyringe'
 import { ICreateOrderRequest, IOrderFilter, IUpdateOrderRequest } from '../interfaces/order.interface'
 
 @injectable()
 export class OrderService {
+  constructor(@inject(PayOSClientService) private payosClient: PayOSClientService) {}
   /**
    * Create a new order
    */
@@ -36,28 +39,72 @@ export class OrderService {
       throw new Error('Dataset is not available for purchase')
     }
 
-    // Check if user already has an order for this dataset
+    // Check if user already has a PAID order for this dataset
     const existingOrder = await orderRepository.findOne({
       where: {
         buyer_id: user.id,
-        dataset_id: request.datasetId
+        dataset_id: request.datasetId,
+        status: 'PAID'
       }
     })
 
     if (existingOrder) {
-      throw new Error('You already have an order for this dataset')
+      throw new Error('You already have a paid order for this dataset')
     }
 
-    // Create order
+    // Generate unique order code
+    const orderCode = await generateOrderCode()
+
+    // Validate dataset price
+    if (!dataset.price || dataset.price <= 0) {
+      throw new Error('Dataset price is invalid')
+    }
+
+    // PayOS requirements: amount must be integer, description max 25 chars
+    const amount = Math.round(dataset.price) // Convert to integer
+    const description = `Mua dataset #${dataset.id}`.substring(0, 25)
+
+    // Create PayOS payment link
+    let paymentLink = ''
+    let qrContent = ''
+
+    try {
+      const paymentResponse = await this.payosClient.createPaymentLink({
+        orderCode,
+        amount,
+        description,
+        buyerName: user.name || user.username,
+        buyerEmail: user.email,
+        returnUrl: process.env.PAYOS_RETURN_URL || 'https://yourdomain.com/payment/success',
+        cancelUrl: process.env.PAYOS_CANCEL_URL || 'https://yourdomain.com/payment/cancel',
+        items: [
+          {
+            name: dataset.name.substring(0, 50),
+            quantity: 1,
+            price: amount // Use rounded amount
+          }
+        ]
+      })
+
+      paymentLink = paymentResponse.data.checkoutUrl
+      qrContent = paymentResponse.data.qrCode
+    } catch (error) {
+      console.error('PayOS payment link creation failed:', error)
+      throw new Error('Failed to create payment link. Please try again later.')
+    }
+
+    // Create order with PENDING_PAYMENT status
     const newOrder = orderRepository.create({
       buyer_id: user.id,
       seller_id: dataset.user.id,
       dataset_id: request.datasetId,
       amount: dataset.price,
-      status: 'PENDING',
-      payment_method: request.paymentMethod || '',
-      transfer_note: request.transferNote || '',
-      qr_content: request.qrContent || ''
+      status: 'PENDING_PAYMENT',
+      order_code: orderCode,
+      payment_link: paymentLink,
+      payment_method: 'PAYOS',
+      transfer_note: description, // Use same description as PayOS
+      qr_content: qrContent
     })
 
     const savedOrder = await orderRepository.save(newOrder)
@@ -127,11 +174,7 @@ export class OrderService {
 
     const total = await queryBuilder.getCount()
 
-    const orders = await queryBuilder
-      .orderBy('order.created_at', 'DESC')
-      .skip(skip)
-      .take(limit)
-      .getMany()
+    const orders = await queryBuilder.orderBy('order.created_at', 'DESC').skip(skip).take(limit).getMany()
 
     return { orders, total }
   }
@@ -140,11 +183,7 @@ export class OrderService {
    * Update order
    * Only buyer or seller can update their orders
    */
-  public async updateOrder(
-    orderId: number,
-    userId: number,
-    updateData: IUpdateOrderRequest
-  ): Promise<OrderEntity> {
+  public async updateOrder(orderId: number, userId: number, updateData: IUpdateOrderRequest): Promise<OrderEntity> {
     const order = await orderRepository.findOne({
       where: { id: orderId }
     })
@@ -158,30 +197,18 @@ export class OrderService {
       throw new Error('You can only update your own orders')
     }
 
-    // Update fields
-    if (updateData.status !== undefined) {
-      // Validate status values
-      const validStatuses = ['PENDING', 'PAID', 'FAILED']
-      if (!validStatuses.includes(updateData.status)) {
-        throw new Error(`Invalid status. Must be one of: ${validStatuses.join(', ')}`)
-      }
-      order.status = updateData.status
+    // Validate status values
+    const validStatuses = ['PENDING_PAYMENT', 'PAID', 'FAILED', 'CANCELLED']
+    if (!validStatuses.includes(updateData.status)) {
+      throw new Error(`Invalid status. Must be one of: ${validStatuses.join(', ')}`)
     }
 
-    if (updateData.paymentMethod !== undefined) {
-      order.payment_method = updateData.paymentMethod
-    }
+    // Update status
+    order.status = updateData.status
 
-    if (updateData.transferNote !== undefined) {
-      order.transfer_note = updateData.transferNote
-    }
-
-    if (updateData.qrContent !== undefined) {
-      order.qr_content = updateData.qrContent
-    }
-
-    if (updateData.paymentTime !== undefined) {
-      order.payment_time = updateData.paymentTime
+    // If status is PAID or CANCELLED, set payment_time
+    if (updateData.status === 'PAID' || updateData.status === 'CANCELLED') {
+      order.payment_time = new Date()
     }
 
     const updatedOrder = await orderRepository.save(order)
@@ -194,5 +221,102 @@ export class OrderService {
 
     return finalOrder || updatedOrder
   }
-}
 
+  /**
+   * Check payment status from PayOS and update order
+   */
+  public async checkAndUpdatePaymentStatus(
+    orderId: number,
+    userId: number
+  ): Promise<{
+    orderId: number
+    status: string
+    isPaid: boolean
+    paymentTime?: Date
+  }> {
+    // Get order
+    const order = await orderRepository.findOne({
+      where: { id: orderId },
+      relations: ['buyer', 'seller', 'dataset']
+    })
+
+    if (!order) {
+      throw new Error('Order not found')
+    }
+
+    // Check if user is buyer or seller
+    if (order.buyer_id !== userId && order.seller_id !== userId) {
+      throw new Error('You do not have permission to check this order')
+    }
+
+    // If already paid, return current status
+    if (order.status === 'PAID') {
+      return {
+        orderId: order.id,
+        status: order.status,
+        isPaid: true,
+        paymentTime: order.payment_time
+      }
+    }
+
+    // Check payment status from PayOS
+    try {
+      const paymentInfo = await this.payosClient.getPaymentInfo({
+        orderCode: order.order_code!
+      })
+
+      console.log('[Order Service] PayOS payment info:', paymentInfo)
+
+      // Check if payment is completed
+      if (paymentInfo.data.status === 'PAID') {
+        // Update order status
+        order.status = 'PAID'
+        order.payment_time = new Date()
+        await orderRepository.save(order)
+
+        // Create payment log
+        const { paymentLogRepository } = await import('@/repository/paymentLogRepo/paymentLog.repository')
+        const { PaymentLogEntity } = await import('@/models/entity/paymentLog.entity')
+
+        // Check if payment log already exists
+        const existingLog = await paymentLogRepository.findOne({
+          where: { order_id: order.id }
+        })
+
+        if (!existingLog && paymentInfo.data.transactions && paymentInfo.data.transactions.length > 0) {
+          const transaction = paymentInfo.data.transactions[0]
+
+          const paymentLog = paymentLogRepository.create({
+            order_id: order.id,
+            status: 'PAID',
+            transaction_id: transaction.reference,
+            bank_code: transaction.counterAccountBankId || 'UNKNOWN',
+            amount: transaction.amount,
+            sender_amount: transaction.amount,
+            webhook_receive_time: new Date(),
+            webhook_payload: JSON.stringify(paymentInfo.data)
+          })
+
+          await paymentLogRepository.save(paymentLog)
+        }
+
+        return {
+          orderId: order.id,
+          status: 'PAID',
+          isPaid: true,
+          paymentTime: order.payment_time
+        }
+      }
+
+      // Payment still pending
+      return {
+        orderId: order.id,
+        status: order.status,
+        isPaid: false
+      }
+    } catch (error) {
+      console.error('[Order Service] Error checking payment status:', error)
+      throw new Error('Failed to check payment status from PayOS')
+    }
+  }
+}

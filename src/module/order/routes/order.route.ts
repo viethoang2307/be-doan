@@ -11,11 +11,11 @@ const orderController = container.resolve(OrderController)
  * @swagger
  * /api/orders:
  *   post:
- *     summary: Create a new order for a dataset
+ *     summary: Create a new order for a dataset with PayOS payment
  *     tags: [Order]
  *     security:
  *       - bearerAuth: []
- *     description: Create an order to purchase a dataset. The order will be created with status PENDING. Amount is automatically set from dataset price.
+ *     description: Create an order to purchase a dataset. Returns PayOS payment link and QR code for payment.
  *     requestBody:
  *       required: true
  *       content:
@@ -29,21 +29,9 @@ const orderController = container.resolve(OrderController)
  *                 type: integer
  *                 description: ID of the dataset to purchase
  *                 example: 1
- *               paymentMethod:
- *                 type: string
- *                 description: Payment method (optional)
- *                 example: "Bank Transfer"
- *               transferNote:
- *                 type: string
- *                 description: Transfer note (optional)
- *                 example: "Payment for dataset"
- *               qrContent:
- *                 type: string
- *                 description: QR code content (optional)
- *                 example: "QR_CODE_CONTENT"
  *     responses:
  *       200:
- *         description: Order created successfully
+ *         description: Order created successfully with PayOS payment link
  *         content:
  *           application/json:
  *             schema:
@@ -52,48 +40,33 @@ const orderController = container.resolve(OrderController)
  *                 data:
  *                   type: object
  *                   properties:
- *                     id:
+ *                     orderId:
  *                       type: integer
- *                       example: 1
- *                     buyer_id:
- *                       type: integer
- *                       example: 1
- *                     seller_id:
- *                       type: integer
- *                       example: 2
- *                     dataset_id:
- *                       type: integer
- *                       example: 1
+ *                       example: 123
+ *                     orderCode:
+ *                       type: string
+ *                       example: "20231121103045"
  *                     amount:
  *                       type: number
- *                       example: 99.99
+ *                       example: 100000
+ *                     paymentLink:
+ *                       type: string
+ *                       example: "https://pay.payos.vn/web/abc123"
+ *                     qrContent:
+ *                       type: string
+ *                       example: "00020101021238..."
  *                     status:
  *                       type: string
- *                       example: "PENDING"
- *                     payment_method:
- *                       type: string
- *                       example: "Bank Transfer"
- *                     transfer_note:
- *                       type: string
- *                       example: "Payment for dataset"
- *                     qr_content:
- *                       type: string
- *                       example: "QR_CODE_CONTENT"
- *                     created_at:
+ *                       example: "PENDING_PAYMENT"
+ *                     datasetId:
+ *                       type: integer
+ *                       example: 1
+ *                     createdAt:
  *                       type: string
  *                       format: date-time
- *                     buyer:
- *                       type: object
- *                       description: Buyer user information
- *                     seller:
- *                       type: object
- *                       description: Seller user information
- *                     dataset:
- *                       type: object
- *                       description: Dataset information
  *                 message:
  *                   type: string
- *                   example: "Tao order thanh cong"
+ *                   example: "Order created successfully. Please complete payment using the provided link."
  *       400:
  *         description: Bad request - validation error
  *       401:
@@ -288,53 +261,35 @@ router.get('/api/orders/:id', authenticateToken, orderController.getOrderById)
 
 /**
  * @swagger
- * /api/orders/{id}:
+ * /api/orders/update:
  *   put:
- *     summary: Update an order
+ *     summary: Update order status
  *     tags: [Order]
  *     security:
  *       - bearerAuth: []
- *     description: Update an order. Only buyer or seller can update their orders.
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
- *         description: Order ID
- *         example: 1
+ *     description: Update order status. Only buyer or seller can update their orders. Use this to cancel orders.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
+ *             required:
+ *               - orderId
+ *               - status
  *             properties:
+ *               orderId:
+ *                 type: integer
+ *                 description: Order ID to update
+ *                 example: 123
  *               status:
  *                 type: string
- *                 enum: [PENDING, PAID, FAILED]
- *                 description: Updated order status (optional)
- *                 example: "PAID"
- *               paymentMethod:
- *                 type: string
- *                 description: Updated payment method (optional)
- *                 example: "Bank Transfer"
- *               transferNote:
- *                 type: string
- *                 description: Updated transfer note (optional)
- *                 example: "Payment completed"
- *               qrContent:
- *                 type: string
- *                 description: Updated QR code content (optional)
- *                 example: "QR_CODE_CONTENT"
- *               paymentTime:
- *                 type: string
- *                 format: date-time
- *                 description: Payment time (optional)
- *                 example: "2024-01-01T00:00:00Z"
+ *                 enum: [PENDING_PAYMENT, PAID, FAILED, CANCELLED]
+ *                 description: New order status
+ *                 example: "CANCELLED"
  *     responses:
  *       200:
- *         description: Order updated successfully
+ *         description: Order status updated successfully
  *         content:
  *           application/json:
  *             schema:
@@ -355,7 +310,131 @@ router.get('/api/orders/:id', authenticateToken, orderController.getOrderById)
  *       404:
  *         description: Order not found
  */
-router.put('/api/orders/:id', authenticateToken, orderController.updateOrder)
+router.put('/api/orders/update', authenticateToken, orderController.updateOrder)
+
+/**
+ * @swagger
+ * /api/orders/webhook:
+ *   post:
+ *     summary: PayOS webhook endpoint for payment notifications
+ *     tags: [Order]
+ *     description: Webhook endpoint called by PayOS when payment status changes. This endpoint does not require authentication.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               code:
+ *                 type: string
+ *                 example: "00"
+ *               desc:
+ *                 type: string
+ *                 example: "Success"
+ *               data:
+ *                 type: object
+ *                 properties:
+ *                   orderCode:
+ *                     type: string
+ *                     example: "ORD20231121001"
+ *                   amount:
+ *                     type: number
+ *                     example: 100000
+ *                   reference:
+ *                     type: string
+ *                     example: "TXN123456789"
+ *                   transactionDateTime:
+ *                     type: string
+ *                     example: "2023-11-21T10:30:00Z"
+ *               signature:
+ *                 type: string
+ *                 example: "abc123..."
+ *     parameters:
+ *       - in: header
+ *         name: x-payos-signature
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: PayOS webhook signature for verification
+ *     responses:
+ *       200:
+ *         description: Webhook processed successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: "Payment processed successfully"
+ *                 orderId:
+ *                   type: integer
+ *                   example: 1
+ *       400:
+ *         description: Bad request - invalid payload or validation failed
+ *       401:
+ *         description: Unauthorized - invalid signature
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
+
+/**
+ * @swagger
+ * /api/orders/{id}/check-payment:
+ *   post:
+ *     summary: Check payment status and update order
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: Check payment status from PayOS and update order if paid. Frontend should call this after user completes payment.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Order ID
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Payment status checked successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     orderId:
+ *                       type: integer
+ *                       example: 1
+ *                     status:
+ *                       type: string
+ *                       example: "PAID"
+ *                     isPaid:
+ *                       type: boolean
+ *                       example: true
+ *                     paymentTime:
+ *                       type: string
+ *                       format: date-time
+ *                 message:
+ *                   type: string
+ *                   example: "Payment confirmed successfully"
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - user does not have permission
+ *       404:
+ *         description: Order not found
+ */
+router.post('/api/orders/:id/check-payment', authenticateToken, orderController.checkPaymentStatus)
 
 export default router
-

@@ -1,0 +1,70 @@
+import { IPayOSConfig } from '../interfaces/payos-config.interface'
+
+class PayOSConfiguration {
+  private config: IPayOSConfig
+
+  constructor() {
+    this.config = this.loadConfiguration()
+    this.validateConfiguration()
+  }
+
+  private loadConfiguration(): IPayOSConfig {
+    const sandboxMode = process.env.PAYOS_SANDBOX_MODE === 'true'
+
+    return {
+      clientId: process.env.PAYOS_CLIENT_ID || '',
+      apiKey: process.env.PAYOS_API_KEY || '',
+      checksumKey: process.env.PAYOS_CHECKSUM_KEY || '',
+      baseUrl: process.env.PAYOS_BASE_URL || 'https://api-merchant.payos.vn',
+      sandboxMode,
+      webhookUrl: process.env.PAYOS_WEBHOOK_URL || ''
+    }
+  }
+
+  private validateConfiguration(): void {
+    const requiredFields: (keyof IPayOSConfig)[] = ['clientId', 'apiKey', 'checksumKey', 'baseUrl']
+
+    const missingFields = requiredFields.filter((field) => !this.config[field] || this.config[field] === '')
+
+    if (missingFields.length > 0) {
+      throw new Error(`PayOS configuration error: Missing required fields: ${missingFields.join(', ')}`)
+    }
+
+    // Validate base URL format
+    try {
+      new URL(this.config.baseUrl)
+    } catch (error) {
+      throw new Error('PayOS configuration error: Invalid baseUrl format')
+    }
+  }
+
+  public getConfig(): IPayOSConfig {
+    return { ...this.config }
+  }
+
+  public isSandboxMode(): boolean {
+    return this.config.sandboxMode
+  }
+
+  public getBaseUrl(): string {
+    return this.config.baseUrl
+  }
+
+  public getApiKey(): string {
+    return this.config.apiKey
+  }
+
+  public getChecksumKey(): string {
+    return this.config.checksumKey
+  }
+
+  public getClientId(): string {
+    return this.config.clientId
+  }
+
+  public getWebhookUrl(): string {
+    return this.config.webhookUrl
+  }
+}
+
+export const payosConfig = new PayOSConfiguration()
