@@ -20,6 +20,7 @@ import analysisRoutes from '@/module/analyzeChatbot/routes/analysis.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
+import { ChallengeCronService } from '@/module/challenges/services/ChallengeCronService'
 
 const app = express()
 const port = process.env.PORT || 8080
@@ -73,9 +74,6 @@ app.use('/items', itemRoutes)
 //   });
 // });
 
-// Connect to MongoDB
-connectDB()
-
 // Initialize GCS
 try {
   gcsConfig.initialize()
@@ -85,6 +83,24 @@ try {
   console.warn('Application will continue but dataset file uploads will fail')
 }
 
-app.listen(port, () => {
-  console.log(`Server running on port ${port}`)
-})
+// Initialize challenge finalization cronjob
+const challengeCronService = new ChallengeCronService()
+
+// Connect to database and start server
+connectDB()
+  .then(() => {
+    // Start cronjob
+    challengeCronService.start()
+    
+    // Process any ended challenges on startup
+    challengeCronService.processEndedChallengesNow()
+      .catch(err => console.error('Error processing ended challenges on startup:', err))
+
+    app.listen(port, () => {
+      console.log(`Server running on port ${port}`)
+    })
+  })
+  .catch((error) => {
+    console.error('Failed to connect to database:', error)
+    process.exit(1)
+  })
