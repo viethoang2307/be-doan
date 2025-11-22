@@ -78,40 +78,81 @@ const participantController = new ChallengeParticipantController()
  *               maxSubmissions:
  *                 type: integer
  *                 nullable: true
- *                 description: Maximum number of submissions allowed per user. Null for unlimited.
+ *                 description: Maximum number of submissions allowed per user per day. Null for unlimited.
  *                 example: 5
- *               isFeatured:
- *                 type: boolean
  *                 default: false
  *               overviewContent:
  *                 type: object
+ *                 description: Challenge overview content
  *                 properties:
  *                   summary:
  *                     type: string
+ *                     description: Brief summary of the challenge
+ *                     example: "A machine learning competition to predict house prices"
  *                   overviewParagraphs:
  *                     type: string
+ *                     description: Detailed overview paragraphs
+ *                     example: "This challenge focuses on regression techniques..."
  *                   descriptionParagraphs:
  *                     type: string
+ *                     description: Additional description paragraphs
+ *                     example: "Participants will work with real-world data..."
  *                   evaluationCriteria:
  *                     type: array
+ *                     description: List of evaluation criteria
  *                     items:
  *                       type: object
+ *                       properties:
+ *                         title:
+ *                           type: string
+ *                           example: "Accuracy"
+ *                         weight:
+ *                           type: string
+ *                           example: "70%"
+ *                         description:
+ *                           type: string
+ *                           example: "Model accuracy on test set"
  *                   awards:
  *                     type: object
+ *                     description: Award points for top 3 positions
  *                     properties:
  *                       first:
  *                         type: number
+ *                         description: Points awarded for 1st place
+ *                         example: 1000
  *                       second:
  *                         type: number
+ *                         description: Points awarded for 2nd place
+ *                         example: 500
  *                       third:
  *                         type: number
+ *                         description: Points awarded for 3rd place
+ *                         example: 300
+ *                   startDate:
+ *                     type: string
+ *                     format: date
+ *                     description: Challenge start date
+ *                     example: "2024-01-01"
  *               dataResources:
  *                 type: object
- *               rulesContent:
- *                 type: object
+ *                 description: Challenge data resources configuration
  *                 properties:
- *                   description:
+ *                   datasetDescription:
  *                     type: string
+ *                     example: "Dataset contains training and test data"
+ *                   dataFields:
+ *                     type: array
+ *                     items:
+ *                       type: object
+ *                       properties:
+ *                         name:
+ *                           type: string
+ *                         description:
+ *                           type: string
+ *               rule:
+ *                 type: string
+ *                 description: Challenge rules in HTML format
+ *                 example: "<p>Rules and guidelines for the challenge</p>"
  *     responses:
  *       201:
  *         description: Challenge created successfully
@@ -184,19 +225,38 @@ router.post('/', authenticateToken, challengeController.createChallenge)
  *                   properties:
  *                     items:
  *                       type: array
+ *                       description: List of challenges
  *                       items:
  *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: string
+ *                           name:
+ *                             type: string
+ *                           description:
+ *                             type: string
+ *                           status:
+ *                             type: string
+ *                             enum: [ongoing, upcoming, ended]
+ *                           participantsCount:
+ *                             type: integer
+ *                           hasJoined:
+ *                             type: boolean
  *                     pagination:
  *                       type: object
  *                       properties:
  *                         page:
  *                           type: integer
+ *                           example: 1
  *                         limit:
  *                           type: integer
+ *                           example: 12
  *                         total:
  *                           type: integer
+ *                           example: 50
  *                         totalPages:
  *                           type: integer
+ *                           example: 5
  */
 router.get('/', optionalAuthenticateToken, challengeController.listChallenges)
 /**
@@ -222,8 +282,38 @@ router.get('/', optionalAuthenticateToken, challengeController.listChallenges)
  *               properties:
  *                 success:
  *                   type: boolean
+ *                   example: true
  *                 data:
  *                   type: object
+ *                   properties:
+ *                     summary:
+ *                       type: string
+ *                     overviewParagraphs:
+ *                       type: string
+ *                     descriptionParagraphs:
+ *                       type: string
+ *                     evaluationCriteria:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           title:
+ *                             type: string
+ *                           weight:
+ *                             type: string
+ *                           description:
+ *                             type: string
+ *                     awards:
+ *                       type: object
+ *                       properties:
+ *                         first:
+ *                           type: number
+ *                         second:
+ *                           type: number
+ *                         third:
+ *                           type: number
+ *                     startDate:
+ *                       type: string
  *       404:
  *         description: Challenge not found
  */
@@ -252,8 +342,78 @@ router.get('/:id/overview', overviewController.getOverview)
  *               properties:
  *                 success:
  *                   type: boolean
+ *                 statusCode:
+ *                   type: integer
+ *                   example: 200
+ *                 message:
+ *                   type: string
  *                 data:
  *                   type: object
+ *                   properties:
+ *                     challengeId:
+ *                       type: string
+ *                     datasetDescription:
+ *                       type: string
+ *                       nullable: true
+ *                     dataFields:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                     dataExplorerFiles:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                     summary:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                     metadata:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                     banner:
+ *                       type: object
+ *                       nullable: true
+ *                     actions:
+ *                       type: object
+ *                       nullable: true
+ *                     trainingFiles:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           fileName:
+ *                             type: string
+ *                           filePath:
+ *                             type: string
+ *                           description:
+ *                             type: string
+ *                             nullable: true
+ *                     testFiles:
+ *                       type: object
+ *                       nullable: true
+ *                       properties:
+ *                         fileName:
+ *                           type: string
+ *                         filePath:
+ *                           type: string
+ *                         description:
+ *                           type: string
+ *                           nullable: true
+ *                     exampleSubmissionFiles:
+ *                       type: object
+ *                       nullable: true
+ *                       properties:
+ *                         fileName:
+ *                           type: string
+ *                         filePath:
+ *                           type: string
+ *                         description:
+ *                           type: string
+ *                           nullable: true
+ *                   description: |
+ *                     Note: expectedOutputFiles and scoringRowIndices are excluded from the response
+ *                     as they are used internally for scoring purposes only.
  *       404:
  *         description: Challenge not found
  */
@@ -282,6 +442,34 @@ router.get('/:id/data', dataController.getData)
  *     responses:
  *       200:
  *         description: Discussion topic retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: string
+ *                     title:
+ *                       type: string
+ *                     body:
+ *                       type: string
+ *                     author:
+ *                       type: object
+ *                     commentCount:
+ *                       type: integer
+ *                     votes:
+ *                       type: integer
+ *                     owned:
+ *                       type: boolean
+ *                     comments:
+ *                       type: array
+ *                       items:
+ *                         type: object
  *       404:
  *         description: Discussion topic not found
  */
@@ -305,6 +493,37 @@ router.get('/:id/discussion/:discussionId', optionalAuthenticateToken, discussio
  *     responses:
  *       200:
  *         description: List of discussion topics retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     pinned:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                     topics:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: string
+ *                           title:
+ *                             type: string
+ *                           author:
+ *                             type: object
+ *                           commentCount:
+ *                             type: integer
+ *                           votes:
+ *                             type: integer
+ *                           owned:
+ *                             type: boolean
  *       404:
  *         description: Challenge not found
  */
@@ -556,20 +775,46 @@ router.post('/:id/discussion/:discussionId/comment/:commentId/upvote', authentic
  *               properties:
  *                 success:
  *                   type: boolean
+ *                   example: true
  *                 data:
  *                   type: object
  *                   properties:
  *                     leaderboard:
  *                       type: array
+ *                       description: List of leaderboard entries sorted by rank
  *                       items:
  *                         type: object
  *                         properties:
  *                           rank:
  *                             type: integer
+ *                             description: Leaderboard rank (1-based)
+ *                             example: 1
  *                           displayName:
  *                             type: string
+ *                             description: Participant display name
+ *                             example: "John Doe"
+ *                           avatarUrl:
+ *                             type: string
+ *                             nullable: true
+ *                             description: Participant avatar URL
  *                           score:
  *                             type: string
+ *                             nullable: true
+ *                             description: Submission score
+ *                             example: "0.12345"
+ *                           entries:
+ *                             type: integer
+ *                             nullable: true
+ *                             description: Number of submissions
+ *                             example: 5
+ *                           lastSubmission:
+ *                             type: string
+ *                             nullable: true
+ *                             description: Last submission timestamp
+ *                           joined:
+ *                             type: string
+ *                             nullable: true
+ *                             description: Join date
  *       404:
  *         description: Challenge not found
  */
@@ -631,17 +876,38 @@ router.get('/:id/rules', rulesController.getRules)
  *               properties:
  *                 success:
  *                   type: boolean
+ *                   example: true
  *                 data:
  *                   type: object
  *                   properties:
  *                     submissions:
  *                       type: array
+ *                       description: List of user's submissions for this challenge
  *                       items:
  *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: integer
+ *                           submissionId:
+ *                             type: string
+ *                           title:
+ *                             type: string
+ *                           status:
+ *                             type: string
+ *                             enum: [pending, processing, success, failed]
+ *                           score:
+ *                             type: string
+ *                             nullable: true
+ *                           description:
+ *                             type: string
+ *                             nullable: true
+ *                           createdAt:
+ *                             type: string
+ *                             format: date-time
  *       404:
  *         description: Challenge not found
  */
-router.get('/:id/submissions', submissionController.listSubmissions)
+router.get('/:id/submissions', optionalAuthenticateToken, submissionController.listSubmissions)
 
 /**
  * @swagger
@@ -683,8 +949,29 @@ router.get('/:id/submissions', submissionController.listSubmissions)
  *     responses:
  *       201:
  *         description: Submission created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                     submissionId:
+ *                       type: string
+ *                     title:
+ *                       type: string
+ *                     status:
+ *                       type: string
+ *                     challengeId:
+ *                       type: string
  *       400:
- *         description: Bad request - missing files or title, or max submissions limit reached
+ *         description: Bad request - missing files or title, or daily max submissions limit reached
  *       401:
  *         description: Unauthorized
  *       404:
@@ -897,11 +1184,19 @@ router.post('/:id/leave', authenticateToken, participantController.leaveChalleng
  *               properties:
  *                 success:
  *                   type: boolean
+ *                   example: true
  *                 data:
  *                   type: object
  *                   properties:
  *                     hasJoined:
  *                       type: boolean
+ *                       description: Whether the authenticated user has joined this challenge
+ *                       example: true
+ *                     status:
+ *                       type: string
+ *                       nullable: true
+ *                       enum: [active, withdrawn]
+ *                       description: Participation status if user has joined
  *       401:
  *         description: Unauthorized
  *       404:
@@ -925,6 +1220,35 @@ router.get('/:id/participation', authenticateToken, participantController.getPar
  *     responses:
  *       200:
  *         description: List of participants retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     participants:
+ *                       type: array
+ *                       description: List of challenge participants
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: integer
+ *                           userId:
+ *                             type: integer
+ *                           challengeId:
+ *                             type: string
+ *                           status:
+ *                             type: string
+ *                             enum: [active, withdrawn]
+ *                           joinedAt:
+ *                             type: string
+ *                             format: date-time
  *       404:
  *         description: Challenge not found
  */
@@ -962,23 +1286,84 @@ router.get('/:id/participants', participantController.getChallengeParticipants)
  *                   properties:
  *                     id:
  *                       type: string
+ *                       example: "my-challenge-2024"
  *                     name:
  *                       type: string
+ *                       example: "Machine Learning Competition"
  *                     description:
  *                       type: string
+ *                       example: "A competition to predict house prices"
  *                     problemType:
  *                       type: string
+ *                       nullable: true
+ *                       example: "regression"
+ *                     bannerImage:
+ *                       type: string
+ *                       nullable: true
+ *                     logo:
+ *                       type: string
+ *                       nullable: true
+ *                     tags:
+ *                       type: array
+ *                       items:
+ *                         type: string
+ *                       example: ["machine-learning", "regression"]
+ *                     participantsCount:
+ *                       type: integer
+ *                       example: 42
  *                     maxSubmissions:
  *                       type: integer
  *                       nullable: true
+ *                       example: 5
  *                     startDate:
  *                       type: string
+ *                       nullable: true
+ *                       format: date
+ *                       example: "2024-01-01"
  *                     endDate:
  *                       type: string
+ *                       nullable: true
+ *                       format: date
+ *                       example: "2024-12-31"
  *                     status:
  *                       type: string
+ *                       enum: [ongoing, upcoming, ended]
+ *                       example: "ongoing"
  *                     hasJoined:
  *                       type: boolean
+ *                       example: false
+ *                     createdBy:
+ *                       type: integer
+ *                       nullable: true
+ *                     createdAt:
+ *                       type: string
+ *                       format: date-time
+ *                       nullable: true
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *                       nullable: true
+ *                     leaderboard:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           rank:
+ *                             type: integer
+ *                           displayName:
+ *                             type: string
+ *                           avatarUrl:
+ *                             type: string
+ *                             nullable: true
+ *                     overviewContent:
+ *                       type: object
+ *                       nullable: true
+ *                     dataResources:
+ *                       type: object
+ *                       nullable: true
+ *                     rule:
+ *                       type: string
+ *                       nullable: true
  *       404:
  *         description: Challenge not found
  */
@@ -1021,19 +1406,41 @@ router.get('/:id', challengeController.getChallengeById)
  *               maxSubmissions:
  *                 type: integer
  *                 nullable: true
+ *                 description: Maximum number of submissions allowed per user per day. Null for unlimited.
+ *                 example: 5
  *               overviewContent:
  *                 type: object
+ *                 description: Challenge overview content (same structure as create endpoint)
  *               dataResources:
  *                 type: object
- *               rulesContent:
- *                 type: object
+ *                 description: Challenge data resources configuration
+ *               rule:
+ *                 type: string
+ *                 description: Challenge rules in HTML format
  *     responses:
  *       200:
  *         description: Challenge updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 statusCode:
+ *                   type: integer
+ *                   example: 200
+ *                 message:
+ *                   type: string
+ *                   example: "Challenge updated successfully"
+ *                 data:
+ *                   type: object
+ *                   description: Updated challenge object (same structure as GET /challenges/{id})
  *       400:
- *         description: Bad request
+ *         description: Bad request - invalid data or challenge is currently ongoing
  *       401:
- *         description: Unauthorized
+ *         description: Unauthorized - authentication required
  *       403:
  *         description: Forbidden - only challenge creator can update
  *       404:
@@ -1066,6 +1473,6 @@ router.put('/:id', authenticateToken, challengeController.updateChallenge)
  *       404:
  *         description: Challenge not found
  */
-router.delete('/:id', challengeController.deleteChallenge)
+router.delete('/:id', authenticateToken, challengeController.deleteChallenge)
 
 export default router

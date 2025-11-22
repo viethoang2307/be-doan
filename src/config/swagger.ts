@@ -24,75 +24,39 @@ const options: swaggerJsdoc.Options = {
       },
       {
         name: 'Challenges',
-        description: 'Challenge management endpoints'
+        description: 'Challenge management endpoints - Create, read, update, and delete challenges'
       },
       {
         name: 'Challenge Overview',
-        description: 'Challenge overview content endpoints'
+        description: 'Challenge overview content endpoints - Get challenge overview information'
       },
       {
         name: 'Challenge Data',
-        description: 'Challenge data resources endpoints'
+        description: 'Challenge data resources endpoints - Get dataset information and files'
       },
       {
         name: 'Challenge Discussion',
-        description: 'Challenge discussion and comments endpoints'
+        description: 'Challenge discussion and comments endpoints - Manage discussion topics and comments'
       },
       {
         name: 'Challenge Leaderboard',
-        description: 'Challenge leaderboard endpoints'
+        description: 'Challenge leaderboard endpoints - View rankings and scores'
       },
       {
         name: 'Challenge Rules',
-        description: 'Challenge rules endpoints'
+        description: 'Challenge rules endpoints - Get challenge rules and guidelines'
       },
       {
         name: 'Challenge Submissions',
-        description: 'Challenge submission endpoints'
+        description: 'Challenge submission endpoints - Submit and manage challenge submissions'
       },
       {
         name: 'Challenge Files',
-        description: 'Challenge file upload/download endpoints'
+        description: 'Challenge file upload/download endpoints - Manage challenge-related files'
       },
       {
         name: 'Challenge Participants',
-        description: 'Challenge participant management endpoints'
-      },
-      {
-        name: 'Challenges',
-        description: 'Challenge management endpoints'
-      },
-      {
-        name: 'Challenge Overview',
-        description: 'Challenge overview content endpoints'
-      },
-      {
-        name: 'Challenge Data',
-        description: 'Challenge data resources endpoints'
-      },
-      {
-        name: 'Challenge Discussion',
-        description: 'Challenge discussion and comments endpoints'
-      },
-      {
-        name: 'Challenge Leaderboard',
-        description: 'Challenge leaderboard endpoints'
-      },
-      {
-        name: 'Challenge Rules',
-        description: 'Challenge rules endpoints'
-      },
-      {
-        name: 'Challenge Submissions',
-        description: 'Challenge submission endpoints'
-      },
-      {
-        name: 'Challenge Files',
-        description: 'Challenge file upload/download endpoints'
-      },
-      {
-        name: 'Challenge Participants',
-        description: 'Challenge participant management endpoints'
+        description: 'Challenge participant management endpoints - Join, leave, and manage participation'
       }
     ],
     servers: [
