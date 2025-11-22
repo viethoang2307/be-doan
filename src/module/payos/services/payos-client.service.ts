@@ -7,6 +7,8 @@ import {
   ICancelPaymentResponse,
   ICreatePaymentLinkRequest,
   ICreatePaymentLinkResponse,
+  ICreatePayoutRequest,
+  ICreatePayoutResponse,
   IGetPaymentInfoRequest,
   IGetPaymentInfoResponse
 } from '../interfaces/payos-payment.interface'
@@ -204,6 +206,58 @@ export class PayOSClientService {
       }
     } else {
       console.error(`PayOS ${method} unexpected error:`, error)
+    }
+  }
+
+  /**
+   * Create payout (transfer money to bank account)
+   */
+  public async createPayout(request: ICreatePayoutRequest): Promise<ICreatePayoutResponse> {
+    try {
+      // Validate payout request
+      if (!request.amount || request.amount <= 0) {
+        throw new Error('Payout amount must be greater than 0')
+      }
+      if (!request.bankCode || request.bankCode.trim().length === 0) {
+        throw new Error('Bank code is required')
+      }
+      if (!request.accountNumber || request.accountNumber.trim().length === 0) {
+        throw new Error('Account number is required')
+      }
+      if (!request.accountName || request.accountName.trim().length === 0) {
+        throw new Error('Account name is required')
+      }
+
+      const requestData = {
+        amount: Math.round(request.amount), // Ensure integer
+        bankCode: request.bankCode.trim(),
+        accountNumber: request.accountNumber.trim(),
+        accountName: request.accountName.trim().toUpperCase(), // Ensure uppercase
+        description: (request.description || 'Withdrawal').substring(0, 100) // Limit description length
+      }
+
+      console.log('[PayOS] Creating payout:', {
+        ...requestData,
+        accountNumber: requestData.accountNumber.substring(0, 4) + '****' // Mask account number in logs
+      })
+
+      const response = await this.httpClient.post<ICreatePayoutResponse>('/v2/payouts', requestData)
+
+      console.log('[PayOS] Payout response:', {
+        code: response.data.code,
+        desc: response.data.desc,
+        transactionId: response.data.data?.id,
+        status: response.data.data?.status
+      })
+
+      if (response.data.code !== '00') {
+        throw new Error(`PayOS Payout error: ${response.data.desc}`)
+      }
+
+      return response.data
+    } catch (error) {
+      this.handlePayOSError(error, 'createPayout')
+      throw error
     }
   }
 

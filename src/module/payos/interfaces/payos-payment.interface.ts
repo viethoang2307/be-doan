@@ -92,3 +92,37 @@ export enum PaymentStatus {
   CANCELLED = 'CANCELLED',
   EXPIRED = 'EXPIRED'
 }
+
+// Payout Interfaces
+export interface ICreatePayoutRequest {
+  amount: number
+  bankCode: string
+  accountNumber: string
+  accountName: string
+  description?: string
+}
+
+export interface ICreatePayoutResponse {
+  code: string
+  desc: string
+  data: {
+    id: string
+    amount: number
+    bankCode: string
+    accountNumber: string
+    accountName: string
+    status: string
+    createdAt: string
+  }
+  signature: string
+}
+
+export interface IPayoutCallbackData {
+  id: string
+  amount: number
+  bankCode: string
+  accountNumber: string
+  status: string // SUCCESS, FAILED
+  failureReason?: string
+  completedAt: string
+}

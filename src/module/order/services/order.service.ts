@@ -1,5 +1,6 @@
 import { OrderEntity } from '@/models/entity/order.entity'
 import { PayOSClientService } from '@/module/payos/services/payos-client.service'
+import { WalletService } from '@/module/wallet/services/wallet.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { FILTER } from '@/utils/constants/Constant'
@@ -9,7 +10,10 @@ import { ICreateOrderRequest, IOrderFilter, IUpdateOrderRequest } from '../inter
 
 @injectable()
 export class OrderService {
-  constructor(@inject(PayOSClientService) private payosClient: PayOSClientService) {}
+  constructor(
+    @inject(PayOSClientService) private payosClient: PayOSClientService,
+    @inject(WalletService) private walletService: WalletService
+  ) {}
   /**
    * Create a new order
    */
@@ -298,6 +302,19 @@ export class OrderService {
           })
 
           await paymentLogRepository.save(paymentLog)
+        }
+
+        // Credit seller wallet automatically
+        try {
+          await this.walletService.creditWallet(order.seller_id, order.amount, order.id)
+          console.log('[Order Service] Seller wallet credited:', {
+            sellerId: order.seller_id,
+            amount: order.amount,
+            orderId: order.id
+          })
+        } catch (error) {
+          console.error('[Order Service] Error crediting seller wallet:', error)
+          // Don't fail the payment confirmation if wallet credit fails
         }
 
         return {
