@@ -10,15 +10,15 @@ import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
 import { IsNull } from 'typeorm'
 import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
-import { DatasetSchemaService } from './dataset-schema.service'
+import { GCSSignedUrlService } from './gcs-signed-url.service'
 
 export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 
 @injectable()
 export class DatasetService {
   constructor(
-    @inject(DatasetSchemaService)
-    private readonly datasetSchemaService: DatasetSchemaService
+    @inject(GCSSignedUrlService)
+    private readonly gcsSignedUrlService: GCSSignedUrlService
   ) {}
   /**
    * Create dataset with file upload (Transaction pattern)
@@ -112,49 +112,7 @@ export class DatasetService {
       await storageRepository.save(storageObjectsToCreate)
     }
 
-    // Step 6: Process CSV file and create schema (DataTable + DataColumns)
-    if (request.datasetFile) {
-      const originalName = request.datasetFile.originalname.toLowerCase()
-      const datasetFileUri = (request.datasetFile as any).gcsUri || (request.datasetFile as any).path
-
-      // Check if file is CSV
-      if (originalName.endsWith('.csv')) {
-        try {
-          // If file is uploaded to GCS, use the GCS URI directly
-          // The parseCSVSchema method supports both local paths and HTTP(S) URLs
-          if ((request.datasetFile as any).gcsUri) {
-            // For GCS files, we need to use the public URL or signed URL
-            // The datasetFileUri should be a valid HTTP(S) URL
-            const gcsUri = (request.datasetFile as any).gcsUri
-
-            // Check if it's a gs:// URI and convert to HTTPS URL if needed
-            if (gcsUri.startsWith('gs://')) {
-              // Extract bucket and path from gs://bucket/path
-              const match = gcsUri.match(/^gs:\/\/([^\/]+)\/(.+)$/)
-              if (match) {
-                const bucket = match[1]
-                const filePath = match[2]
-                const httpsUrl = `https://storage.googleapis.com/${bucket}/${filePath}`
-                await this.datasetSchemaService.processDatasetCSV(savedDataset, httpsUrl, datasetFileUri)
-              } else {
-                console.error('Invalid GCS URI format:', gcsUri)
-              }
-            } else if (gcsUri.startsWith('http://') || gcsUri.startsWith('https://')) {
-              // Already a valid HTTP(S) URL
-              await this.datasetSchemaService.processDatasetCSV(savedDataset, gcsUri, datasetFileUri)
-            }
-          } else {
-            // For local files (Cloudinary or local storage)
-            const localFilePath = (request.datasetFile as any).path
-            await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUri)
-          }
-        } catch (error) {
-          console.error('Failed to process CSV schema:', error)
-        }
-      }
-    }
-
-    // Step 7: Process tags - check if exists, create if not, then link to dataset
+    // Step 6: Process tags - check if exists, create if not, then link to dataset
     if (request.tags && request.tags.length > 0) {
       const tagEntities: TagEntity[] = []
 
@@ -192,7 +150,21 @@ export class DatasetService {
       relations: ['user', 'tags', 'storageObjects']
     })
 
-    return finalDataset || savedDataset
+    // Generate and log signed URL for testing
+    const datasetToReturn = finalDataset || savedDataset
+    const datasetFile = datasetToReturn.storageObjects?.find((obj) => obj.fileType === 'dataset')
+
+    if (datasetFile && datasetFile.uri) {
+      try {
+        const filename = datasetFile.originalName || datasetFile.filename || 'dataset-file'
+        const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(datasetFile.uri, filename, 1440)
+        console.log('\n✅ SIGNED URL:', signedUrl, '\n')
+      } catch (error) {
+        console.error('Failed to generate signed URL:', error)
+      }
+    }
+
+    return datasetToReturn
   }
 
   /**
@@ -418,5 +390,52 @@ export class DatasetService {
     const datasets = await queryBuilder.orderBy('dataset.createdAt', 'DESC').skip(skip).take(limit).getMany()
 
     return { datasets, total }
+  }
+
+  /**
+   * Generate download URL for a dataset file
+   * This should be called after verifying user has purchased/owns the dataset
+   * @param datasetId - The dataset ID
+   * @param userId - The user requesting download (for ownership verification)
+   * @returns Signed URL for downloading the file (valid for 24 hours)
+   */
+  public async generateDownloadUrl(datasetId: number, userId: number): Promise<string> {
+    // Get dataset with storage objects
+    const dataset = await datasetRepository.findOne({
+      where: { id: datasetId },
+      relations: ['storageObjects', 'user']
+    })
+
+    if (!dataset) {
+      throw new Error('Dataset not found')
+    }
+
+    // TODO: Add purchase verification logic here
+    // For now, we'll check if user owns the dataset or if it's free
+    const isFree = dataset.price === 0
+    const isOwner = dataset.user?.id === userId
+
+    if (!isFree && !isOwner) {
+      // TODO: Check if user has purchased this dataset
+      // const hasPurchased = await this.checkUserPurchase(userId, datasetId)
+      // if (!hasPurchased) {
+      throw new Error('You must purchase this dataset before downloading')
+      // }
+    }
+
+    // Find the dataset file (not thumbnail)
+    const datasetFile = dataset.storageObjects?.find((obj) => obj.fileType === 'dataset')
+
+    if (!datasetFile || !datasetFile.uri) {
+      throw new Error('Dataset file not found')
+    }
+
+    // Use original filename for download
+    const filename = datasetFile.originalName || datasetFile.filename || 'dataset-file'
+
+    // Generate signed URL with 24 hour expiration
+    const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(datasetFile.uri, filename, 1440)
+
+    return signedUrl
   }
 }

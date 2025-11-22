@@ -385,4 +385,48 @@ router.put('/api/datasets/:id', authenticateToken, datasetController.updateDatas
  */
 router.delete('/api/datasets/:id', authenticateToken, datasetController.deleteDataset)
 
+/**
+ * @swagger
+ * /api/datasets/{id}/download:
+ *   get:
+ *     summary: Get download URL for a dataset file
+ *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
+ *     description: Generate a signed URL for downloading the dataset file. The URL is valid for 24 hours. User must own the dataset or have purchased it (for paid datasets).
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Dataset ID
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Download URL generated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     downloadUrl:
+ *                       type: string
+ *                       description: Signed URL for downloading the file (valid for 24 hours)
+ *                       example: "https://storage.googleapis.com/bucket/file.csv?X-Goog-Signature=..."
+ *                 message:
+ *                   type: string
+ *                   example: "Download URL generated successfully"
+ *       400:
+ *         description: Bad request - user must purchase dataset or dataset file not found
+ *       401:
+ *         description: Unauthorized - token required
+ *       404:
+ *         description: Dataset not found
+ */
+router.get('/api/datasets/:id/download', authenticateToken, datasetController.getDownloadUrl)
+
 export default router

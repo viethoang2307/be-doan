@@ -1,7 +1,7 @@
 import { buildResponse, createMetadata } from '@/exceptions/api'
 import { except } from '@/exceptions/index'
-import { DatasetService, ICreateDatasetRequest } from '@/module/dataset/services/dataset.service'
 import { IDatasetFilter } from '@/module/dataset/interfaces/dataset.interface'
+import { DatasetService, ICreateDatasetRequest } from '@/module/dataset/services/dataset.service'
 import { FILTER } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
@@ -36,7 +36,10 @@ export class DatasetController {
           tags = body.tags
         } else if (typeof body.tags === 'string') {
           // Support comma-separated string
-          tags = body.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag.length > 0)
+          tags = body.tags
+            .split(',')
+            .map((tag: string) => tag.trim())
+            .filter((tag: string) => tag.length > 0)
         }
       }
 
@@ -178,12 +181,14 @@ export class DatasetController {
       // Parse tagIds (can be array or single value, comma-separated string)
       if (req.query.tagIds) {
         if (Array.isArray(req.query.tagIds)) {
-          filter.tagIds = (req.query.tagIds as string[]).map(id => Number.parseInt(id, 10)).filter(id => !Number.isNaN(id))
+          filter.tagIds = (req.query.tagIds as string[])
+            .map((id) => Number.parseInt(id, 10))
+            .filter((id) => !Number.isNaN(id))
         } else {
           const tagIdsStr = req.query.tagIds as string
           // Support comma-separated string or single value
-          const tagIdsArray = tagIdsStr.split(',').map(id => id.trim())
-          filter.tagIds = tagIdsArray.map(id => Number.parseInt(id, 10)).filter(id => !Number.isNaN(id))
+          const tagIdsArray = tagIdsStr.split(',').map((id) => id.trim())
+          filter.tagIds = tagIdsArray.map((id) => Number.parseInt(id, 10)).filter((id) => !Number.isNaN(id))
         }
       }
 
@@ -282,5 +287,29 @@ export class DatasetController {
       throw new Error(`${field} must be a positive number`)
     }
     return parsed
+  }
+
+  public getDownloadUrl = async (req: Request, res: Response) => {
+    try {
+      const id = Number.parseInt(req.params.id)
+      if (!id || Number.isNaN(id)) {
+        throw new Error('Dataset ID is required and must be a valid number')
+      }
+
+      const user = (req as any).user
+      if (!user || !user.id) {
+        throw new Error('User authentication required')
+      }
+
+      const downloadUrl = await this.datasetService.generateDownloadUrl(id, user.id)
+
+      buildResponse(res, {
+        data: { downloadUrl },
+        message: 'Download URL generated successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to generate download URL'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
   }
 }
