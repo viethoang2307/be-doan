@@ -1,0 +1,12 @@
+id,customer_name,email,amount,order_date,status
+3,Bob wilson,bob@example.com,150.75,2024-01-17,COMPLETED
+1,John doe,john@example.com,100.50,2024-01-15,COMPLETED
+6,John doe,john@example.com,100.50,2024-01-15,COMPLETED
+8,"",empty@example.com,50.00,2024-01-20,CANCELLED
+10,Frank lee,frank@example.com,250.00,2024-01-21,COMPLETED
+14,Henry zhang,henry@example.com,500.00,2024-01-23,COMPLETED
+5,Alice brown,alice@example.com,300.00,2024-01-18,COMPLETED
+11,John doe,john@example.com,100.50,2024-01-15,COMPLETED
+15,Ivy chen,ivy@example.com,125.00,2024-01-24,PENDING
+2,Jane smith,jane@example.com,200.00,2024-01-16,PENDING
+12,Grace kim,grace@example.com,175.25,2024-01-22,PENDING
