@@ -246,6 +246,39 @@ export class OrderController {
     }
   }
 
+  /**
+   * Cancel order and PayOS payment link
+   */
+  public cancelOrder = async (req: Request, res: Response) => {
+    try {
+      const { orderId, cancellationReason } = req.body
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      if (!orderId) {
+        throw new Error('orderId is required')
+      }
+
+      const parsedOrderId = Number.parseInt(orderId, 10)
+      if (Number.isNaN(parsedOrderId)) {
+        throw new Error('orderId must be a valid number')
+      }
+
+      const result = await this.orderService.cancelOrder(parsedOrderId, user.id, cancellationReason)
+
+      buildResponse(res, {
+        data: result,
+        message: 'Order cancelled successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to cancel order'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
   private parsePositiveInteger(value: string | undefined, fieldName: string, defaultValue: number): number {
     if (!value) {
       return defaultValue

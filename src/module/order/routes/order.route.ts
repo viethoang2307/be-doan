@@ -314,6 +314,66 @@ router.put('/api/orders/update', authenticateToken, orderController.updateOrder)
 
 /**
  * @swagger
+ * /api/orders/cancel:
+ *   post:
+ *     summary: Cancel order and PayOS payment link
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: Cancel an order and its PayOS payment link. Only buyer or seller can cancel. Cannot cancel paid orders.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - orderId
+ *             properties:
+ *               orderId:
+ *                 type: integer
+ *                 description: Order ID to cancel
+ *                 example: 123
+ *               cancellationReason:
+ *                 type: string
+ *                 description: Reason for cancellation (optional)
+ *                 example: "Changed my mind"
+ *     responses:
+ *       200:
+ *         description: Order cancelled successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     orderId:
+ *                       type: integer
+ *                       example: 123
+ *                     status:
+ *                       type: string
+ *                       example: "CANCELLED"
+ *                     cancelled:
+ *                       type: boolean
+ *                       example: true
+ *                 message:
+ *                   type: string
+ *                   example: "Order cancelled successfully"
+ *       400:
+ *         description: Bad request - cannot cancel paid order
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - user does not have permission
+ *       404:
+ *         description: Order not found
+ */
+router.post('/api/orders/cancel', authenticateToken, orderController.cancelOrder)
+
+/**
+ * @swagger
  * /api/orders/webhook:
  *   post:
  *     summary: PayOS webhook endpoint for payment notifications

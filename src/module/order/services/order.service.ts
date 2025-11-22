@@ -319,4 +319,66 @@ export class OrderService {
       throw new Error('Failed to check payment status from PayOS')
     }
   }
+
+  /**
+   * Cancel order and PayOS payment link
+   */
+  public async cancelOrder(
+    orderId: number,
+    userId: number,
+    cancellationReason?: string
+  ): Promise<{
+    orderId: number
+    status: string
+    cancelled: boolean
+  }> {
+    // Get order
+    const order = await orderRepository.findOne({
+      where: { id: orderId },
+      relations: ['buyer', 'seller']
+    })
+
+    if (!order) {
+      throw new Error('Order not found')
+    }
+
+    // Check if user is buyer or seller
+    if (order.buyer_id !== userId && order.seller_id !== userId) {
+      throw new Error('You do not have permission to cancel this order')
+    }
+
+    // Check if order can be cancelled
+    if (order.status === 'PAID') {
+      throw new Error('Cannot cancel a paid order')
+    }
+
+    if (order.status === 'CANCELLED') {
+      throw new Error('Order is already cancelled')
+    }
+
+    // Cancel PayOS payment link if exists
+    if (order.order_code) {
+      try {
+        await this.payosClient.cancelPayment({
+          orderCode: order.order_code,
+          cancellationReason: cancellationReason || 'User cancelled order'
+        })
+        console.log('[Order Service] PayOS payment cancelled:', order.order_code)
+      } catch (error) {
+        console.error('[Order Service] Error cancelling PayOS payment:', error)
+        // Continue to cancel order even if PayOS cancellation fails
+      }
+    }
+
+    // Update order status
+    order.status = 'CANCELLED'
+    order.payment_time = new Date()
+    await orderRepository.save(order)
+
+    return {
+      orderId: order.id,
+      status: 'CANCELLED',
+      cancelled: true
+    }
+  }
 }
