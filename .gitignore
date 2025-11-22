@@ -9,8 +9,8 @@ __pycache__/
 .kiro
 # Google 
 Cloud Service Account Keys
-gcs-service-account-key.json
-*-service-account-key.json
+# gcs-service-account-key.json
+# *-service-account-key.json
 *.json.key
-src/gcs/*.json
-src/gcs/gcs-service-account-key.json
+# src/gcs/*.json
+# src/gcs/gcs-service-account-key.json
