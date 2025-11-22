@@ -5,4 +5,5 @@ export interface IPayOSConfig {
   baseUrl: string
   sandboxMode: boolean
   webhookUrl: string
+  payoutCallbackUrl: string
 }

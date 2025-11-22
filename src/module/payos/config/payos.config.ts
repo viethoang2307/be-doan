@@ -17,7 +17,8 @@ class PayOSConfiguration {
       checksumKey: process.env.PAYOS_CHECKSUM_KEY || '',
       baseUrl: process.env.PAYOS_BASE_URL || 'https://api-merchant.payos.vn',
       sandboxMode,
-      webhookUrl: process.env.PAYOS_WEBHOOK_URL || ''
+      webhookUrl: process.env.PAYOS_WEBHOOK_URL || '',
+      payoutCallbackUrl: process.env.PAYOS_PAYOUT_CALLBACK_URL || ''
     }
   }
 
@@ -64,6 +65,10 @@ class PayOSConfiguration {
 
   public getWebhookUrl(): string {
     return this.config.webhookUrl
+  }
+
+  public getPayoutCallbackUrl(): string {
+    return this.config.payoutCallbackUrl
   }
 }
 

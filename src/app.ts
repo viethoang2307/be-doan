@@ -12,9 +12,10 @@ import itemRoutes from '@/module/challenges/routes/itemRoutes'
 import datasetRoutes from '@/module/dataset/routes/dataset.route'
 import orderRoutes from '@/module/order/routes/order.route'
 import reviewRoutes from '@/module/review/routes/review.route'
-import wishlistRoutes from '@/module/wishlist/routes/wishlist.route'
 import tagRoutes from '@/module/tag/routes/tag.route'
 import userRoutes from '@/module/users/routes/userRoutes'
+import walletRoutes from '@/module/wallet/routes/wallet.route'
+import wishlistRoutes from '@/module/wishlist/routes/wishlist.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
@@ -44,6 +45,7 @@ app.use('', orderRoutes)
 app.use('', reviewRoutes)
 app.use('', wishlistRoutes)
 app.use('', tagRoutes)
+app.use('', walletRoutes)
 app.use('/api/v1/challenges', challengeRoutes)
 app.use('/items', itemRoutes)
 // Error middleware

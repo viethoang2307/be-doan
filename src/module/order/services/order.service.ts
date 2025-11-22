@@ -1,5 +1,6 @@
 import { OrderEntity } from '@/models/entity/order.entity'
 import { PayOSClientService } from '@/module/payos/services/payos-client.service'
+import { WalletService } from '@/module/wallet/services/wallet.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { FILTER } from '@/utils/constants/Constant'
@@ -9,7 +10,10 @@ import { ICreateOrderRequest, IOrderFilter, IUpdateOrderRequest } from '../inter
 
 @injectable()
 export class OrderService {
-  constructor(@inject(PayOSClientService) private payosClient: PayOSClientService) {}
+  constructor(
+    @inject(PayOSClientService) private payosClient: PayOSClientService,
+    @inject(WalletService) private walletService: WalletService
+  ) {}
   /**
    * Create a new order
    */
@@ -300,6 +304,19 @@ export class OrderService {
           await paymentLogRepository.save(paymentLog)
         }
 
+        // Credit seller wallet automatically
+        try {
+          await this.walletService.creditWallet(order.seller_id, order.amount, order.id)
+          console.log('[Order Service] Seller wallet credited:', {
+            sellerId: order.seller_id,
+            amount: order.amount,
+            orderId: order.id
+          })
+        } catch (error) {
+          console.error('[Order Service] Error crediting seller wallet:', error)
+          // Don't fail the payment confirmation if wallet credit fails
+        }
+
         return {
           orderId: order.id,
           status: 'PAID',
@@ -317,6 +334,68 @@ export class OrderService {
     } catch (error) {
       console.error('[Order Service] Error checking payment status:', error)
       throw new Error('Failed to check payment status from PayOS')
+    }
+  }
+
+  /**
+   * Cancel order and PayOS payment link
+   */
+  public async cancelOrder(
+    orderId: number,
+    userId: number,
+    cancellationReason?: string
+  ): Promise<{
+    orderId: number
+    status: string
+    cancelled: boolean
+  }> {
+    // Get order
+    const order = await orderRepository.findOne({
+      where: { id: orderId },
+      relations: ['buyer', 'seller']
+    })
+
+    if (!order) {
+      throw new Error('Order not found')
+    }
+
+    // Check if user is buyer or seller
+    if (order.buyer_id !== userId && order.seller_id !== userId) {
+      throw new Error('You do not have permission to cancel this order')
+    }
+
+    // Check if order can be cancelled
+    if (order.status === 'PAID') {
+      throw new Error('Cannot cancel a paid order')
+    }
+
+    if (order.status === 'CANCELLED') {
+      throw new Error('Order is already cancelled')
+    }
+
+    // Cancel PayOS payment link if exists
+    if (order.order_code) {
+      try {
+        await this.payosClient.cancelPayment({
+          orderCode: order.order_code,
+          cancellationReason: cancellationReason || 'User cancelled order'
+        })
+        console.log('[Order Service] PayOS payment cancelled:', order.order_code)
+      } catch (error) {
+        console.error('[Order Service] Error cancelling PayOS payment:', error)
+        // Continue to cancel order even if PayOS cancellation fails
+      }
+    }
+
+    // Update order status
+    order.status = 'CANCELLED'
+    order.payment_time = new Date()
+    await orderRepository.save(order)
+
+    return {
+      orderId: order.id,
+      status: 'CANCELLED',
+      cancelled: true
     }
   }
 }

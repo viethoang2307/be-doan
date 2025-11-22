@@ -1,16 +1,18 @@
-import { Column, Entity, JoinTable, ManyToMany, OneToMany, PrimaryGeneratedColumn } from 'typeorm'
+import { BankAccountEntity } from '@/models/entity/bank-account.entity'
+import { Column, Entity, JoinTable, ManyToMany, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm'
 import { BaseEntity } from '../base.entity'
 import { ApiKeyEntity } from './apiKey.entity'
-import { DataCardEntity } from './dataCard.entity'
-import { OrgMemberEntity } from './orgMember.entity'
-import { UserRoleEntity } from './userRole.entity'
 import { BankInfoEntity } from './bankInfo.entity'
+import { DataCardEntity } from './dataCard.entity'
 import { DatasetEntity } from './dataset.entity'
-import { ReviewEntity } from './review.entity'
+import { FollowerEntity } from './follower.entity'
 import { NotificationEntity } from './notification.entity'
 import { OrderEntity } from './order.entity'
-import { FollowerEntity } from './follower.entity'
-
+import { OrgMemberEntity } from './orgMember.entity'
+import { ReviewEntity } from './review.entity'
+import { UserRoleEntity } from './userRole.entity'
+import { WalletEntity } from './wallet.entity'
+import { WithdrawalEntity } from './withdrawal.entity'
 @Entity('users')
 export class UserEntity extends BaseEntity {
   @PrimaryGeneratedColumn()
@@ -71,8 +73,17 @@ export class UserEntity extends BaseEntity {
   dataset_downloads: DatasetEntity[]
 
   @OneToMany(() => FollowerEntity, (f) => f.user)
-  followers: FollowerEntity[] 
+  followers: FollowerEntity[]
 
   @OneToMany(() => FollowerEntity, (f) => f.follower)
-  following: FollowerEntity[] 
+  following: FollowerEntity[]
+
+  @OneToOne(() => WalletEntity, (wallet) => wallet.user)
+  wallet: WalletEntity
+
+  @OneToMany(() => WithdrawalEntity, (withdrawal) => withdrawal.user)
+  withdrawals: WithdrawalEntity[]
+
+  @OneToMany(() => BankAccountEntity, (bankAccount) => bankAccount.user)
+  bankAccounts: BankAccountEntity[]
 }
