@@ -3,9 +3,6 @@
  */
 export interface ICreateOrderRequest {
   datasetId: number
-  paymentMethod?: string
-  transferNote?: string
-  qrContent?: string
   user: any // Authenticated user (buyer)
 }
 
@@ -13,11 +10,7 @@ export interface ICreateOrderRequest {
  * Update order request interface
  */
 export interface IUpdateOrderRequest {
-  status?: string // PENDING, PAID, CANCELLED, etc.
-  paymentMethod?: string
-  transferNote?: string
-  qrContent?: string
-  paymentTime?: Date
+  status: string // PENDING_PAYMENT, PAID, FAILED, CANCELLED
 }
 
 /**
@@ -31,4 +24,3 @@ export interface IOrderFilter {
   page?: number
   limit?: number
 }
-

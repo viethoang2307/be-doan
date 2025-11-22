@@ -8,8 +8,8 @@ import { userRepository } from '@/repository/userRepo/user.repository'
 import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
-import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
 import { IsNull } from 'typeorm'
+import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
 import { DatasetSchemaService } from './dataset-schema.service'
 
 export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
@@ -113,9 +113,6 @@ export class DatasetService {
     }
 
     // Step 6: Process CSV file and create schema (DataTable + DataColumns)
-    // Note: CSV processing from GCS requires downloading the file first
-    // This is skipped for now as it requires additional implementation
-    // TODO: Implement CSV schema processing for GCS files
     if (request.datasetFile) {
       const originalName = request.datasetFile.originalname.toLowerCase()
       const datasetFileUri = (request.datasetFile as any).gcsUri || (request.datasetFile as any).path
@@ -123,16 +120,37 @@ export class DatasetService {
       // Check if file is CSV
       if (originalName.endsWith('.csv')) {
         try {
-          const localFilePath = (request.datasetFile as any).path
-          await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUri)
+          // If file is uploaded to GCS, use the GCS URI directly
+          // The parseCSVSchema method supports both local paths and HTTP(S) URLs
+          if ((request.datasetFile as any).gcsUri) {
+            // For GCS files, we need to use the public URL or signed URL
+            // The datasetFileUri should be a valid HTTP(S) URL
+            const gcsUri = (request.datasetFile as any).gcsUri
+
+            // Check if it's a gs:// URI and convert to HTTPS URL if needed
+            if (gcsUri.startsWith('gs://')) {
+              // Extract bucket and path from gs://bucket/path
+              const match = gcsUri.match(/^gs:\/\/([^\/]+)\/(.+)$/)
+              if (match) {
+                const bucket = match[1]
+                const filePath = match[2]
+                const httpsUrl = `https://storage.googleapis.com/${bucket}/${filePath}`
+                await this.datasetSchemaService.processDatasetCSV(savedDataset, httpsUrl, datasetFileUri)
+              } else {
+                console.error('Invalid GCS URI format:', gcsUri)
+              }
+            } else if (gcsUri.startsWith('http://') || gcsUri.startsWith('https://')) {
+              // Already a valid HTTP(S) URL
+              await this.datasetSchemaService.processDatasetCSV(savedDataset, gcsUri, datasetFileUri)
+            }
+          } else {
+            // For local files (Cloudinary or local storage)
+            const localFilePath = (request.datasetFile as any).path
+            await this.datasetSchemaService.processDatasetCSV(savedDataset, localFilePath, datasetFileUri)
+          }
         } catch (error) {
-         
           console.error('Failed to process CSV schema:', error)
-          
         }
-        console.log(`CSV file uploaded: ${datasetFileUri}`)
-        console.log('CSV schema processing for GCS files is not yet implemented')
-        // Future: Download from GCS, process, then delete temp file
       }
     }
 
@@ -270,19 +288,14 @@ export class DatasetService {
       throw new Error('Dataset not found')
     }
 
-  
     const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
     await storageRepository.delete({ dataset: { id } })
 
-    
     await datasetRepository.softDelete(id)
     return true
   }
 
-
-  public async filterDatasets(
-    filter: IDatasetFilter
-  ): Promise<{ datasets: DatasetEntity[]; total: number }> {
+  public async filterDatasets(filter: IDatasetFilter): Promise<{ datasets: DatasetEntity[]; total: number }> {
     const page = filter.page || FILTER.FILTER.PAGE
     const limit = filter.limit || FILTER.FILTER.LIMIT
     const skip = (page - 1) * limit
@@ -298,7 +311,6 @@ export class DatasetService {
       .where('dataset.deletedAt IS NULL')
       .andWhere('dataset.visibility = :visibility', { visibility: 'public' })
 
-    
     if (filter.format && filter.format.length > 0) {
       queryBuilder.andWhere(
         `EXISTS (
@@ -314,7 +326,6 @@ export class DatasetService {
       )
     }
 
- 
     if (filter.time && filter.time !== 'all') {
       const now = new Date()
       let startDate: Date
@@ -342,7 +353,6 @@ export class DatasetService {
       queryBuilder.andWhere('dataset.createdAt >= :startDate', { startDate })
     }
 
-
     if (filter.minPrice !== undefined && filter.minPrice !== null) {
       queryBuilder.andWhere('dataset.price >= :minPrice', { minPrice: filter.minPrice })
     }
@@ -359,7 +369,6 @@ export class DatasetService {
       )
     }
 
-   
     if (filter.type) {
       if (filter.type === 'free') {
         queryBuilder.andWhere('dataset.price = 0')
@@ -368,7 +377,6 @@ export class DatasetService {
       }
     }
 
- 
     if (filter.minSize !== undefined || filter.maxSize !== undefined) {
       if (filter.minSize !== undefined) {
         queryBuilder.andWhere(
@@ -379,7 +387,7 @@ export class DatasetService {
           { minSizeMB: filter.minSize }
         )
       }
-      
+
       if (filter.maxSize !== undefined) {
         queryBuilder.andWhere(
           `(SELECT COALESCE(SUM(COALESCE(so3.size, so3."byteSize", 0)), 0) / 1048576.0 
@@ -407,11 +415,7 @@ export class DatasetService {
     const total = await queryBuilder.getCount()
 
     // Apply pagination and ordering
-    const datasets = await queryBuilder
-      .orderBy('dataset.createdAt', 'DESC')
-      .skip(skip)
-      .take(limit)
-      .getMany()
+    const datasets = await queryBuilder.orderBy('dataset.createdAt', 'DESC').skip(skip).take(limit).getMany()
 
     return { datasets, total }
   }

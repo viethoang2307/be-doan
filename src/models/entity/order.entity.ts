@@ -1,55 +1,61 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
-import { UserEntity } from "./user.entity";
-import { DatasetEntity } from "./dataset.entity";
-import { PaymentLogEntity } from "./paymentLog.entity";
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm'
+import { DatasetEntity } from './dataset.entity'
+import { PaymentLogEntity } from './paymentLog.entity'
+import { UserEntity } from './user.entity'
 
 @Entity('orders')
 export class OrderEntity {
-    @PrimaryGeneratedColumn()
-    id: number;
+  @PrimaryGeneratedColumn()
+  id: number
 
-    @Column({ type: 'int' })
-    buyer_id: number;
+  @Column({ type: 'int' })
+  buyer_id: number
 
-    @Column({ type: 'int' })
-    seller_id: number;
+  @Column({ type: 'int' })
+  seller_id: number
 
-    @Column({ type: 'int' })
-    dataset_id: number;
+  @Column({ type: 'int' })
+  dataset_id: number
 
-    @Column({ type: 'float' })
-    amount: number;
+  @Column({ type: 'float' })
+  amount: number
 
-    @Column({ type: 'varchar', length: 50 })
-    status: string;
+  @Column({ type: 'varchar', length: 50 })
+  status: string // PENDING_PAYMENT, PAID, FAILED
 
-    @Column({ type: 'varchar', length: 50 })
-    transfer_note: string;
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  order_code: string // Unique code for PayOS
 
-    @Column({type: 'text'})
-    qr_content: string;
+  @Column({ type: 'text', nullable: true })
+  payment_link: string // PayOS payment link
 
-    @Column({ type: 'varchar', length: 255 })
-    payment_method: string;
+  @Column({ type: 'varchar', length: 50 })
+  transfer_note: string
 
-    @CreateDateColumn()
-    created_at: Date;
+  @Column({ type: 'text' })
+  qr_content: string
 
-    @Column({nullable: true})
-    payment_time: Date;
+  @Column({ type: 'varchar', length: 255 })
+  payment_method: string
 
-    @ManyToOne(() => UserEntity, (u) => u.orders)
-    @JoinColumn({ name: 'buyer_id' })
-    buyer: UserEntity;
+  @CreateDateColumn()
+  created_at: Date
 
-    @ManyToOne(() => UserEntity, (u) => u.sales)
-    @JoinColumn({ name: 'seller_id' })
-    seller: UserEntity;
+  @Column({ nullable: true })
+  payment_time: Date
 
-    @ManyToOne(() => DatasetEntity, (d) => d.orders)
-    @JoinColumn({ name: 'dataset_id' })
-    dataset: DatasetEntity;
+  @ManyToOne(() => UserEntity, (u) => u.orders)
+  @JoinColumn({ name: 'buyer_id' })
+  buyer: UserEntity
 
-    @OneToMany(() => PaymentLogEntity, (p) => p.order)
-    payment_logs: PaymentLogEntity[];
+  @ManyToOne(() => UserEntity, (u) => u.sales)
+  @JoinColumn({ name: 'seller_id' })
+  seller: UserEntity
+
+  @ManyToOne(() => DatasetEntity, (d) => d.orders)
+  @JoinColumn({ name: 'dataset_id' })
+  dataset: DatasetEntity
+
+  @OneToMany(() => PaymentLogEntity, (p) => p.order)
+  payment_logs: PaymentLogEntity[]
 }

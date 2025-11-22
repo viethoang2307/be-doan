@@ -1,6 +1,6 @@
+import dotenv from 'dotenv'
 import 'reflect-metadata'
 import { DataSource } from 'typeorm'
-import dotenv from 'dotenv'
 
 dotenv.config()
 
@@ -12,7 +12,7 @@ export const AppDataSource = new DataSource({
   password: process.env.DB_PASSWORD || '123456',
   database: process.env.DB_NAME || 'doan',
 
-  synchronize: false, // Disabled - using manual schema management via ensureChallengeSchema
+  synchronize: true, // Disabled - using manual schema management via ensureChallengeSchema
   logging: false,
   entities: [__dirname + '/../models/entity/*.entity.{ts,js}'], // Đường dẫn tới các entity
   migrations: [],

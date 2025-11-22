@@ -132,9 +132,7 @@ export class UserController {
       }
 
       // Use current user's ID by default, or allow query param to get other user's followers
-      const userId = req.query.userId 
-        ? Number.parseInt(req.query.userId as string)
-        : currentUser.id
+      const userId = req.query.userId ? Number.parseInt(req.query.userId as string) : currentUser.id
 
       if (Number.isNaN(userId)) {
         return buildResponse(res, {
@@ -144,17 +142,35 @@ export class UserController {
         })
       }
 
-      const result = await this.userService.getFollowers(
-        userId,
-        req.query.page as string,
-        req.query.limit as string
-      )
+      const result = await this.userService.getFollowers(userId, req.query.page as string, req.query.limit as string)
       return buildResponse(res, result)
     } catch (error: any) {
       return buildResponse(res, {
         success: false,
         statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
         message: error?.message || 'Failed to get followers'
+      })
+    }
+  }
+
+  public getCurrentUser = async (req: Request, res: Response): Promise<any> => {
+    try {
+      const currentUser = (req as any).user
+      if (!currentUser || !currentUser.id) {
+        return buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'Authentication required'
+        })
+      }
+
+      const result = await this.userService.getUserById(currentUser.id)
+      return buildResponse(res, result)
+    } catch (error: any) {
+      return buildResponse(res, {
+        success: false,
+        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        message: error?.message || 'Failed to get current user'
       })
     }
   }
