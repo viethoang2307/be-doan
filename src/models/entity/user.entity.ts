@@ -1,16 +1,11 @@
 import { BankAccountEntity } from '@/models/entity/bank-account.entity'
 import { Column, Entity, JoinTable, ManyToMany, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm'
 import { BaseEntity } from '../base.entity'
-import { ApiKeyEntity } from './apiKey.entity'
-import { BankInfoEntity } from './bankInfo.entity'
-import { DataCardEntity } from './dataCard.entity'
 import { DatasetEntity } from './dataset.entity'
 import { FollowerEntity } from './follower.entity'
 import { NotificationEntity } from './notification.entity'
 import { OrderEntity } from './order.entity'
-import { OrgMemberEntity } from './orgMember.entity'
 import { ReviewEntity } from './review.entity'
-import { UserRoleEntity } from './userRole.entity'
 import { WalletEntity } from './wallet.entity'
 import { WithdrawalEntity } from './withdrawal.entity'
 @Entity('users')
@@ -30,20 +25,8 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   avatar?: string | null
 
-  @OneToMany(() => OrgMemberEntity, (m) => m.user)
-  orgMembers: OrgMemberEntity[]
-
-  @OneToMany(() => ApiKeyEntity, (k) => k.createdBy)
-  apiKeys: ApiKeyEntity[]
-
-  @OneToMany(() => UserRoleEntity, (r) => r.user)
-  userRoles: UserRoleEntity[]
-
-  @OneToMany(() => DataCardEntity, (c) => c.createdBy)
-  dataCards: DataCardEntity[]
-
-  @OneToMany(() => BankInfoEntity, (b) => b.user)
-  bankInfos: BankInfoEntity[]
+  @Column({ type: 'int', default: 0 })
+  points: number
 
   @OneToMany(() => DatasetEntity, (d) => d.user)
   datasets: DatasetEntity[]

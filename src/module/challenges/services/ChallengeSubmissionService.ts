@@ -95,7 +95,8 @@ const toSubmissionItem = (submission: ChallengeSubmission): ChallengeSubmissionI
 export class ChallengeSubmissionService {
   public async listSubmissions(
     challengeId: string,
-    sortBy: 'recent' | 'oldest' | 'score_high' | 'score_low' = 'recent'
+    sortBy: 'recent' | 'oldest' | 'score_high' | 'score_low' = 'recent',
+    userId?: number
   ): Promise<ChallengeSubmissionItem[]> {
     const repository = getChallengeSubmissionRepository()
     try {
@@ -118,10 +119,20 @@ export class ChallengeSubmissionService {
           order = { createdAt: 'DESC' }
       }
 
-      const submissions = await repository.find({
+      // Fetch all submissions
+      const allSubmissions = await repository.find({
         where: { challengeId },
         order
       })
+
+      // Filter by userId if provided (extract userId from submissionId pattern: challengeId-sub-userId-timestamp)
+      let submissions = allSubmissions
+      if (userId !== undefined) {
+        submissions = allSubmissions.filter(sub => {
+          const match = sub.submissionId.match(/-sub-(\d+)-/)
+          return match && match[1] === String(userId)
+        })
+      }
 
       if (submissions.length) {
         const items = submissions.map(toSubmissionItem)
@@ -130,6 +141,11 @@ export class ChallengeSubmissionService {
           return this.sortByScore(items, sortBy === 'score_high')
         }
         return items
+      }
+
+      // Return empty array if filtering by user and no submissions found, otherwise return fallback
+      if (userId !== undefined) {
+        return []
       }
 
       return this.getFallback(challengeId, sortBy)

@@ -152,7 +152,19 @@ export class ChallengeDiscussionController {
   public upvoteDiscussionTopic = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id: challengeId, discussionId: topicId } = req.params
-      const topic = await this.discussionService.upvoteDiscussionTopic(challengeId, topicId)
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
+
+      if (!userId) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'Bạn cần đăng nhập để upvote'
+        })
+        return
+      }
+
+      const topic = await this.discussionService.upvoteDiscussionTopic(challengeId, topicId, userId)
 
       if (!topic) {
         buildResponse(res, {
@@ -170,9 +182,12 @@ export class ChallengeDiscussionController {
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to upvote discussion topic'
+      const statusCode = message.includes('đã upvote') || message.includes('cần đăng nhập') 
+        ? HTTP_STATUS.BAD_REQUEST 
+        : HTTP_STATUS.INTERNAL_SERVER_ERROR
       buildResponse(res, {
         success: false,
-        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        statusCode,
         message
       })
     }
@@ -247,6 +262,8 @@ export class ChallengeDiscussionController {
     try {
       const { id: challengeId, discussionId: topicId, commentId } = req.params
       const commentIdNum = parseInt(commentId, 10)
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
 
       if (isNaN(commentIdNum)) {
         buildResponse(res, {
@@ -257,7 +274,16 @@ export class ChallengeDiscussionController {
         return
       }
 
-      const comment = await this.discussionService.upvoteComment(challengeId, topicId, commentIdNum)
+      if (!userId) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'Bạn cần đăng nhập để upvote'
+        })
+        return
+      }
+
+      const comment = await this.discussionService.upvoteComment(challengeId, topicId, commentIdNum, userId)
 
       if (!comment) {
         buildResponse(res, {
@@ -278,9 +304,12 @@ export class ChallengeDiscussionController {
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to upvote comment'
+      const statusCode = message.includes('đã upvote') || message.includes('cần đăng nhập') 
+        ? HTTP_STATUS.BAD_REQUEST 
+        : HTTP_STATUS.INTERNAL_SERVER_ERROR
       buildResponse(res, {
         success: false,
-        statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        statusCode,
         message
       })
     }

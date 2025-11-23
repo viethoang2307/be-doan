@@ -2,7 +2,6 @@ import {
   Challenge,
   ChallengeDataResources,
   ChallengeOverviewContent,
-  ChallengeRulesContent,
   ChallengeStatus
 } from '@/models/entity/challenge.entity'
 import { ChallengeOverview } from '@/models/entity/challengeOverview.entity'
@@ -10,11 +9,11 @@ import {
   getChallengeRepository,
   getChallengeOverviewRepository,
   getChallengeDataRepository,
-  getChallengeRulesRepository,
   getChallengeEvaluationCriterionRepository,
   getChallengeDataFileRepository,
   getChallengeParticipantRepository
 } from '@/repository/challengeRepo/challenge.repository'
+import { ChallengeDataFileType } from '@/models/entity/challengeDataFile.entity'
 import { ParticipantStatus } from '@/models/entity/challengeParticipant.entity'
 import { AppDataSource } from '@/repository/data-source'
 
@@ -30,11 +29,10 @@ export interface CreateChallengeDto {
   endDate?: string
   maxSubmissions?: number | null
   status: ChallengeStatus
-  isFeatured?: boolean
   createdBy?: number
   overviewContent?: ChallengeOverviewContent
   dataResources?: ChallengeDataResources
-  rulesContent?: ChallengeRulesContent
+  rule?: string
 }
 
 export type ChallengeWithCount = Challenge & { participantsCount: number }
@@ -80,10 +78,9 @@ export class ChallengeService {
     const total = parseInt(countResult.count) || 0
 
     // Build main query with proper ordering
-    // Sort by: featured first, then by latest updated/created (newest first)
+    // Sort by: latest updated/created (newest first)
     queryBuilder = queryBuilder
-      .orderBy('challenge.isFeatured', 'DESC')
-      .addOrderBy('challenge.updatedAt', 'DESC', 'NULLS LAST')
+      .orderBy('challenge.updatedAt', 'DESC', 'NULLS LAST')
       .addOrderBy('challenge.createdAt', 'DESC', 'NULLS LAST')
       .addOrderBy('challenge.endDate', 'DESC', 'NULLS LAST')
 
@@ -126,11 +123,14 @@ export class ChallengeService {
   public async getChallengeById(id: string): Promise<ChallengeWithCount | null> {
     const repository = getChallengeRepository()
     const participantRepository = getChallengeParticipantRepository()
+    const overviewRepository = getChallengeOverviewRepository()
+    const criterionRepository = getChallengeEvaluationCriterionRepository()
+    const dataRepository = getChallengeDataRepository()
 
     // Use findOne with relations to ensure all fields are loaded
     const challenge = await repository.findOne({
       where: { id },
-      relations: ['leaderboard'],
+      relations: ['leaderboard', 'leaderboard.user'],
       order: {
         leaderboard: {
           rank: 'ASC'
@@ -140,6 +140,70 @@ export class ChallengeService {
 
     if (!challenge) {
       return null
+    }
+
+    // Load overview from separate table
+    const overview = await overviewRepository.findOne({ where: { challengeId: id } })
+    if (overview) {
+      // Load evaluation criteria
+      const criteria = await criterionRepository.find({
+        where: { challengeId: id },
+        order: { displayOrder: 'ASC' }
+      })
+      // Map overview to overviewContent format for backward compatibility
+      ;(challenge as any).overviewContent = {
+        summary: overview.summary,
+        overviewParagraphs: overview.overviewParagraphs,
+        descriptionParagraphs: overview.descriptionParagraphs,
+        awards: {
+          first: overview.firstAward,
+          second: overview.secondAward,
+          third: overview.thirdAward
+        },
+        startDate: overview.startDate
+      }
+    }
+
+    // Load data from separate table
+    const data = await dataRepository.findOne({ where: { challengeId: id } })
+    const dataFileRepository = getChallengeDataFileRepository()
+    
+    if (data) {
+      // Load files from challenge_data_file table
+      const dataFiles = await dataFileRepository.find({ 
+        where: { challengeId: id },
+        order: { createdAt: 'ASC' }
+      })
+      
+      // Group files by category (filter out null categories)
+      const trainingFiles = dataFiles
+        .filter(f => f.category === ChallengeDataFileType.TRAINING)
+        .map(f => ({
+          fileName: f.fileName,
+          filePath: f.filePath,
+          description: f.description || undefined
+        }))
+      
+      const testFile = dataFiles.find(f => f.category === ChallengeDataFileType.TEST)
+      const exampleSubmissionFile = dataFiles.find(f => f.category === ChallengeDataFileType.EXAMPLE_SUBMISSION)
+      
+      // Map data to dataResources format for backward compatibility
+      ;(challenge as any).dataResources = {
+        datasetDescription: data.datasetDescription,
+        dataFields: data.dataFields,
+        trainingFiles: trainingFiles.length > 0 ? trainingFiles : undefined,
+        testFiles: testFile ? {
+          fileName: testFile.fileName,
+          filePath: testFile.filePath,
+          description: testFile.description || undefined
+        } : undefined,
+        exampleSubmissionFiles: exampleSubmissionFile ? {
+          fileName: exampleSubmissionFile.fileName,
+          filePath: exampleSubmissionFile.filePath,
+          description: exampleSubmissionFile.description || undefined
+        } : undefined
+        // Note: expectedOutputFiles and scoringRowIndices are excluded from API response
+      }
     }
 
     // Calculate participant count
@@ -215,11 +279,8 @@ export class ChallengeService {
         endDate: dto.endDate,
         maxSubmissions: dto.maxSubmissions ?? null,
         status: dto.status,
-        isFeatured: dto.isFeatured ?? false,
         createdBy: dto.createdBy,
-        overviewContent: dto.overviewContent,
-        dataResources: dto.dataResources,
-        rulesContent: dto.rulesContent
+        rule: dto.rule
       })
 
       const savedChallenge = await challengeRepository.save(challenge)
@@ -227,13 +288,15 @@ export class ChallengeService {
       // Create overview record if overview content is provided
       if (dto.overviewContent) {
         const overviewRepository = manager.getRepository(ChallengeOverview)
+        const awards = dto.overviewContent.awards || { first: 0, second: 0, third: 0 }
         const overview = overviewRepository.create({
           challengeId: dto.id,
           summary: dto.overviewContent.summary || '',
           overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
           descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
-          awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
-          prizePool: dto.overviewContent.prizePool || null,
+          firstAward: awards.first,
+          secondAward: awards.second,
+          thirdAward: awards.third,
           startDate: dto.overviewContent.startDate || null,
           maxSubmissions: dto.maxSubmissions ?? null
         })
@@ -263,25 +326,11 @@ export class ChallengeService {
         const data = dataRepository.create({
           challengeId: dto.id,
           datasetDescription: dto.dataResources.datasetDescription || '',
-          dataFields: dto.dataResources.dataFields || [],
-          dataExplorerFiles: dto.dataResources.dataExplorerFiles || [],
-          summary: dto.dataResources.summary || [],
-          metadata: dto.dataResources.metadata || [],
-          banner: dto.dataResources.banner || null,
-          actions: dto.dataResources.actions || null
+          dataFields: dto.dataResources.dataFields || []
         })
         await manager.save(data)
       }
 
-      // Create rules record if rules content is provided
-      if (dto.rulesContent) {
-        const rulesRepository = getChallengeRulesRepository()
-        const rules = rulesRepository.create({
-          challengeId: dto.id,
-          description: dto.rulesContent.description || ''
-        })
-        await manager.save(rules)
-      }
 
       return savedChallenge
     })
@@ -310,10 +359,7 @@ export class ChallengeService {
         endDate: dto.endDate,
         maxSubmissions: dto.maxSubmissions ?? null,
         status: dto.status,
-        isFeatured: dto.isFeatured ?? false,
-        overviewContent: dto.overviewContent,
-        dataResources: dto.dataResources,
-        rulesContent: dto.rulesContent
+        rule: dto.rule
       })
 
       const updatedChallenge = await challengeRepository.findOne({ where: { id } })
@@ -326,13 +372,15 @@ export class ChallengeService {
         const overviewRepository = manager.getRepository(ChallengeOverview)
         const existingOverview = await overviewRepository.findOne({ where: { challengeId: id } })
         
+        const awards = dto.overviewContent.awards || { first: 0, second: 0, third: 0 }
         if (existingOverview) {
           await overviewRepository.update(existingOverview.challengeId, {
             summary: dto.overviewContent.summary || '',
             overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
             descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
-            awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
-            prizePool: dto.overviewContent.prizePool || null,
+            firstAward: awards.first,
+            secondAward: awards.second,
+            thirdAward: awards.third,
             startDate: dto.overviewContent.startDate || null,
             maxSubmissions: dto.maxSubmissions ?? null
           })
@@ -342,8 +390,9 @@ export class ChallengeService {
             summary: dto.overviewContent.summary || '',
             overviewParagraphs: dto.overviewContent.overviewParagraphs || '',
             descriptionParagraphs: dto.overviewContent.descriptionParagraphs || '',
-            awards: dto.overviewContent.awards || { first: 0, second: 0, third: 0 },
-            prizePool: dto.overviewContent.prizePool || null,
+            firstAward: awards.first,
+            secondAward: awards.second,
+            thirdAward: awards.third,
             startDate: dto.overviewContent.startDate || null,
             maxSubmissions: dto.maxSubmissions ?? null
           })
@@ -379,12 +428,7 @@ export class ChallengeService {
         if (existingData) {
           await dataRepository.update(existingData.challengeId, {
             datasetDescription: dto.dataResources.datasetDescription || '',
-            dataFields: dto.dataResources.dataFields || [],
-            dataExplorerFiles: dto.dataResources.dataExplorerFiles || [],
-            summary: dto.dataResources.summary || [],
-            metadata: dto.dataResources.metadata || [],
-            banner: dto.dataResources.banner || null,
-            actions: dto.dataResources.actions || null
+            dataFields: dto.dataResources.dataFields || []
             // Note: trainingFiles, testFiles, exampleSubmissionFiles, expectedOutputFiles
             // are managed separately through file uploads, not through the DTO
           })
@@ -392,38 +436,12 @@ export class ChallengeService {
           const data = dataRepository.create({
             challengeId: id,
             datasetDescription: dto.dataResources.datasetDescription || '',
-            dataFields: dto.dataResources.dataFields || [],
-            dataExplorerFiles: dto.dataResources.dataExplorerFiles || [],
-            summary: dto.dataResources.summary || [],
-            metadata: dto.dataResources.metadata || [],
-            banner: dto.dataResources.banner || null,
-            actions: dto.dataResources.actions || null,
-            trainingFiles: [],
-            testFiles: null,
-            exampleSubmissionFiles: null,
-            expectedOutputFiles: null
+            dataFields: dto.dataResources.dataFields || []
           })
           await manager.save(data)
         }
       }
 
-      // Update rules record if rules content is provided
-      if (dto.rulesContent) {
-        const rulesRepository = getChallengeRulesRepository()
-        const existingRules = await rulesRepository.findOne({ where: { challengeId: id } })
-        
-        if (existingRules) {
-          await rulesRepository.update(existingRules.challengeId, {
-            description: dto.rulesContent.description || ''
-          })
-        } else {
-          const rules = rulesRepository.create({
-            challengeId: id,
-            description: dto.rulesContent.description || ''
-          })
-          await manager.save(rules)
-        }
-      }
 
       return updatedChallenge
     })

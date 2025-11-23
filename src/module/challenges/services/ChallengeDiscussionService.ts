@@ -1,6 +1,6 @@
 import { ChallengeDiscussionTopic, ChallengeDiscussionCommentData } from '@/models/entity/challengeDiscussion.entity'
 import { ChallengeDiscussionComment } from '@/models/entity/challengeDiscussionComment.entity'
-import { getChallengeDiscussionRepository, getChallengeDiscussionCommentRepository } from '@/repository/challengeRepo/challenge.repository'
+import { getChallengeDiscussionRepository, getChallengeDiscussionCommentRepository, getChallengeRepository } from '@/repository/challengeRepo/challenge.repository'
 import { QueryFailedError } from 'typeorm'
 
 export interface ChallengeDiscussionListResult {
@@ -17,7 +17,7 @@ interface DiscussionTopicFilters {
   currentUserId?: number
 }
 
-const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
+const FALLBACK_DISCUSSION_TOPICS = [
   {
     id: 'ml-sprint-intro-thread',
     challengeId: 'private-ml-sprint',
@@ -27,67 +27,10 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
       avatarUrl: 'https://i.pravatar.cc/120?img=31',
       roleBadge: 'Host'
     },
-    meta: 'Pinned 3d ago • Last reply by Vision Squad',
     commentCount: 9,
     votes: 21,
-    pinned: true,
-    postedAgo: 'Posted 3 days ago',
     owned: true,
-    body: [
-      {
-        type: 'paragraph',
-        content: 'Chào cả đội! Đây là luồng thảo luận để mọi người cập nhật tiến độ, các khó khăn gặp phải và đề xuất hỗ trợ.'
-      },
-      {
-        type: 'heading',
-        content: 'Checklist gợi ý'
-      },
-      {
-        type: 'paragraph',
-        content:
-          '1. Đã truy cập được dataset nội bộ chưa?\n2. Pipeline hiện tại đang dừng ở bước nào?\n3. Cần mentor hỗ trợ về compute hay modeling?'
-      }
-    ],
-    reactions: [
-      { label: 'Support', count: 6, emoji: '🤝' },
-      { label: 'Coffee', count: 3, emoji: '☕' }
-    ],
-    comments: [
-      {
-        id: 'vision-squad',
-        author: {
-          name: 'Vision Squad',
-          avatarUrl: 'https://i.pravatar.cc/120?img=88',
-          roleBadge: 'Team'
-        },
-        postedAgo: 'Đăng 8 giờ trước',
-        content: 'Pipeline detection đã chạy ổn, nhưng GPU queue hơi chậm. Có thể tăng thêm 2 node không?',
-        likes: 4,
-        replies: [
-          {
-            id: 'ops-lead',
-            author: {
-              name: 'Huu An',
-              avatarUrl: 'https://i.pravatar.cc/120?img=45',
-              roleBadge: 'Ops Lead'
-            },
-            postedAgo: 'Đăng 4 giờ trước',
-            content: 'Đã scale lên thêm 1 node, vui lòng thử lại chiều nay nhé!',
-            likes: 3
-          }
-        ]
-      },
-      {
-        id: 'data-guild',
-        author: {
-          name: 'Data Guild',
-          avatarUrl: 'https://i.pravatar.cc/120?img=92'
-        },
-        postedAgo: 'Đăng 1 ngày trước',
-        content: 'Chia sẻ bộ feature store chuẩn hóa cho cả đội tại s3://ai-lab-private/ml-sprint-2025/features.',
-        likes: 5
-      }
-    ],
+    body: 'Chào cả đội! Đây là luồng thảo luận để mọi người cập nhật tiến độ, các khó khăn gặp phải và đề xuất hỗ trợ.\n\nChecklist gợi ý\n\n1. Đã truy cập được dataset nội bộ chưa?\n2. Pipeline hiện tại đang dừng ở bước nào?\n3. Cần mentor hỗ trợ về compute hay modeling?',
     createdAt: new Date('2025-04-20T09:00:00Z'),
     updatedAt: new Date('2025-04-23T03:00:00Z')
   },
@@ -100,41 +43,10 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
       avatarUrl: 'https://i.pravatar.cc/120?img=47',
       roleBadge: 'Kaggle Staff'
     },
-    meta: 'Last comment 2mo ago by Mathis Scaviner',
     commentCount: 178,
     votes: 146,
-    pinned: true,
-    postedAgo: 'Posted 2 years ago',
     bookmarked: true,
-    body: [
-      {
-        type: 'paragraph',
-        content:
-          'In addition to this competition forum, you can continue the discussion in our official Kaggle Discord Server here: discord.gg/kaggle.'
-      },
-      {
-        type: 'paragraph',
-        content:
-          'The Discord is a great place to ask getting started questions, chat about the nuances of this competition, and connect with potential teammates.'
-      }
-    ],
-    reactions: [
-      { label: 'Thanks', count: 5, emoji: '👏' },
-      { label: 'Party', count: 8, emoji: '🎉' },
-      { label: 'Cheer', count: 6, emoji: '😊' }
-    ],
-    comments: [
-      {
-        id: 'maryam-sharif',
-        author: {
-          name: 'Maryam Sharif',
-          avatarUrl: 'https://i.pravatar.cc/120?img=54'
-        },
-        postedAgo: 'Posted a year ago',
-        content: 'Thank you for setting this up!',
-        likes: 5
-      }
-    ],
+    body: 'In addition to this competition forum, you can continue the discussion in our official Kaggle Discord Server here: discord.gg/kaggle.\n\nThe Discord is a great place to ask getting started questions, chat about the nuances of this competition, and connect with potential teammates.',
     createdAt: new Date('2023-01-01T00:00:00Z'),
     updatedAt: new Date('2023-03-01T00:00:00Z')
   },
@@ -146,42 +58,9 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
       name: 'Khoa Tran',
       avatarUrl: 'https://i.pravatar.cc/120?img=29'
     },
-    meta: 'Posted 12h ago',
     commentCount: 3,
     votes: 7,
-    pinned: false,
-    postedAgo: 'Posted 12 hours ago',
-    body: [
-      {
-        type: 'paragraph',
-        content:
-          'Team mình cân nhắc giữa việc đẩy một mô hình TabNet tối ưu hay thử stacking với gradient boosting. Mọi người đang theo chiến lược nào?'
-      }
-    ],
-    reactions: [{ label: 'Ensemble FTW', count: 2, emoji: '🧠' }],
-    comments: [
-      {
-        id: 'lan-anh',
-        author: {
-          name: 'Lan Anh',
-          avatarUrl: 'https://i.pravatar.cc/120?img=70',
-          roleBadge: 'Host'
-        },
-        postedAgo: 'Đăng 2 giờ trước',
-        content: 'Ensemble vẫn cho điểm cao hơn ~0.004. Tuy nhiên nhớ kiểm tra thời gian inference trước khi nộp nhé!',
-        likes: 3
-      },
-      {
-        id: 'minh-ng',
-        author: {
-          name: 'Minh Ng',
-          avatarUrl: 'https://i.pravatar.cc/120?img=18'
-        },
-        postedAgo: 'Đăng 1 giờ trước',
-        content: 'Single model + feature store ổn định để tránh rủi ro, tụi mình sẽ merge kết quả nếu còn thời gian.',
-        likes: 2
-      }
-    ],
+    body: 'Team mình cân nhắc giữa việc đẩy một mô hình TabNet tối ưu hay thử stacking với gradient boosting. Mọi người đang theo chiến lược nào?',
     createdAt: new Date('2025-04-23T01:00:00Z'),
     updatedAt: new Date('2025-04-23T02:00:00Z')
   },
@@ -193,25 +72,14 @@ const FALLBACK_DISCUSSION_TOPICS: ChallengeDiscussionTopic[] = [
       name: 'Rohit Kauri',
       avatarUrl: 'https://i.pravatar.cc/120?img=58'
     },
-    meta: 'Posted 21d ago',
     commentCount: 6,
     votes: 0,
-    pinned: false,
-    postedAgo: 'Posted 21 days ago',
     bookmarked: true,
-    body: [
-      {
-        type: 'paragraph',
-        content:
-          'Sharing a baseline notebook that reached 0.12031 with heavy feature engineering. Open to ideas on blending more models or improving outlier handling.'
-      }
-    ],
-    reactions: [],
-    comments: [],
+    body: 'Sharing a baseline notebook that reached 0.12031 with heavy feature engineering. Open to ideas on blending more models or improving outlier handling.',
     createdAt: new Date('2025-04-02T09:30:00Z'),
     updatedAt: new Date('2025-04-05T12:10:00Z')
   }
-] as ChallengeDiscussionTopic[]
+] as any as ChallengeDiscussionTopic[]
 
 export class ChallengeDiscussionService {
   public async getDiscussionTopics(
@@ -222,12 +90,37 @@ export class ChallengeDiscussionService {
     try {
       const topics = await repository.find({
         where: { challengeId },
-        order: { pinned: 'DESC', votes: 'DESC', updatedAt: 'DESC' }
+        relations: ['authorUser'],
+        order: { votes: 'DESC', updatedAt: 'DESC' }
       })
 
       if (!topics.length) {
         return this.getFallbackTopics(challengeId, filters)
       }
+
+      // Map authorUser to author interface for each topic
+      topics.forEach(topic => {
+        if (topic.authorUser) {
+          topic.author = {
+            id: topic.authorUser.id,
+            name: topic.authorUser.displayName || 'Unknown',
+            avatarUrl: topic.authorUser.avatar || undefined
+          }
+        } else if (topic.createdBy) {
+          // Fallback if user not found
+          topic.author = {
+            id: topic.createdBy,
+            name: 'Unknown',
+            avatarUrl: undefined
+          }
+        } else {
+          // No author set
+          topic.author = {
+            name: 'Unknown',
+            avatarUrl: undefined
+          }
+        }
+      })
 
       // Set owned property based on current user ID
       if (filters.currentUserId !== undefined) {
@@ -250,8 +143,31 @@ export class ChallengeDiscussionService {
     const repository = getChallengeDiscussionRepository()
     const commentRepository = getChallengeDiscussionCommentRepository()
     try {
-      const topic = await repository.findOne({ where: { challengeId, id: topicId } })
+      const topic = await repository.findOne({ 
+        where: { challengeId, id: topicId },
+        relations: ['authorUser']
+      })
       if (topic) {
+        // Map authorUser to author interface
+        if (topic.authorUser) {
+          topic.author = {
+            id: topic.authorUser.id,
+            name: topic.authorUser.displayName || 'Unknown',
+            avatarUrl: topic.authorUser.avatar || undefined
+          }
+        } else if (topic.createdBy) {
+          topic.author = {
+            id: topic.createdBy,
+            name: 'Unknown',
+            avatarUrl: undefined
+          }
+        } else {
+          topic.author = {
+            name: 'Unknown',
+            avatarUrl: undefined
+          }
+        }
+
         // Set owned property based on current user ID
         if (currentUserId !== undefined) {
           topic.owned = topic.createdBy === currentUserId
@@ -280,9 +196,10 @@ export class ChallengeDiscussionService {
               ...comment.author,
               id: authorId
             },
-            postedAgo: comment.postedAgo || this.formatPostedAgo(comment.createdAt),
+            postedAgo: this.formatPostedAgo(comment.createdAt),
             content: comment.content,
             likes: comment.likes,
+            upvotedBy: Array.isArray(comment.upvotedBy) ? comment.upvotedBy : [],
             replies: [],
             createdAt: comment.createdAt
           }
@@ -305,9 +222,9 @@ export class ChallengeDiscussionService {
           }
         }
         
-        // Update topic with loaded comments
-        topic.comments = rootComments
+        // Update comment count and assign comments as runtime property
         topic.commentCount = comments.length
+        topic.comments = rootComments
         
         return topic
       }
@@ -348,8 +265,8 @@ export class ChallengeDiscussionService {
 
   private partitionTopics(topics: ChallengeDiscussionTopic[]): ChallengeDiscussionListResult {
     return {
-      pinned: topics.filter((topic) => topic.pinned),
-      topics: topics.filter((topic) => !topic.pinned)
+      pinned: [],
+      topics: topics
     }
   }
 
@@ -391,9 +308,8 @@ export class ChallengeDiscussionService {
 
     const haystacks = [
       topic.title,
-      topic.meta,
       topic.author?.name,
-      topic.body?.map((block) => block.content).join(' ') ?? ''
+      topic.body || ''
     ]
 
     return haystacks.some((value) => (value ?? '').toLowerCase().includes(search))
@@ -431,32 +347,17 @@ export class ChallengeDiscussionService {
       id: topicId,
       challengeId,
       title,
-      author: {
-        id: userId || undefined,
-        name: authorName,
-        avatarUrl: authorAvatar
-      },
       createdBy: userId || null,
-      meta: 'Posted just now',
       commentCount: 0,
       votes: 0,
-      pinned: false,
-      postedAgo: 'Posted just now',
-      body: [
-        {
-          type: 'paragraph',
-          content
-        }
-      ],
-      reactions: [],
-      comments: []
+      body: content
     })
     
     await repository.save(topic)
     return topic
   }
 
-  public async upvoteDiscussionTopic(challengeId: string, topicId: string): Promise<ChallengeDiscussionTopic | null> {
+  public async upvoteDiscussionTopic(challengeId: string, topicId: string, userId?: number): Promise<ChallengeDiscussionTopic | null> {
     const repository = getChallengeDiscussionRepository()
     
     try {
@@ -465,8 +366,22 @@ export class ChallengeDiscussionService {
       if (!topic) {
         return null
       }
+
+      if (!userId) {
+        throw new Error('Bạn cần đăng nhập để upvote')
+      }
+
+      // Initialize upvotedBy if it doesn't exist
+      const upvotedBy: number[] = Array.isArray(topic.upvotedBy) ? topic.upvotedBy : []
       
-      // Increment votes
+      // Check if user has already upvoted
+      if (upvotedBy.includes(userId)) {
+        throw new Error('Bạn đã upvote chủ đề này rồi')
+      }
+      
+      // Add user ID to upvotedBy array and increment votes
+      upvotedBy.push(userId)
+      topic.upvotedBy = upvotedBy
       topic.votes = (topic.votes || 0) + 1
       await repository.save(topic)
       
@@ -516,8 +431,7 @@ export class ChallengeDiscussionService {
         },
         createdBy: userId || null,
         content: content.trim(),
-        likes: 0,
-        postedAgo: 'Posted just now'
+        likes: 0
       })
       
       await commentRepository.save(newComment)
@@ -545,7 +459,6 @@ export class ChallengeDiscussionService {
             content: content.trim(),
             likes: 0
           }
-          fallbackTopic.comments = [...(fallbackTopic.comments || []), newComment]
           fallbackTopic.commentCount = (fallbackTopic.commentCount || 0) + 1
           return fallbackTopic
         }
@@ -555,7 +468,7 @@ export class ChallengeDiscussionService {
     }
   }
 
-  public async upvoteComment(challengeId: string, topicId: string, commentId: number): Promise<ChallengeDiscussionComment | null> {
+  public async upvoteComment(challengeId: string, topicId: string, commentId: number, userId?: number): Promise<ChallengeDiscussionComment | null> {
     const commentRepository = getChallengeDiscussionCommentRepository()
     
     try {
@@ -570,8 +483,22 @@ export class ChallengeDiscussionService {
       if (!comment) {
         return null
       }
+
+      if (!userId) {
+        throw new Error('Bạn cần đăng nhập để upvote')
+      }
+
+      // Initialize upvotedBy if it doesn't exist
+      const upvotedBy: number[] = Array.isArray(comment.upvotedBy) ? comment.upvotedBy : []
       
-      // Increment likes
+      // Check if user has already upvoted
+      if (upvotedBy.includes(userId)) {
+        throw new Error('Bạn đã upvote bình luận này rồi')
+      }
+      
+      // Add user ID to upvotedBy array and increment likes
+      upvotedBy.push(userId)
+      comment.upvotedBy = upvotedBy
       comment.likes = (comment.likes || 0) + 1
       await commentRepository.save(comment)
       
@@ -586,6 +513,7 @@ export class ChallengeDiscussionService {
 
   public async deleteDiscussionTopic(challengeId: string, topicId: string, userId?: number): Promise<boolean> {
     const repository = getChallengeDiscussionRepository()
+    const challengeRepository = getChallengeRepository()
     try {
       const topic = await repository.findOne({ where: { challengeId, id: topicId } })
       
@@ -593,13 +521,20 @@ export class ChallengeDiscussionService {
         return false
       }
 
-      // Check if user is the author by comparing user ID
-      if (userId !== undefined && topic.createdBy !== null) {
-        if (topic.createdBy !== userId) {
-          throw new Error('Bạn không có quyền xóa chủ đề thảo luận này')
-        }
-      } else if (userId === undefined) {
+      if (userId === undefined) {
         throw new Error('Bạn cần đăng nhập để thực hiện thao tác này')
+      }
+
+      // Check if user is the challenge owner
+      const challenge = await challengeRepository.findOne({ where: { id: challengeId } })
+      const isChallengeOwner = challenge?.createdBy !== null && challenge?.createdBy !== undefined && Number(challenge.createdBy) === userId
+
+      // Check if user is the topic author
+      const isTopicOwner = topic.createdBy !== null && topic.createdBy !== undefined && topic.createdBy === userId
+
+      // Allow deletion if user is either the challenge owner or the topic owner
+      if (!isChallengeOwner && !isTopicOwner) {
+        throw new Error('Bạn không có quyền xóa chủ đề thảo luận này')
       }
 
       await repository.remove(topic)
@@ -613,6 +548,7 @@ export class ChallengeDiscussionService {
   public async deleteComment(challengeId: string, topicId: string, commentId: number, userId?: number): Promise<boolean> {
     const commentRepository = getChallengeDiscussionCommentRepository()
     const repository = getChallengeDiscussionRepository()
+    const challengeRepository = getChallengeRepository()
     
     try {
       const comment = await commentRepository.findOne({ 
@@ -627,13 +563,20 @@ export class ChallengeDiscussionService {
         return false
       }
 
-      // Check if user is the author by comparing user ID
-      if (userId !== undefined && comment.createdBy !== null) {
-        if (comment.createdBy !== userId) {
-          throw new Error('Bạn không có quyền xóa bình luận này')
-        }
-      } else if (userId === undefined) {
+      if (userId === undefined) {
         throw new Error('Bạn cần đăng nhập để thực hiện thao tác này')
+      }
+
+      // Check if user is the challenge owner
+      const challenge = await challengeRepository.findOne({ where: { id: challengeId } })
+      const isChallengeOwner = challenge?.createdBy !== null && challenge?.createdBy !== undefined && Number(challenge.createdBy) === userId
+
+      // Check if user is the comment author
+      const isCommentOwner = comment.createdBy !== null && comment.createdBy !== undefined && comment.createdBy === userId
+
+      // Allow deletion if user is either the challenge owner or the comment owner
+      if (!isChallengeOwner && !isCommentOwner) {
+        throw new Error('Bạn không có quyền xóa bình luận này')
       }
 
       // Delete the comment (cascade will handle replies)

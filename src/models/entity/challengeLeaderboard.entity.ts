@@ -1,4 +1,5 @@
 import { Challenge } from '@/models/entity/challenge.entity'
+import { UserEntity } from '@/models/entity/user.entity'
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
 
 @Entity({ name: 'challenge_leaderboard' })
@@ -10,11 +11,12 @@ export class ChallengeLeaderboardEntry {
   @Column({ name: 'challenge_id', type: 'varchar', length: 120 })
   challengeId: string
 
-  @Column({ name: 'display_name', type: 'varchar', length: 255 })
-  displayName: string
+  @Column({ name: 'created_by', type: 'integer', nullable: true })
+  createdBy?: number | null
 
-  @Column({ name: 'avatar_url', type: 'text', nullable: true })
-  avatarUrl?: string
+  @ManyToOne(() => UserEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'created_by', referencedColumnName: 'id' })
+  user?: UserEntity | null
 
   @Column({ type: 'text', nullable: true })
   score?: string | null
@@ -30,6 +32,9 @@ export class ChallengeLeaderboardEntry {
 
   @Column({ type: 'text', nullable: true })
   joined?: string | null
+
+  @Column({ name: 'is_final', type: 'boolean', default: false })
+  isFinal: boolean
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date
