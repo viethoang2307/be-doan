@@ -4,6 +4,8 @@ import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
 import { AnalysisSessionService } from '../services/analysis-session.service'
 import { ChatbotAnalysisService } from '../services/chatbot-analysis.service'
+import { InsightGeneratorService } from '../services/insight-generator.service'
+import { ReportGeneratorService } from '../services/report-generator.service'
 import { ICreateSessionRequest } from '../interfaces/analysis.interface'
 
 @injectable()
@@ -12,7 +14,11 @@ export class AnalysisController {
     @inject(AnalysisSessionService)
     private readonly analysisSessionService: AnalysisSessionService,
     @inject(ChatbotAnalysisService)
-    private readonly chatbotService: ChatbotAnalysisService
+    private readonly chatbotService: ChatbotAnalysisService,
+    @inject(InsightGeneratorService)
+    private readonly insightService: InsightGeneratorService,
+    @inject(ReportGeneratorService)
+    private readonly reportService: ReportGeneratorService
   ) {}
 
   /**
@@ -295,6 +301,159 @@ export class AnalysisController {
       })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to generate suggestions'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Generate insights
+   */
+  public generateInsights = async (req: Request, res: Response) => {
+    try {
+      const sessionId = Number(req.params.id)
+      if (!sessionId || isNaN(sessionId)) {
+        throw new Error('Invalid session ID')
+      }
+
+      const insights = await this.insightService.generateAllInsights(sessionId)
+      buildResponse(res, {
+        data: insights,
+        message: 'Insights generated successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to generate insights'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get insights
+   */
+  public getInsights = async (req: Request, res: Response) => {
+    try {
+      const sessionId = Number(req.params.id)
+      if (!sessionId || isNaN(sessionId)) {
+        throw new Error('Invalid session ID')
+      }
+
+      const filters = {
+        category: req.query.category as string | undefined,
+        severity: req.query.severity as string | undefined,
+        insightType: req.query.insightType as string | undefined
+      }
+
+      const insights = await this.insightService.getInsights(sessionId, filters)
+      buildResponse(res, {
+        data: insights,
+        message: 'Insights retrieved successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve insights'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Generate report
+   */
+  public generateReport = async (req: Request, res: Response) => {
+    try {
+      const sessionId = Number(req.params.id)
+      if (!sessionId || isNaN(sessionId)) {
+        throw new Error('Invalid session ID')
+      }
+
+      const { reportType, title, sections } = req.body
+
+      let report
+      if (reportType === 'summary') {
+        report = await this.reportService.generateSummaryReport(sessionId)
+      } else if (reportType === 'detailed') {
+        report = await this.reportService.generateDetailedReport(sessionId)
+      } else if (reportType === 'custom') {
+        report = await this.reportService.generateCustomReport(sessionId, title, sections)
+      } else {
+        throw new Error('Invalid report type')
+      }
+
+      buildResponse(res, {
+        data: report,
+        message: 'Report generated successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to generate report'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get reports
+   */
+  public getReports = async (req: Request, res: Response) => {
+    try {
+      const sessionId = Number(req.params.id)
+      if (!sessionId || isNaN(sessionId)) {
+        throw new Error('Invalid session ID')
+      }
+
+      const reports = await this.reportService.getSessionReports(sessionId)
+      buildResponse(res, {
+        data: reports,
+        message: 'Reports retrieved successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve reports'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get report by ID
+   */
+  public getReport = async (req: Request, res: Response) => {
+    try {
+      const reportId = Number(req.params.reportId)
+      if (!reportId || isNaN(reportId)) {
+        throw new Error('Invalid report ID')
+      }
+
+      const report = await this.reportService.getReport(reportId)
+      if (!report) {
+        throw new Error('Report not found')
+      }
+
+      buildResponse(res, {
+        data: report,
+        message: 'Report retrieved successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve report'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Export report
+   */
+  public exportReport = async (req: Request, res: Response) => {
+    try {
+      const reportId = Number(req.params.reportId)
+      const format = req.params.format
+
+      if (!reportId || isNaN(reportId)) {
+        throw new Error('Invalid report ID')
+      }
+
+      if (format === 'json') {
+        const json = await this.reportService.exportToJSON(reportId)
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Content-Disposition', `attachment; filename="report-${reportId}.json"`)
+        res.send(json)
+      } else {
+        throw new Error('Unsupported export format')
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to export report'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }

@@ -74,18 +74,16 @@ export class ChatbotAnalysisService {
       // Generate response message
       const responseContent = this.generateResponseMessage(queryResult, chartData)
 
-      // Save assistant message
+      // Save assistant message (FE format)
       const assistantMessage = chatMessageRepository.create({
         session,
         role: 'assistant',
-        content: responseContent,
-        sqlQuery,
-        queryResultPreview: queryResult.rows.slice(0, 100), // First 100 rows
-        queryResultCount: queryResult.rowCount,
-        executionTimeMs: queryResult.executionTimeMs,
-        chartType: chartData?.type,
-        chartData: chartData?.data,
-        chartConfig: chartData?.config
+        content: responseContent, // Keep for compatibility
+        answer: responseContent, // FE format
+        data: queryResult.rows, // Full results (FE format)
+        sql: sqlQuery, // FE format
+        executionTime: queryResult.executionTimeMs, // FE format
+        chart: chartData // FE format: { type, title, description, xAxis, yAxis }
       })
 
       await chatMessageRepository.save(assistantMessage)
@@ -99,10 +97,14 @@ export class ChatbotAnalysisService {
       return assistantMessage
     } catch (error) {
       // Save error message
+      const errorContent = `Sorry, I encountered an error: ${error instanceof Error ? error.message : 'Unknown error'}`
       const errorMessage = chatMessageRepository.create({
         session,
         role: 'assistant',
-        content: `Sorry, I encountered an error: ${error instanceof Error ? error.message : 'Unknown error'}`
+        content: errorContent,
+        answer: errorContent, // FE format
+        data: [], // FE format
+        executionTime: 0 // FE format
       })
       await chatMessageRepository.save(errorMessage)
 
@@ -138,18 +140,16 @@ export class ChatbotAnalysisService {
       // Generate response
       const responseContent = `Query executed successfully. Returned ${queryResult.rowCount} rows.`
 
-      // Save message
+      // Save message (FE format)
       const message = chatMessageRepository.create({
         session,
         role: 'assistant',
         content: responseContent,
-        sqlQuery: request.sqlQuery,
-        queryResultPreview: queryResult.rows.slice(0, 100),
-        queryResultCount: queryResult.rowCount,
-        executionTimeMs: queryResult.executionTimeMs,
-        chartType: chartData?.type,
-        chartData: chartData?.data,
-        chartConfig: chartData?.config
+        answer: responseContent, // FE format
+        data: queryResult.rows, // FE format
+        sql: request.sqlQuery, // FE format
+        executionTime: queryResult.executionTimeMs, // FE format
+        chart: chartData // FE format
       })
 
       await chatMessageRepository.save(message)
@@ -298,7 +298,7 @@ Rules:
   }
 
   /**
-   * Format data for specific chart type
+   * Format data for specific chart type (FE format)
    */
   private formatChartData(
     chartType: 'bar' | 'line' | 'pie' | 'scatter',
@@ -306,73 +306,36 @@ Rules:
     labelColumn: string,
     valueColumn: string
   ): IChartData {
-    const labels = rows.map((row) => String(row[labelColumn]))
-    const values = rows.map((row) => Number(row[valueColumn]) || 0)
+    // Generate title and description based on chart type
+    let title = ''
+    let description = ''
 
-    if (chartType === 'pie') {
-      return {
-        type: 'pie',
-        data: {
-          labels,
-          datasets: [
-            {
-              label: valueColumn,
-              data: values,
-              backgroundColor: this.generateColors(values.length)
-            }
-          ]
-        },
-        config: {
-          responsive: true,
-          plugins: {
-            legend: { position: 'right' }
-          }
-        }
-      }
+    switch (chartType) {
+      case 'bar':
+        title = `${valueColumn} by ${labelColumn}`
+        description = `Bar chart showing ${valueColumn} distribution across ${labelColumn}`
+        break
+      case 'line':
+        title = `${valueColumn} trend over ${labelColumn}`
+        description = `Line chart showing ${valueColumn} changes over time`
+        break
+      case 'pie':
+        title = `${valueColumn} distribution`
+        description = `Pie chart showing proportion of ${valueColumn} by ${labelColumn}`
+        break
+      case 'scatter':
+        title = `${labelColumn} vs ${valueColumn}`
+        description = `Scatter plot showing relationship between ${labelColumn} and ${valueColumn}`
+        break
     }
 
-    if (chartType === 'scatter') {
-      return {
-        type: 'scatter',
-        data: {
-          datasets: [
-            {
-              label: `${labelColumn} vs ${valueColumn}`,
-              data: values,
-              backgroundColor: 'rgba(75, 192, 192, 0.6)'
-            }
-          ]
-        },
-        config: {
-          responsive: true,
-          scales: {
-            x: { title: { display: true, text: labelColumn } },
-            y: { title: { display: true, text: valueColumn } }
-          }
-        }
-      }
-    }
-
-    // Bar or Line chart
+    // Return FE format
     return {
       type: chartType,
-      data: {
-        labels,
-        datasets: [
-          {
-            label: valueColumn,
-            data: values,
-            backgroundColor: chartType === 'bar' ? 'rgba(54, 162, 235, 0.6)' : undefined,
-            borderColor: chartType === 'line' ? 'rgba(54, 162, 235, 1)' : undefined
-          }
-        ]
-      },
-      config: {
-        responsive: true,
-        scales: {
-          y: { beginAtZero: true }
-        }
-      }
+      title,
+      description,
+      xAxis: labelColumn,
+      yAxis: valueColumn
     }
   }
 
@@ -404,30 +367,7 @@ Rules:
     return dateKeywords.some((keyword) => lowerName.includes(keyword))
   }
 
-  /**
-   * Helper: Generate colors for pie chart
-   */
-  private generateColors(count: number): string[] {
-    const colors = [
-      'rgba(255, 99, 132, 0.6)',
-      'rgba(54, 162, 235, 0.6)',
-      'rgba(255, 206, 86, 0.6)',
-      'rgba(75, 192, 192, 0.6)',
-      'rgba(153, 102, 255, 0.6)',
-      'rgba(255, 159, 64, 0.6)',
-      'rgba(199, 199, 199, 0.6)',
-      'rgba(83, 102, 255, 0.6)',
-      'rgba(255, 99, 255, 0.6)',
-      'rgba(99, 255, 132, 0.6)'
-    ]
 
-    // Repeat colors if needed
-    const result: string[] = []
-    for (let i = 0; i < count; i++) {
-      result.push(colors[i % colors.length])
-    }
-    return result
-  }
 
   /**
    * Suggest relevant queries based on data

@@ -324,4 +324,160 @@ router.post('/api/analysis/sessions/:id/query', authenticateToken, analysisContr
  */
 router.get('/api/analysis/sessions/:id/suggestions', authenticateToken, analysisController.getSuggestions)
 
+/**
+ * @swagger
+ * /api/analysis/sessions/{id}/insights/generate:
+ *   post:
+ *     summary: Generate insights for session
+ *     tags: [Analysis Insights]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Insights generated successfully
+ */
+router.post('/api/analysis/sessions/:id/insights/generate', authenticateToken, analysisController.generateInsights)
+
+/**
+ * @swagger
+ * /api/analysis/sessions/{id}/insights:
+ *   get:
+ *     summary: Get insights for session
+ *     tags: [Analysis Insights]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: category
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: severity
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: insightType
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Insights retrieved successfully
+ */
+router.get('/api/analysis/sessions/:id/insights', authenticateToken, analysisController.getInsights)
+
+/**
+ * @swagger
+ * /api/analysis/sessions/{id}/reports:
+ *   post:
+ *     summary: Generate report for session
+ *     tags: [Analysis Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - reportType
+ *             properties:
+ *               reportType:
+ *                 type: string
+ *                 enum: [summary, detailed, custom]
+ *               title:
+ *                 type: string
+ *               sections:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       200:
+ *         description: Report generated successfully
+ */
+router.post('/api/analysis/sessions/:id/reports', authenticateToken, analysisController.generateReport)
+
+/**
+ * @swagger
+ * /api/analysis/sessions/{id}/reports:
+ *   get:
+ *     summary: Get all reports for session
+ *     tags: [Analysis Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Reports retrieved successfully
+ */
+router.get('/api/analysis/sessions/:id/reports', authenticateToken, analysisController.getReports)
+
+/**
+ * @swagger
+ * /api/analysis/reports/{reportId}:
+ *   get:
+ *     summary: Get report by ID
+ *     tags: [Analysis Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: reportId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Report retrieved successfully
+ */
+router.get('/api/analysis/reports/:reportId', authenticateToken, analysisController.getReport)
+
+/**
+ * @swagger
+ * /api/analysis/reports/{reportId}/export/{format}:
+ *   get:
+ *     summary: Export report in specified format
+ *     tags: [Analysis Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: reportId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: path
+ *         name: format
+ *         required: true
+ *         schema:
+ *           type: string
+ *           enum: [json]
+ *     responses:
+ *       200:
+ *         description: Report exported successfully
+ */
+router.get('/api/analysis/reports/:reportId/export/:format', authenticateToken, analysisController.exportReport)
+
 export default router

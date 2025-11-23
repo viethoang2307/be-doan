@@ -1,5 +1,5 @@
-import type { DuckDBExecutor } from "./duckdb-executor"
-import type { SQLiteExecutor } from "./sqlite-executor"
+import type { DuckDBExecutor } from "../database/duckdb-executor"
+import type { SQLiteExecutor } from "../database/sqlite-executor"
 
 type DatabaseExecutor = DuckDBExecutor | SQLiteExecutor
 

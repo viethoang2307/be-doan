@@ -17,26 +17,20 @@ export class ChatMessageEntity extends BaseEntity {
   @Column({ type: 'text' })
   content: string
 
-  // Query metadata
+  // Query metadata (matching FE format)
   @Column({ type: 'text', nullable: true })
-  sqlQuery?: string
+  answer?: string // Text response for user
 
   @Column({ type: 'jsonb', nullable: true })
-  queryResultPreview?: any
+  data?: any // Query results array
+
+  @Column({ type: 'text', nullable: true })
+  sql?: string // SQL query
 
   @Column({ type: 'int', nullable: true })
-  queryResultCount?: number
+  executionTime?: number // Execution time in ms
 
-  @Column({ type: 'int', nullable: true })
-  executionTimeMs?: number
-
-  // Visualization data
-  @Column({ type: 'varchar', length: 50, nullable: true })
-  chartType?: string
-
+  // Chart metadata (matching FE format)
   @Column({ type: 'jsonb', nullable: true })
-  chartData?: any
-
-  @Column({ type: 'jsonb', nullable: true })
-  chartConfig?: any
+  chart?: any // { type, title, description, xAxis, yAxis }
 }
