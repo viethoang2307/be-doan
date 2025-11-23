@@ -5,6 +5,7 @@ import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { tagRepository } from '@/repository/tagRepo/tag.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
+import { followerRepository } from '@/repository/followerRepo/follower.repository'
 import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
@@ -229,12 +230,49 @@ export class DatasetService {
     return { datasets, total }
   }
 
-  public async getDatasetById(id: number): Promise<DatasetEntity | null> {
+  public async getDatasetById(id: number, currentUserId?: number): Promise<DatasetEntity | null> {
     const dataset = await datasetRepository
       .createQueryBuilder('datasets')
       .leftJoinAndSelect('datasets.storageObjects', 'storageObjects')
+      .leftJoinAndSelect('datasets.tags', 'tags')
+      .leftJoinAndSelect('datasets.user', 'user')
       .where('datasets.id = :id', { id })
       .getOne()
+
+    if (!dataset || !dataset.user) {
+      return dataset
+    }
+
+    // Get followers count for the user
+    const followersCount = await followerRepository.count({
+      where: { user_id: dataset.user.id }
+    })
+
+    // Get datasets count for the user (excluding deleted)
+    const datasetsCount = await datasetRepository.count({
+      where: {
+        user: { id: dataset.user.id },
+        deletedAt: IsNull()
+      }
+    })
+
+    // Check if current user is following this user
+    let isFollowing = false
+    if (currentUserId && currentUserId !== dataset.user.id) {
+      const followRelation = await followerRepository.findOne({
+        where: {
+          user_id: dataset.user.id,
+          follower_id: currentUserId
+        }
+      })
+      isFollowing = !!followRelation
+    }
+
+    // Add counts and follow status to user object
+    ;(dataset.user as any).followersCount = followersCount
+    ;(dataset.user as any).datasetsCount = datasetsCount
+    ;(dataset.user as any).isFollowing = isFollowing
+
     return dataset
   }
 
