@@ -1,29 +1,19 @@
-  import type { Catalog } from "../services/gcs-catalog"
-  import type { Decomposer } from "../services/decomposer"
-  import type { SQLBuilder } from "../services/sql-builder"
-  import type { SQLValidator } from "../services/validator"
-  import type { DuckDBExecutor } from "../services/duckdb-executor"
-  import type { SQLiteExecutor } from "../services/sqlite-executor"
-  import type { DatabaseSchema } from "../services/db-schema-reader"
+  import type { DuckDBExecutor, SQLiteExecutor } from "../database"
+  import type { DatabaseSchema } from "../schema"
 
+  // AI Chatbot Session
   export interface ChatbotSession {
     datasetId: string
-    catalog: Catalog
-    decomposer: Decomposer
-    sqlBuilder: SQLBuilder
-    validator: SQLValidator
-    executor: DuckDBExecutor
-    insights: any
+    schema: DatabaseSchema
+    executor: DuckDBExecutor | SQLiteExecutor
+    conversationHistory: Array<{ role: "user" | "assistant"; content: string }>
     ready: boolean
-    initTime: number
   }
 
   export interface SessionState {
-    catalog: Catalog
-    decomposer: Decomposer
-    sqlBuilder: SQLBuilder
-    executor: SQLiteExecutor
+    datasetId: string
     schema: DatabaseSchema
+    executor: SQLiteExecutor
   }
 
   export interface QueryRequest {
@@ -42,12 +32,15 @@
     error?: string
     choices?: any[]
     message?: string
+    explanation?: string
+    confidence?: number
   }
 
+  // Legacy - not used in AI service
   export interface QueryPlan {
-    metrics: any[]
-    dimensions: any[]
-    filters: any[]
+    metrics?: any[]
+    dimensions?: any[]
+    filters?: any[]
     timeFilter?: any
     orderBy?: any
     limit?: number

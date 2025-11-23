@@ -44,16 +44,15 @@ export class DuckDBExecutor {
     }
 
     return new Promise((resolve, reject) => {
-      this.db.connect((err: any, conn: any) => {
-        if (err) {
-          console.error("[duckdb] Connection failed:", err)
-          reject(err)
-        } else {
-          this.connection = conn
-          console.log("[duckdb] Connection established")
-          resolve(conn)
-        }
-      })
+      try {
+        const conn = this.db.connect()
+        this.connection = conn
+        console.log("[duckdb] Connection established")
+        resolve(conn)
+      } catch (err) {
+        console.error("[duckdb] Connection failed:", err)
+        reject(err)
+      }
     })
   }
 
