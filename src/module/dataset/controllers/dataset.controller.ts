@@ -231,7 +231,11 @@ export class DatasetController {
         throw new Error('Dataset ID is required and must be a valid number')
       }
 
-      const dataset = await this.datasetService.getDatasetById(id)
+      // Get current user ID from authenticated request
+      const currentUser = (req as any).user
+      const currentUserId = currentUser?.id ? Number.parseInt(currentUser.id) : undefined
+
+      const dataset = await this.datasetService.getDatasetById(id, currentUserId)
       if (!dataset) {
         throw new Error('Dataset not found')
       }
