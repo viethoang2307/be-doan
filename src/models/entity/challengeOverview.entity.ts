@@ -15,12 +15,6 @@ export interface ChallengeEvaluationCriterion {
   description: string
 }
 
-export interface ChallengeAwards {
-  first: number
-  second: number
-  third: number
-}
-
 @Entity({ name: 'challenge_overview' })
 export class ChallengeOverview {
   @PrimaryColumn({ name: 'challenge_id', type: 'varchar', length: 120 })
@@ -41,14 +35,14 @@ export class ChallengeOverview {
   @Column({ name: 'description_paragraphs', type: 'text', default: '' })
   descriptionParagraphs: string
 
-  @Column({ name: 'evaluation_criteria', type: 'jsonb', default: () => "'[]'::jsonb" })
-  evaluationCriteria: ChallengeEvaluationCriterion[]
+  @Column({ name: 'first_award', type: 'integer', default: 0 })
+  firstAward: number
 
-  @Column({ type: 'jsonb', default: () => "'{\"first\":0,\"second\":0,\"third\":0}'::jsonb" })
-  awards: ChallengeAwards
+  @Column({ name: 'second_award', type: 'integer', default: 0 })
+  secondAward: number
 
-  @Column({ name: 'prize_pool', type: 'text', nullable: true })
-  prizePool?: string | null
+  @Column({ name: 'third_award', type: 'integer', default: 0 })
+  thirdAward: number
 
   @Column({ name: 'start_date', type: 'text', nullable: true })
   startDate?: string | null

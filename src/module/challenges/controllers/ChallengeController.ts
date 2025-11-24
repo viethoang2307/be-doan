@@ -3,7 +3,6 @@ import {
   Challenge,
   ChallengeDataResources,
   ChallengeOverviewContent,
-  ChallengeRulesContent,
   ChallengeStatus
 } from '@/models/entity/challenge.entity'
 import { ChallengeService, CreateChallengeDto, type ChallengeWithCount } from '@/module/challenges/services/ChallengeService'
@@ -30,7 +29,6 @@ interface ChallengeDto {
   endDate?: string | null
   maxSubmissions?: number | null
   status: ChallengeStatus
-  isFeatured: boolean
   hasJoined?: boolean
   createdBy?: number | null
   createdAt?: string | null
@@ -38,16 +36,16 @@ interface ChallengeDto {
   leaderboard: ChallengeLeaderboardDto[]
   overviewContent?: ChallengeOverviewContent | null
   dataResources?: ChallengeDataResources | null
-  rulesContent?: ChallengeRulesContent | null
+  rule?: string | null
 }
 
 const toLeaderboardDto = (entry: Challenge['leaderboard'][number]): ChallengeLeaderboardDto => ({
-  name: entry.displayName,
-  avatarUrl: entry.avatarUrl ?? null,
+  name: entry.user?.displayName ?? 'Unknown',
+  avatarUrl: entry.user?.avatar ?? null,
   rank: entry.rank
 })
 
-const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean }): ChallengeDto => ({
+const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean; overviewContent?: ChallengeOverviewContent | null; dataResources?: ChallengeDataResources | null }): ChallengeDto => ({
   id: challenge.id,
   name: challenge.name,
   description: challenge.description,
@@ -58,17 +56,16 @@ const toChallengeDto = (challenge: ChallengeWithCount & { hasJoined?: boolean })
   participantsCount: challenge.participantsCount,
   startDate: challenge.startDate ?? null,
   endDate: challenge.endDate ?? null,
-  maxSubmissions: challenge.maxSubmissions ?? null,
-  status: challenge.status,
-  isFeatured: challenge.isFeatured ?? false,
-  hasJoined: challenge.hasJoined,
+    maxSubmissions: challenge.maxSubmissions ?? null,
+    status: challenge.status,
+    hasJoined: challenge.hasJoined,
   createdBy: challenge.createdBy ?? null,
   createdAt: challenge.createdAt ? challenge.createdAt.toISOString() : null,
   updatedAt: challenge.updatedAt ? challenge.updatedAt.toISOString() : null,
   leaderboard: (challenge.leaderboard ?? []).map(toLeaderboardDto),
   overviewContent: challenge.overviewContent ?? null,
   dataResources: challenge.dataResources ?? null,
-  rulesContent: challenge.rulesContent ?? null
+  rule: challenge.rule ?? null
 })
 
 export class ChallengeController {
@@ -171,11 +168,11 @@ export class ChallengeController {
         : (userIdFromBody !== undefined && userIdFromBody !== null ? Number(userIdFromBody) : undefined)
 
       // Validate required fields
-      if (!body.id || !body.name || !body.description) {
+      if (!body.name || !body.description) {
         buildResponse(res, {
           success: false,
           statusCode: HTTP_STATUS.BAD_REQUEST,
-          message: 'Missing required fields: id, name, description'
+          message: 'Missing required fields: name, description'
         })
         return
       }
@@ -216,8 +213,8 @@ export class ChallengeController {
         }
       }
 
-      // Use provided ID or generate from name
-      const slug = body.id || body.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
+      // Generate slug from name and ensure uniqueness
+      const slug = await this.generateUniqueSlug(body.name, body.id)
 
       // Determine status based on dates
       let status = body.status || ChallengeStatus.UPCOMING
@@ -244,11 +241,10 @@ export class ChallengeController {
               endDate: body.endDate,
               maxSubmissions: body.maxSubmissions ?? null,
               status,
-              isFeatured: body.isFeatured || false,
               createdBy: userId,
               overviewContent: body.overviewContent,
               dataResources: body.dataResources,
-              rulesContent: body.rulesContent
+              rule: body.rule
             }
 
       const challenge = await this.challengeService.createChallenge(createDto)
@@ -323,6 +319,21 @@ export class ChallengeController {
         return
       }
 
+      // Check if challenge is currently happening (ongoing) - prevent editing if it is
+      const now = new Date()
+      const hasStarted = existingChallenge.startDate ? new Date(existingChallenge.startDate) <= now : false
+      const hasEnded = existingChallenge.endDate ? new Date(existingChallenge.endDate) < now : false
+      const isOngoing = hasStarted && !hasEnded
+      
+      if (isOngoing) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Cannot edit a challenge that is currently happening. Please wait until the challenge ends.'
+        })
+        return
+      }
+
       // Validate date range: end date must be later than start date
       if (body.startDate && body.endDate) {
         const startDate = new Date(body.startDate)
@@ -374,11 +385,10 @@ export class ChallengeController {
         endDate: body.endDate ?? existingChallenge.endDate,
         maxSubmissions: body.maxSubmissions !== undefined ? body.maxSubmissions : existingChallenge.maxSubmissions ?? null,
         status,
-        isFeatured: body.isFeatured ?? existingChallenge.isFeatured ?? false,
         createdBy: existingChallenge.createdBy, // Keep original creator
-        overviewContent: body.overviewContent ?? (existingChallenge.overviewContent ?? undefined),
-        dataResources: body.dataResources ?? (existingChallenge.dataResources ?? undefined),
-        rulesContent: body.rulesContent ?? (existingChallenge.rulesContent ?? undefined)
+        overviewContent: body.overviewContent,
+        dataResources: body.dataResources,
+        rule: body.rule ?? (existingChallenge.rule ?? undefined)
       }
 
       const challenge = await this.challengeService.updateChallenge(id, updateDto)
@@ -405,7 +415,22 @@ export class ChallengeController {
   public deleteChallenge = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id } = req.params
-      const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
+      
+      // Extract user ID from request - same pattern as updateChallenge
+      const userIdFromAuth = (req as any).user?.id
+      const userId = userIdFromAuth !== undefined && userIdFromAuth !== null
+        ? Number(userIdFromAuth)
+        : undefined
+
+      // Check if user is authenticated
+      if (!userId || isNaN(userId)) {
+        buildResponse(res, {
+          success: false,
+          statusCode: HTTP_STATUS.UNAUTHORIZED,
+          message: 'User ID is required to delete a challenge. Please ensure you are authenticated.'
+        })
+        return
+      }
 
       // Get the challenge first to check ownership
       const challenge = await this.challengeService.getChallengeById(id)
@@ -419,13 +444,37 @@ export class ChallengeController {
         return
       }
 
-      // Check if user is the creator
-      if (!userId || challenge.createdBy !== userId) {
+      // Check if user is the creator - ensure both are numbers for comparison
+      const challengeCreatorId = challenge.createdBy ? Number(challenge.createdBy) : null
+      if (!challengeCreatorId || challengeCreatorId !== userId) {
         buildResponse(res, {
           success: false,
           statusCode: HTTP_STATUS.FORBIDDEN,
           message: 'You do not have permission to delete this challenge'
         })
+        return
+      }
+
+      // Check if challenge has started - prevent deletion if it has (whether ongoing or ended)
+      const now = new Date()
+      const hasStarted = challenge.startDate ? new Date(challenge.startDate) <= now : false
+      const hasEnded = challenge.endDate ? new Date(challenge.endDate) < now : false
+      const isOngoing = hasStarted && !hasEnded
+      
+      if (hasStarted) {
+        if (isOngoing) {
+          buildResponse(res, {
+            success: false,
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: 'Cannot delete a challenge that is currently happening. Please wait until the challenge ends.'
+          })
+        } else if (hasEnded) {
+          buildResponse(res, {
+            success: false,
+            statusCode: HTTP_STATUS.BAD_REQUEST,
+            message: 'Cannot delete a challenge that has already ended.'
+          })
+        }
         return
       }
 
@@ -445,5 +494,46 @@ export class ChallengeController {
         message
       })
     }
+  }
+
+  /**
+   * Generate a unique slug from challenge name
+   * If slug already exists, append a number to make it unique
+   */
+  private async generateUniqueSlug(name: string, providedId?: string): Promise<string> {
+    // If provided ID exists, use it as base (for edit mode)
+    let baseSlug = providedId || name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
+      .replace(/\s+/g, '-') // Replace spaces with hyphens
+      .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen
+      .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+
+    // Ensure slug is not empty
+    if (!baseSlug) {
+      baseSlug = 'challenge'
+    }
+
+    const challengeRepository = getChallengeRepository()
+    let slug = baseSlug
+    let counter = 1
+
+    // Check if slug exists and increment counter until we find a unique one
+    while (true) {
+      const existingChallenge = await challengeRepository.findOne({
+        where: { id: slug }
+      })
+
+      if (!existingChallenge) {
+        break // Slug is unique
+      }
+
+      // Append counter to make it unique
+      slug = `${baseSlug}-${counter}`
+      counter++
+    }
+
+    return slug
   }
 }

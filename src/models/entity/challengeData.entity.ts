@@ -22,34 +22,6 @@ export interface ChallengeDataField {
   description: string
 }
 
-export interface ChallengeDataExplorerFile {
-  name: string
-  type: string
-  size: string
-}
-
-export interface ChallengeDataSummaryItem {
-  label: string
-  value: string
-}
-
-export interface ChallengeDataMetadataItem {
-  label: string
-  value: string
-  href?: string
-}
-
-export interface ChallengeDataBanner {
-  title: string
-  description: string
-  buttonLabel: string
-}
-
-export interface ChallengeDataActions {
-  joinLabel?: string
-  downloadAllLabel?: string
-}
-
 @Entity({ name: 'challenge_data' })
 export class ChallengeData {
   @PrimaryColumn({ name: 'challenge_id', type: 'varchar', length: 120 })
@@ -67,32 +39,8 @@ export class ChallengeData {
   @Column({ name: 'data_fields', type: 'jsonb', default: () => "'[]'::jsonb" })
   dataFields: ChallengeDataField[]
 
-  @Column({ name: 'data_explorer_files', type: 'jsonb', default: () => "'[]'::jsonb" })
-  dataExplorerFiles: ChallengeDataExplorerFile[]
-
-  @Column({ name: 'summary', type: 'jsonb', default: () => "'[]'::jsonb" })
-  summary: ChallengeDataSummaryItem[]
-
-  @Column({ name: 'metadata', type: 'jsonb', default: () => "'[]'::jsonb" })
-  metadata: ChallengeDataMetadataItem[]
-
-  @Column({ name: 'banner', type: 'jsonb', nullable: true })
-  banner?: ChallengeDataBanner | null
-
-  @Column({ name: 'actions', type: 'jsonb', nullable: true })
-  actions?: ChallengeDataActions | null
-
-  @Column({ name: 'training_files', type: 'jsonb', default: () => "'[]'::jsonb" })
-  trainingFiles: Array<{ fileName: string; filePath: string; description?: string }>
-
-  @Column({ name: 'test_files', type: 'jsonb', nullable: true })
-  testFiles?: { fileName: string; filePath: string; description?: string } | null
-
-  @Column({ name: 'example_submission_files', type: 'jsonb', nullable: true })
-  exampleSubmissionFiles?: { fileName: string; filePath: string; description?: string } | null
-
-  @Column({ name: 'expected_output_files', type: 'jsonb', nullable: true })
-  expectedOutputFiles?: { fileName: string; filePath: string; description?: string } | null
+  @Column({ name: 'scoring_row_indices', type: 'jsonb', nullable: true })
+  scoringRowIndices?: number[] | null
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date

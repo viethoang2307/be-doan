@@ -2,7 +2,8 @@ import { buildResponse } from '@/exceptions/api'
 import { ChallengeSubmissionService } from '@/module/challenges/services/ChallengeSubmissionService'
 import { ChallengeScoringService } from '@/module/challenges/services/ChallengeScoringService'
 import { ChallengeLeaderboardService } from '@/module/challenges/services/ChallengeLeaderboardService'
-import { getChallengeDataRepository, getChallengeRepository, getChallengeSubmissionRepository } from '@/repository/challengeRepo/challenge.repository'
+import { getChallengeDataRepository, getChallengeRepository, getChallengeSubmissionRepository, getChallengeDataFileRepository } from '@/repository/challengeRepo/challenge.repository'
+import { ChallengeDataFileType } from '@/models/entity/challengeDataFile.entity'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import path from 'path'
@@ -18,7 +19,11 @@ export class ChallengeSubmissionController {
       const { id } = req.params
       const { sortBy } = req.query
       const sortOption = (sortBy as 'recent' | 'oldest' | 'score_high' | 'score_low') || 'recent'
-      const submissions = await this.submissionService.listSubmissions(id, sortOption)
+      const user = (req as any).user
+      const userId = user?.id ? Number(user.id) : undefined
+      
+      // Only filter by user if authenticated - if not authenticated, return empty array
+      const submissions = await this.submissionService.listSubmissions(id, sortOption, userId)
 
       buildResponse(res, {
         statusCode: HTTP_STATUS.OK,
@@ -51,22 +56,38 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Check max submissions limit
+      // Check max submissions limit per day
       const challengeRepo = getChallengeRepository()
       const challenge = await challengeRepo.findOne({ where: { id: challengeId } })
       
       if (challenge?.maxSubmissions) {
         const submissionRepo = getChallengeSubmissionRepository()
-        // Count user's submissions by checking submission IDs that match the pattern
-        const allSubmissions = await submissionRepo.find({ where: { challengeId } })
-        const userSubmissionCount = allSubmissions.filter(sub => 
-          sub.submissionId.includes(`-sub-${userId}-`)
-        ).length
+        
+        // Get start of today (midnight) in UTC
+        const now = new Date()
+        const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0))
+        const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999))
+        
+        // Count user's submissions for today only
+        const allSubmissions = await submissionRepo.find({ 
+          where: { challengeId },
+          order: { createdAt: 'DESC' }
+        })
+        
+        const userSubmissionsToday = allSubmissions.filter(sub => {
+          const submissionUserId = sub.submissionId.match(/-sub-(\d+)-/)?.[1]
+          if (!submissionUserId || submissionUserId !== String(userId)) {
+            return false
+          }
+          // Check if submission was created today
+          const submissionDate = new Date(sub.createdAt)
+          return submissionDate >= startOfToday && submissionDate <= endOfToday
+        })
 
-        if (userSubmissionCount >= challenge.maxSubmissions) {
+        if (userSubmissionsToday.length >= challenge.maxSubmissions) {
           buildResponse(res, {
             statusCode: HTTP_STATUS.BAD_REQUEST,
-            message: `Bạn đã đạt giới hạn số lần nộp bài (${challenge.maxSubmissions} lần). Không thể nộp thêm.`,
+            message: `Bạn đã đạt giới hạn số lần nộp bài trong ngày (${challenge.maxSubmissions} lần/ngày). Không thể nộp thêm hôm nay.`,
             data: null
           })
           return
@@ -113,15 +134,30 @@ export class ChallengeSubmissionController {
       // Get expected columns from challenge data (example submission or expected output file)
       const dataRepo = getChallengeDataRepository()
       const challengeData = await dataRepo.findOne({ where: { challengeId } })
+      const dataFileRepo = getChallengeDataFileRepository()
       
       let expectedColumns: string[] | null = null
       let expectedFilePath: string | null = null
       
       // Try to get expected columns from example submission file first, then expected output file
-      if (challengeData?.exampleSubmissionFiles?.filePath) {
-        expectedFilePath = challengeData.exampleSubmissionFiles.filePath
-      } else if (challengeData?.expectedOutputFiles?.filePath) {
-        expectedFilePath = challengeData.expectedOutputFiles.filePath
+      const exampleSubmissionFile = await dataFileRepo.findOne({
+        where: { 
+          challengeId,
+          category: ChallengeDataFileType.EXAMPLE_SUBMISSION
+        }
+      })
+      
+      const expectedOutputFile = await dataFileRepo.findOne({
+        where: { 
+          challengeId,
+          category: ChallengeDataFileType.EXPECTED_OUTPUT
+        }
+      })
+      
+      if (exampleSubmissionFile?.filePath) {
+        expectedFilePath = exampleSubmissionFile.filePath
+      } else if (expectedOutputFile?.filePath) {
+        expectedFilePath = expectedOutputFile.filePath
       }
       
       // Read expected columns if reference file exists
@@ -316,13 +352,17 @@ export class ChallengeSubmissionController {
       let status: 'success' | 'error' = 'success'
       
       try {
+        // Score using 30% dataset (default, useFullDataset = false)
+        console.log(`[SUBMISSION] Scoring submission for challenge ${challengeId} using 30% dataset`)
         const scoringResult = await this.scoringService.scoreSubmission(
           challengeId,
           submissionFilePath
+          // useFullDataset defaults to false, so it will use 30% filtering
         )
         
         score = scoringResult.overall_score.toFixed(6)
         status = 'success'
+        console.log(`[SUBMISSION] Submission scored: ${score} (using 30% dataset)`)
         
         // Update submission with score
         await this.submissionService.updateSubmissionScore(

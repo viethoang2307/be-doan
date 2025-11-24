@@ -10,8 +10,16 @@ import {
   UpdateDateColumn
 } from 'typeorm'
 
+export enum ChallengeDataFileType {
+  TRAINING = 'training',
+  TEST = 'test',
+  EXAMPLE_SUBMISSION = 'exampleSubmission',
+  EXPECTED_OUTPUT = 'expectedOutput'
+}
+
 @Entity({ name: 'challenge_data_file' })
 @Index('idx_challenge_data_file_challenge', ['challengeId'])
+@Index('idx_challenge_data_file_type', ['fileType'])
 export class ChallengeDataFile {
   @PrimaryGeneratedColumn()
   id: number
@@ -38,8 +46,13 @@ export class ChallengeDataFile {
   @Column({ name: 'file_type', type: 'varchar', length: 100, nullable: true })
   fileType?: string | null
 
-  @Column({ name: 'display_order', type: 'integer', default: 0 })
-  displayOrder: number
+  @Column({ 
+    name: 'category', 
+    type: 'enum', 
+    enum: ChallengeDataFileType,
+    nullable: true
+  })
+  category: ChallengeDataFileType | null
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date
@@ -47,4 +60,8 @@ export class ChallengeDataFile {
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date
 }
+
+
+
+
 

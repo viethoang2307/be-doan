@@ -1,14 +1,14 @@
 import { ChallengeLeaderboardEntry } from '@/models/entity/challengeLeaderboard.entity'
-import { getChallengeLeaderboardRepository, getChallengeSubmissionRepository } from '@/repository/challengeRepo/challenge.repository'
+import { getChallengeLeaderboardRepository, getChallengeSubmissionRepository, getChallengeParticipantRepository } from '@/repository/challengeRepo/challenge.repository'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
-import { QueryFailedError } from 'typeorm'
+import { QueryFailedError, In } from 'typeorm'
+import { getUserRepository } from '@/repository/userRepo/user.repository'
 
 const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Lanh Anh',
-    avatarUrl: 'https://i.pravatar.cc/180?img=70',
+    createdBy: 1,
     score: '0.00044',
     entries: 18,
     rank: 1,
@@ -20,8 +20,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Huyen Lab',
-    avatarUrl: 'https://i.pravatar.cc/180?img=72',
+    createdBy: 2,
     score: '0.00046',
     entries: 16,
     rank: 2,
@@ -33,8 +32,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Ngoc Le',
-    avatarUrl: 'https://i.pravatar.cc/180?img=74',
+    createdBy: 3,
     score: '0.00048',
     entries: 14,
     rank: 3,
@@ -46,8 +44,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Ahmed Awad',
-    avatarUrl: 'https://i.pravatar.cc/180?img=20',
+    createdBy: 4,
     score: '0.00051',
     entries: 12,
     rank: 4,
@@ -59,8 +56,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Nina Tran',
-    avatarUrl: 'https://i.pravatar.cc/180?img=40',
+    createdBy: 5,
     score: '0.00053',
     entries: 11,
     rank: 5,
@@ -72,8 +68,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Rye Nguyen',
-    avatarUrl: 'https://i.pravatar.cc/180?img=52',
+    createdBy: 6,
     score: '0.00055',
     entries: 10,
     rank: 6,
@@ -85,8 +80,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Ilya Mahrooghi',
-    avatarUrl: 'https://i.pravatar.cc/180?img=60',
+    createdBy: 7,
     score: '0.00057',
     entries: 9,
     rank: 7,
@@ -98,8 +92,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Siatara Koutani',
-    avatarUrl: 'https://i.pravatar.cc/180?img=23',
+    createdBy: 8,
     score: '0.00061',
     entries: 9,
     rank: 8,
@@ -111,8 +104,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Trang Pham',
-    avatarUrl: 'https://i.pravatar.cc/180?img=77',
+    createdBy: 9,
     score: '0.00064',
     entries: 8,
     rank: 9,
@@ -124,8 +116,7 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
   {
     id: 0,
     challengeId: 'private-ml-sprint',
-    displayName: 'Felix Howard',
-    avatarUrl: 'https://i.pravatar.cc/180?img=28',
+    createdBy: 10,
     score: '0.00067',
     entries: 7,
     rank: 10,
@@ -145,13 +136,43 @@ export class ChallengeLeaderboardService {
     const normalizedSearch = search?.trim().toLowerCase() ?? ''
 
     try {
-      const entries = await repository.find({
-        where: { challengeId },
-        order: { rank: 'ASC' }
+      // Check if challenge has final scores
+      const hasFinalScores = await repository.findOne({
+        where: { challengeId, isFinal: true }
       })
 
+      console.log(`[LEADERBOARD] Querying leaderboard for challenge ${challengeId}, hasFinalScores: ${!!hasFinalScores}`)
+
+      // If final scores exist, only return final scores. Otherwise, return interim scores.
+      // If isFinal column doesn't exist, query without the isFinal filter
+      // Load user relations for search filtering
+      let entries: ChallengeLeaderboardEntry[]
+      try {
+        entries = await repository.find({
+          where: hasFinalScores 
+            ? { challengeId, isFinal: true }
+            : { challengeId, isFinal: false },
+          relations: ['user'],
+          order: { rank: 'ASC' }
+        })
+      } catch (error: any) {
+        // If column doesn't exist, fall back to querying all entries
+        if (error?.message?.includes('is_final') || error?.message?.includes('column')) {
+          console.warn(`[LEADERBOARD] isFinal column may not exist, querying all entries for challenge ${challengeId}`)
+          entries = await repository.find({
+            where: { challengeId },
+            relations: ['user'],
+            order: { rank: 'ASC' }
+          })
+        } else {
+          throw error
+        }
+      }
+
       const filteredEntries = normalizedSearch
-        ? entries.filter((entry) => entry.displayName.toLowerCase().includes(normalizedSearch))
+        ? entries.filter((entry) => 
+            entry.user?.displayName?.toLowerCase().includes(normalizedSearch) ?? false
+          )
         : entries
 
       if (filteredEntries.length) {
@@ -173,7 +194,9 @@ export class ChallengeLeaderboardService {
       return candidates
     }
 
-    return candidates.filter((entry) => entry.displayName.toLowerCase().includes(search))
+    // For fallback, we can't search by user name since we don't have user relations
+    // Return all candidates if search is provided (or implement user lookup if needed)
+    return candidates
   }
 
   /**
@@ -225,21 +248,40 @@ export class ChallengeLeaderboardService {
       .map(([userId, data]) => ({ userId, ...data }))
       .sort((a, b) => b.bestScore - a.bestScore)
 
-    // Delete existing leaderboard entries
-    await leaderboardRepo.delete({ challengeId })
+    // Delete existing interim leaderboard entries (keep final entries if they exist)
+    await leaderboardRepo.delete({ challengeId, isFinal: false })
 
-    // Create new leaderboard entries
-    // TODO: Get user display names and avatars from user repository
+    // Fetch user information and participant data
+    const userRepo = getUserRepository()
+    const participantRepo = getChallengeParticipantRepository()
+    
+    // Get all unique user IDs
+    const userIds = sortedUsers.map(u => u.userId)
+    
+    // Fetch users in batch
+    const users = userIds.length > 0 ? await userRepo.find({
+      where: { id: In(userIds) }
+    }) : []
+    const userMap = new Map(users.map(u => [u.id, u]))
+    
+    // Fetch participants in batch
+    const participants = userIds.length > 0 ? await participantRepo.find({
+      where: { userId: In(userIds), challengeId }
+    }) : []
+    const participantMap = new Map(participants.map(p => [p.userId, p]))
+
+    // Create new leaderboard entries with real user data
     const entries = sortedUsers.map((user, index) => {
+      const participant = participantMap.get(user.userId)
+      
       return leaderboardRepo.create({
         challengeId,
-        displayName: `User ${user.userId}`, // TODO: Get actual display name
-        avatarUrl: undefined,
+        createdBy: user.userId,
         score: user.bestScore.toFixed(6),
         entries: user.submissionCount,
         rank: index + 1,
         lastSubmission: user.lastSubmission.toISOString(),
-        joined: null // TODO: Get join date from participant table
+        joined: participant?.joinedAt ? participant.joinedAt.toISOString() : null
       })
     })
 

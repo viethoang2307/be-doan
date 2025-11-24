@@ -16,9 +16,11 @@ import tagRoutes from '@/module/tag/routes/tag.route'
 import userRoutes from '@/module/users/routes/userRoutes'
 import walletRoutes from '@/module/wallet/routes/wallet.route'
 import wishlistRoutes from '@/module/wishlist/routes/wishlist.route'
+import analysisRoutes from '@/module/analyzeChatbot/routes/analysis.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
+import { ChallengeCronService } from '@/module/challenges/services/ChallengeCronService'
 
 const app = express()
 const port = process.env.PORT || 8080
@@ -46,6 +48,7 @@ app.use('', reviewRoutes)
 app.use('', wishlistRoutes)
 app.use('', tagRoutes)
 app.use('', walletRoutes)
+app.use('', analysisRoutes)
 app.use('/api/v1/challenges', challengeRoutes)
 app.use('/items', itemRoutes)
 // Error middleware
@@ -71,9 +74,6 @@ app.use('/items', itemRoutes)
 //   });
 // });
 
-// Connect to MongoDB
-connectDB()
-
 // Initialize GCS
 try {
   gcsConfig.initialize()
@@ -83,6 +83,24 @@ try {
   console.warn('Application will continue but dataset file uploads will fail')
 }
 
-app.listen(port, () => {
-  console.log(`Server running on port ${port}`)
-})
+// Initialize challenge finalization cronjob
+const challengeCronService = new ChallengeCronService()
+
+// Connect to database and start server
+connectDB()
+  .then(() => {
+    // Start cronjob
+    challengeCronService.start()
+    
+    // Process any ended challenges on startup
+    challengeCronService.processEndedChallengesNow()
+      .catch(err => console.error('Error processing ended challenges on startup:', err))
+
+    app.listen(port, () => {
+      console.log(`Server running on port ${port}`)
+    })
+  })
+  .catch((error) => {
+    console.error('Failed to connect to database:', error)
+    process.exit(1)
+  })
