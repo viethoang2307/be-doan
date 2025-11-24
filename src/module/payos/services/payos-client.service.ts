@@ -211,9 +211,13 @@ export class PayOSClientService {
 
   /**
    * Create payout (transfer money to bank account)
+   * Uses separate payout credentials if configured
    */
   public async createPayout(request: ICreatePayoutRequest): Promise<ICreatePayoutResponse> {
     try {
+      // Import bank BIN mapping
+      const { getBankBIN } = await import('../utils/bank-bin-mapping')
+
       // Validate payout request
       if (!request.amount || request.amount <= 0) {
         throw new Error('Payout amount must be greater than 0')
@@ -228,20 +232,94 @@ export class PayOSClientService {
         throw new Error('Account name is required')
       }
 
-      const requestData = {
-        amount: Math.round(request.amount), // Ensure integer
-        bankCode: request.bankCode.trim(),
-        accountNumber: request.accountNumber.trim(),
-        accountName: request.accountName.trim().toUpperCase(), // Ensure uppercase
-        description: (request.description || 'Withdrawal').substring(0, 100) // Limit description length
+      // Get BIN code from bank code
+      const bankBIN = getBankBIN(request.bankCode.trim())
+      if (!bankBIN) {
+        throw new Error(`Bank BIN not found for bank code: ${request.bankCode}`)
       }
 
-      console.log('[PayOS] Creating payout:', {
-        ...requestData,
-        accountNumber: requestData.accountNumber.substring(0, 4) + '****' // Mask account number in logs
+      // Generate unique reference ID if not provided
+      const referenceId = request.referenceId || `payout_${Date.now()}_${Math.random().toString(36).substring(7)}`
+
+      // PayOS Payout API format
+      const requestData = {
+        referenceId: referenceId,
+        amount: Math.round(request.amount), // Ensure integer
+        description: (request.description || 'Withdrawal').substring(0, 100), // Limit description length
+        toBin: bankBIN, // Bank BIN code
+        toAccountNumber: request.accountNumber.trim(),
+        category: ['withdrawal'] // Category array
+      }
+
+      // Generate idempotency key (unique for each request)
+      const idempotencyKey = `${referenceId}_${Date.now()}`
+
+      // Generate signature using PayOS official method
+      // Sort object keys alphabetically
+      const sortedData = Object.keys(requestData)
+        .sort()
+        .reduce(
+          (obj: Record<string, any>, key) => {
+            obj[key] = (requestData as any)[key]
+            return obj
+          },
+          {} as Record<string, any>
+        )
+
+      // Convert to query string with PayOS rules
+      const signatureString = Object.keys(sortedData)
+        .filter((key) => sortedData[key] !== undefined)
+        .map((key) => {
+          let value = sortedData[key]
+
+          // Handle arrays - convert to JSON string
+          if (value && Array.isArray(value)) {
+            value = JSON.stringify(value)
+          }
+
+          // Handle null/undefined - convert to empty string
+          if ([null, undefined, 'undefined', 'null'].includes(value)) {
+            value = ''
+          }
+
+          return `${key}=${value}`
+        })
+        .join('&')
+
+      console.log('[PayOS Payout] Signature string:', signatureString)
+
+      // Create HMAC SHA256 signature with PAYOUT checksum key
+      const signature = crypto
+        .createHmac('sha256', payosConfig.getPayoutChecksumKey())
+        .update(signatureString)
+        .digest('hex')
+
+      console.log('[PayOS Payout] Generated signature:', signature)
+
+      console.log('[PayOS] Creating payout with payout credentials:', {
+        referenceId: requestData.referenceId,
+        amount: requestData.amount,
+        description: requestData.description,
+        toBin: requestData.toBin,
+        toAccountNumber: requestData.toAccountNumber.substring(0, 4) + '****', // Mask account number
+        bankCode: request.bankCode,
+        category: requestData.category,
+        usingPayoutCredentials: true,
+        idempotencyKey,
+        signaturePreview: signature.substring(0, 20) + '...'
       })
 
-      const response = await this.httpClient.post<ICreatePayoutResponse>('/v2/payouts', requestData)
+      // Use payout-specific credentials for this request
+      const response = await axios.post<ICreatePayoutResponse>(`${payosConfig.getBaseUrl()}/v1/payouts`, requestData, {
+        headers: {
+          'Content-Type': 'application/json',
+          'x-client-id': payosConfig.getPayoutClientId(),
+          'x-api-key': payosConfig.getPayoutApiKey(),
+          'x-idempotency-key': idempotencyKey,
+          'x-signature': signature
+        },
+        timeout: 30000
+      })
 
       console.log('[PayOS] Payout response:', {
         code: response.data.code,
