@@ -100,6 +100,7 @@ export interface ICreatePayoutRequest {
   accountNumber: string
   accountName: string
   description?: string
+  referenceId?: string // Unique reference ID for the payout
 }
 
 export interface ICreatePayoutResponse {

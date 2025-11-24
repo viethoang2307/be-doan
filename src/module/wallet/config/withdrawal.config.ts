@@ -4,7 +4,7 @@
 
 export const WITHDRAWAL_CONFIG = {
   // Minimum withdrawal amount (VND)
-  MIN_AMOUNT: 50000, // 50,000 VND
+  MIN_AMOUNT: 10000, // 50,000 VND
 
   // Maximum withdrawal amount per transaction (VND)
   MAX_AMOUNT: 50000000, // 50,000,000 VND (50 triệu)
@@ -20,6 +20,9 @@ export const WITHDRAWAL_CONFIG = {
 
   // Processing time (for display only)
   PROCESSING_TIME: '1-3 ngày làm việc',
+
+  // Auto payout enabled (set to false to require manual approval)
+  AUTO_PAYOUT_ENABLED: process.env.AUTO_PAYOUT_ENABLED === 'true',
 
   // Supported banks
   SUPPORTED_BANKS: [

@@ -190,27 +190,36 @@ export class WalletService {
         amount,
         withdrawalId: withdrawal.id,
         bankCode: bankInfo.bankCode,
-        status: 'PENDING'
+        status: 'PENDING',
+        autoPayoutEnabled: WITHDRAWAL_CONFIG.AUTO_PAYOUT_ENABLED
       })
 
-      // Automatically process payout via PayOS
+      // Automatically process payout via PayOS (if enabled)
       // Run in background - don't wait for result
       // Using setImmediate ensures transaction is fully committed before payout processing
-      setImmediate(async () => {
-        try {
-          console.log('[Wallet] Triggering automatic payout processing for withdrawal:', withdrawal.id)
-          await this.payoutService.processPayout(withdrawal.id)
-        } catch (error) {
-          console.error('[Wallet] Auto payout failed for withdrawal:', {
-            withdrawalId: withdrawal.id,
-            userId,
-            amount,
-            error: error instanceof Error ? error.message : 'Unknown error'
-          })
-          // Error already handled in payoutService (status updated to FAILED, money refunded)
-          // No need to throw here as this is background processing
-        }
-      })
+      if (WITHDRAWAL_CONFIG.AUTO_PAYOUT_ENABLED) {
+        setImmediate(async () => {
+          try {
+            console.log('[Wallet] Triggering automatic payout processing for withdrawal:', withdrawal.id)
+            await this.payoutService.processPayout(withdrawal.id)
+          } catch (error) {
+            console.error('[Wallet] Auto payout failed for withdrawal:', {
+              withdrawalId: withdrawal.id,
+              userId,
+              amount,
+              error: error instanceof Error ? error.message : 'Unknown error'
+            })
+            // Error already handled in payoutService (status updated to FAILED, money refunded)
+            // No need to throw here as this is background processing
+          }
+        })
+      } else {
+        console.log('[Wallet] Auto payout disabled. Withdrawal will require manual approval:', {
+          withdrawalId: withdrawal.id,
+          userId,
+          amount
+        })
+      }
 
       return withdrawal
     } catch (error) {

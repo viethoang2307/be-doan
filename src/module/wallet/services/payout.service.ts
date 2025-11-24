@@ -38,7 +38,8 @@ export class PayoutService {
         bankCode: withdrawal.bank_code,
         accountNumber: withdrawal.account_number,
         accountName: withdrawal.account_holder,
-        description: `Withdrawal #${withdrawal.id}`
+        description: `Withdrawal #${withdrawal.id}`,
+        referenceId: `withdrawal_${withdrawal.id}_${Date.now()}`
       })
 
       // Save PayOS transaction ID
