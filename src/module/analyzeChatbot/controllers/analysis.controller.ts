@@ -215,8 +215,20 @@ export class AnalysisController {
         userId: user.id
       })
 
+      // Transform to FE-compatible format
+      const formattedResponse = {
+        role: response.role,
+        content: response.answer || response.content,
+        sqlQuery: response.sql,
+        queryResultPreview: response.data ? response.data.slice(0, 10) : [],
+        queryResultCount: response.data ? response.data.length : 0,
+        executionTimeMs: response.executionTime,
+        chartType: response.chart?.type,
+        chartData: response.chart
+      }
+
       buildResponse(res, {
-        data: response,
+        data: formattedResponse,
         message: 'Message processed successfully'
       })
     } catch (error) {
@@ -274,8 +286,20 @@ export class AnalysisController {
         userId: user.id
       })
 
+      // Transform to FE-compatible format
+      const formattedResponse = {
+        role: response.role,
+        content: response.answer || response.content,
+        sqlQuery: response.sql,
+        queryResultPreview: response.data ? response.data.slice(0, 10) : [],
+        queryResultCount: response.data ? response.data.length : 0,
+        executionTimeMs: response.executionTime,
+        chartType: response.chart?.type,
+        chartData: response.chart
+      }
+
       buildResponse(res, {
-        data: response,
+        data: formattedResponse,
         message: 'Query executed successfully'
       })
     } catch (error) {
