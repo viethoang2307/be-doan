@@ -15,16 +15,15 @@ interface ChallengeLeaderboardEntryDto {
 
 const toLeaderboardEntryDto = (entry: {
   rank: number
-  displayName: string
-  avatarUrl?: string | null
+  user?: { displayName?: string | null; avatar?: string | null } | null
   score?: string | null
   entries?: number | null
   lastSubmission?: string | null
   joined?: string | null
 }): ChallengeLeaderboardEntryDto => ({
   rank: entry.rank,
-  displayName: entry.displayName,
-  avatarUrl: entry.avatarUrl ?? null,
+  displayName: entry.user?.displayName ?? 'Unknown',
+  avatarUrl: entry.user?.avatar ?? null,
   score: entry.score ?? null,
   entries: entry.entries ?? null,
   lastSubmission: entry.lastSubmission ?? null,

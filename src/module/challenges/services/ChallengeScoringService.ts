@@ -3,7 +3,8 @@ import { promisify } from 'util'
 import path from 'path'
 import fs from 'fs'
 import { Challenge } from '@/models/entity/challenge.entity'
-import { getChallengeRepository, getChallengeDataRepository, getChallengeEvaluationCriterionRepository } from '@/repository/challengeRepo/challenge.repository'
+import { getChallengeRepository, getChallengeDataRepository, getChallengeEvaluationCriterionRepository, getChallengeOverviewRepository, getChallengeDataFileRepository } from '@/repository/challengeRepo/challenge.repository'
+import { ChallengeDataFileType } from '@/models/entity/challengeDataFile.entity'
 
 const execAsync = promisify(exec)
 
@@ -45,14 +46,30 @@ export class ChallengeScoringService {
    */
   private async getScoringConfig(challengeId: string): Promise<ScoringConfig | null> {
     const challengeRepo = getChallengeRepository()
+    const overviewRepo = getChallengeOverviewRepository()
+    const criterionRepo = getChallengeEvaluationCriterionRepository()
+    
     const challenge = await challengeRepo.findOne({ where: { id: challengeId } })
     
     if (!challenge) {
       return null
     }
     
-    // Extract metric from evaluation criteria
-    const evaluationCriteria = challenge.overviewContent?.evaluationCriteria || []
+    // Load overview and evaluation criteria from separate tables
+    const overview = await overviewRepo.findOne({ where: { challengeId } })
+    let evaluationCriteria: Array<{ title: string; weight?: string; description: string }> = []
+    
+    if (overview) {
+      const criteria = await criterionRepo.find({
+        where: { challengeId },
+        order: { displayOrder: 'ASC' }
+      })
+      evaluationCriteria = criteria.map(c => ({
+        title: c.title,
+        description: c.description,
+        weight: c.weight ?? undefined
+      }))
+    }
     let metric = 'accuracy' // default
     let metricParams: Record<string, any> = {}
     
@@ -110,18 +127,27 @@ export class ChallengeScoringService {
       task = 'classify'
     }
     
-    // Get data repository to find expected output file
+    // Get data repository and data file repository to find expected output file
     const dataRepo = getChallengeDataRepository()
+    const dataFileRepo = getChallengeDataFileRepository()
     const challengeData = await dataRepo.findOne({ where: { challengeId } })
+    
+    // Find expected output file from challenge_data_file table
+    const expectedOutputFile = await dataFileRepo.findOne({
+      where: { 
+        challengeId,
+        category: ChallengeDataFileType.EXPECTED_OUTPUT
+      }
+    })
     
     // Try to detect ID and target columns from expected output file
     let idColumn = 'id' // default
     let targetColumn: string | undefined = undefined
     
     // If we have expected output file, try to read it to detect columns
-    if (challengeData?.expectedOutputFiles?.filePath) {
+    if (expectedOutputFile?.filePath) {
       try {
-        const expectedOutputPath = challengeData.expectedOutputFiles.filePath
+        const expectedOutputPath = expectedOutputFile.filePath
         let gtPath: string
         
         if (expectedOutputPath.startsWith('/api/v1/')) {
@@ -560,10 +586,12 @@ export class ChallengeScoringService {
   
   /**
    * Score a submission file against ground truth with multiple metrics
+   * @param useFullDataset If true, use full expected output file (ignore scoringRowIndices). Default false.
    */
   public async scoreSubmission(
     challengeId: string,
-    submissionFilePath: string
+    submissionFilePath: string,
+    useFullDataset: boolean = false
   ): Promise<MultiMetricScoringResult | ScoringResult> {
     // Validate submission file before processing
     this.validateCsvFile(submissionFilePath)
@@ -585,14 +613,23 @@ export class ChallengeScoringService {
     
     // Get expected output file path
     const dataRepo = getChallengeDataRepository()
+    const dataFileRepo = getChallengeDataFileRepository()
     const challengeData = await dataRepo.findOne({ where: { challengeId } })
     
-    if (!challengeData?.expectedOutputFiles?.filePath) {
+    // Find expected output file from challenge_data_file table
+    const expectedOutputFile = await dataFileRepo.findOne({
+      where: { 
+        challengeId,
+        category: ChallengeDataFileType.EXPECTED_OUTPUT
+      }
+    })
+    
+    if (!expectedOutputFile?.filePath) {
       throw new Error(`No expected output file found for challenge ${challengeId}`)
     }
     
     // Convert relative path to absolute
-    const expectedOutputPath = challengeData.expectedOutputFiles.filePath
+    const expectedOutputPath = expectedOutputFile.filePath
     let gtPath: string
     
     if (expectedOutputPath.startsWith('/api/v1/')) {
@@ -610,6 +647,28 @@ export class ChallengeScoringService {
     
     // Validate ground truth file
     this.validateCsvFile(gtPath)
+    
+    // Filter files to only selected rows (30% for scoring) if row indices are set
+    // Skip filtering if useFullDataset is true (for final scoring)
+    let filteredGtPath = gtPath
+    let filteredSubmissionPath = submissionFilePath
+    const scoringRowIndices = challengeData?.scoringRowIndices
+    
+    if (!useFullDataset && scoringRowIndices && scoringRowIndices.length > 0) {
+      console.log(`[SCORING] Using 30% filtered dataset (${scoringRowIndices.length} rows) for challenge ${challengeId}`)
+      // Extract IDs from selected rows in ground truth file
+      const selectedIds = await this.extractIdsFromRows(gtPath, scoringRowIndices)
+      
+      // Create filtered versions of both files
+      filteredGtPath = await this.createFilteredCsvFile(gtPath, scoringRowIndices, 'gt', selectedIds)
+      filteredSubmissionPath = await this.createFilteredCsvFile(submissionFilePath, scoringRowIndices, 'pred', selectedIds)
+    } else {
+      if (useFullDataset) {
+        console.log(`[SCORING] Using 100% full dataset for final scoring of challenge ${challengeId}`)
+      } else {
+        console.log(`[SCORING] No scoringRowIndices found, using full dataset for challenge ${challengeId}`)
+      }
+    }
     
     // Detect columns
     const config = await this.getScoringConfig(challengeId)
@@ -646,128 +705,272 @@ export class ChallengeScoringService {
       task = 'classify'
     }
     
-    // If no evaluation criteria, use single metric scoring (backward compatibility)
-    if (criteria.length === 0) {
-      const result = await this.scoreSingleMetric(
-        challengeId,
-        submissionFilePath,
-        gtPath,
-        config.metric,
-        config.metricParams || {},
-        task,
-        config.idColumn,
-        config.targetColumn
-      )
-      return result
-    }
-    
-    // Score each metric
-    const metricScores: MetricScore[] = []
-    const errors: string[] = []
-    
-    for (const criterion of criteria) {
-      try {
-        const { metric, params } = this.parseMetricFromTitle(criterion.title)
-        const weight = this.parseWeight(criterion.weight)
-        
-        if (weight <= 0) {
-          console.warn(`Skipping metric ${metric} with zero or invalid weight: ${criterion.weight}`)
-          continue
-        }
-        
+    try {
+      // If no evaluation criteria, use single metric scoring (backward compatibility)
+      if (criteria.length === 0) {
         const result = await this.scoreSingleMetric(
           challengeId,
-          submissionFilePath,
-          gtPath,
-          metric,
-          params,
+          filteredSubmissionPath,
+          filteredGtPath,
+          config.metric,
+          config.metricParams || {},
           task,
           config.idColumn,
           config.targetColumn
         )
-        
-        // Validate and clamp score to reasonable range
-        let score = result.overall_score
-        
-        // Check for invalid values
-        if (!isFinite(score) || isNaN(score)) {
-          throw new Error(`Metric ${metric} returned invalid score: ${score}`)
+        return result
+      }
+      
+      // Score each metric
+      const metricScores: MetricScore[] = []
+      const errors: string[] = []
+      
+      for (const criterion of criteria) {
+        try {
+          const { metric, params } = this.parseMetricFromTitle(criterion.title)
+          const weight = this.parseWeight(criterion.weight)
+          
+          if (weight <= 0) {
+            console.warn(`Skipping metric ${metric} with zero or invalid weight: ${criterion.weight}`)
+            continue
+          }
+          
+          const result = await this.scoreSingleMetric(
+            challengeId,
+            filteredSubmissionPath,
+            filteredGtPath,
+            metric,
+            params,
+            task,
+            config.idColumn,
+            config.targetColumn
+          )
+          
+          // Validate and clamp score to reasonable range
+          let score = result.overall_score
+          
+          // Check for invalid values
+          if (!isFinite(score) || isNaN(score)) {
+            throw new Error(`Metric ${metric} returned invalid score: ${score}`)
+          }
+          
+          // Clamp scores to reasonable ranges based on metric type
+          const metricMaxBounds: Record<string, number> = {
+            mse: 1e8,        // 100 million
+            rmse: 1e4,       // 10,000
+            mae: 1e6,        // 1 million
+            rmsle: 10.0,     // RMSLE typically < 1
+            mape: 10000.0,   // 10,000%
+            smape: 200.0,    // 200%
+            r_squared: 100.0, // R² can be negative but shouldn't exceed 100
+            rmspe: 10000.0,  // 10,000%
+            mase: 1000.0,    // MASE > 1000 is extremely poor
+            quantile_loss: 1e6, // Similar to MAE
+            // Classification metrics should be 0-1 (except log_loss)
+            accuracy: 1.0,
+            precision: 1.0,
+            recall: 1.0,
+            f1: 1.0,
+            f1_score: 1.0,
+            f2: 1.0,
+            f2_score: 1.0,
+            auc: 1.0,
+            roc_auc: 1.0,
+            balanced_accuracy: 1.0,
+            cohens_kappa: 1.0,
+            mcc: 1.0,
+            logloss: 100.0,  // Log loss can be larger
+            log_loss: 100.0,
+          }
+          
+          const maxReasonableScore = metricMaxBounds[metric] || 1e6 // Default: 1 million
+          const minReasonableScore = metric === 'r_squared' ? -100.0 : 0.0
+          
+          if (score > maxReasonableScore) {
+            console.warn(`Metric ${metric} returned extremely large score: ${score}. Clamping to ${maxReasonableScore}`)
+            score = maxReasonableScore
+          } else if (score < minReasonableScore) {
+            console.warn(`Metric ${metric} returned extremely negative score: ${score}. Clamping to ${minReasonableScore}`)
+            score = minReasonableScore
+          }
+          
+          metricScores.push({
+            metric,
+            weight,
+            score: score,
+            result
+          })
+        } catch (error: any) {
+          const errorMsg = `Failed to score metric "${criterion.title}": ${error.message}`
+          console.error(errorMsg)
+          errors.push(errorMsg)
         }
-        
-        // Clamp scores to reasonable ranges based on metric type
-        const metricMaxBounds: Record<string, number> = {
-          mse: 1e8,        // 100 million
-          rmse: 1e4,       // 10,000
-          mae: 1e6,        // 1 million
-          rmsle: 10.0,     // RMSLE typically < 1
-          mape: 10000.0,   // 10,000%
-          smape: 200.0,    // 200%
-          r_squared: 100.0, // R² can be negative but shouldn't exceed 100
-          rmspe: 10000.0,  // 10,000%
-          mase: 1000.0,    // MASE > 1000 is extremely poor
-          quantile_loss: 1e6, // Similar to MAE
-          // Classification metrics should be 0-1 (except log_loss)
-          accuracy: 1.0,
-          precision: 1.0,
-          recall: 1.0,
-          f1: 1.0,
-          f1_score: 1.0,
-          f2: 1.0,
-          f2_score: 1.0,
-          auc: 1.0,
-          roc_auc: 1.0,
-          balanced_accuracy: 1.0,
-          cohens_kappa: 1.0,
-          mcc: 1.0,
-          logloss: 100.0,  // Log loss can be larger
-          log_loss: 100.0,
+      }
+      
+      if (metricScores.length === 0) {
+        throw new Error(`No metrics were successfully scored. Errors: ${errors.join('; ')}`)
+      }
+      
+      // Calculate weighted average
+      let totalWeight = 0
+      let weightedSum = 0
+      
+      for (const metricScore of metricScores) {
+        totalWeight += metricScore.weight
+        weightedSum += metricScore.score * metricScore.weight
+      }
+      
+      // Normalize weights if they don't sum to 1
+      const overallScore = totalWeight > 0 ? weightedSum / totalWeight : weightedSum / metricScores.length
+      
+      return {
+        overall_score: overallScore,
+        metric_scores: metricScores,
+        task,
+        notes: errors.length > 0 ? errors : undefined
+      }
+    } finally {
+      // Clean up temporary filtered files if they were created
+      if (scoringRowIndices && scoringRowIndices.length > 0) {
+        try {
+          if (filteredGtPath !== gtPath && fs.existsSync(filteredGtPath)) {
+            fs.unlinkSync(filteredGtPath)
+          }
+          if (filteredSubmissionPath !== submissionFilePath && fs.existsSync(filteredSubmissionPath)) {
+            fs.unlinkSync(filteredSubmissionPath)
+          }
+        } catch (cleanupError) {
+          console.error('Error cleaning up temporary files:', cleanupError)
+          // Don't throw - cleanup errors shouldn't fail the scoring
         }
-        
-        const maxReasonableScore = metricMaxBounds[metric] || 1e6 // Default: 1 million
-        const minReasonableScore = metric === 'r_squared' ? -100.0 : 0.0
-        
-        if (score > maxReasonableScore) {
-          console.warn(`Metric ${metric} returned extremely large score: ${score}. Clamping to ${maxReasonableScore}`)
-          score = maxReasonableScore
-        } else if (score < minReasonableScore) {
-          console.warn(`Metric ${metric} returned extremely negative score: ${score}. Clamping to ${minReasonableScore}`)
-          score = minReasonableScore
-        }
-        
-        metricScores.push({
-          metric,
-          weight,
-          score: score,
-          result
-        })
-      } catch (error: any) {
-        const errorMsg = `Failed to score metric "${criterion.title}": ${error.message}`
-        console.error(errorMsg)
-        errors.push(errorMsg)
       }
     }
-    
-    if (metricScores.length === 0) {
-      throw new Error(`No metrics were successfully scored. Errors: ${errors.join('; ')}`)
+  }
+
+  /**
+   * Extract IDs from specific rows in a CSV file
+   */
+  private async extractIdsFromRows(csvFilePath: string, rowIndices: number[]): Promise<Set<string>> {
+    try {
+      const fileContent = fs.readFileSync(csvFilePath, 'utf-8')
+      const lines = fileContent.split('\n').filter(line => line.trim().length > 0)
+      
+      if (lines.length < 2) {
+        return new Set()
+      }
+      
+      // Get header and find ID column index
+      const header = lines[0]
+      const headerColumns = header.split(',').map(col => col.trim())
+      const idColumnIndex = headerColumns.findIndex(col => 
+        col.toLowerCase() === 'id' || 
+        col.toLowerCase() === 'passengerid' || 
+        col.toLowerCase() === 'imageid' ||
+        col.toLowerCase() === 'image_id'
+      )
+      
+      if (idColumnIndex < 0) {
+        // If no ID column found, return empty set (will fallback to row index matching)
+        return new Set()
+      }
+      
+      const selectedIds = new Set<string>()
+      for (const index of rowIndices) {
+        if (index + 1 < lines.length) {
+          const line = lines[index + 1]
+          const columns = line.split(',')
+          if (idColumnIndex < columns.length) {
+            const id = columns[idColumnIndex].trim()
+            selectedIds.add(id)
+          }
+        }
+      }
+      
+      return selectedIds
+    } catch (error) {
+      console.error('Error extracting IDs from rows:', error)
+      return new Set()
     }
-    
-    // Calculate weighted average
-    let totalWeight = 0
-    let weightedSum = 0
-    
-    for (const metricScore of metricScores) {
-      totalWeight += metricScore.weight
-      weightedSum += metricScore.score * metricScore.weight
-    }
-    
-    // Normalize weights if they don't sum to 1
-    const overallScore = totalWeight > 0 ? weightedSum / totalWeight : weightedSum / metricScores.length
-    
-    return {
-      overall_score: overallScore,
-      metric_scores: metricScores,
-      task,
-      notes: errors.length > 0 ? errors : undefined
+  }
+
+  /**
+   * Create a filtered CSV file containing only rows with matching IDs
+   * For ground truth: filter by row indices
+   * For predictions: filter by matching IDs from selected rows
+   */
+  private async createFilteredCsvFile(
+    originalFilePath: string,
+    rowIndices: number[],
+    prefix: string,
+    selectedIds?: Set<string>
+  ): Promise<string> {
+    try {
+      // Read original file
+      const fileContent = fs.readFileSync(originalFilePath, 'utf-8')
+      const lines = fileContent.split('\n').filter(line => line.trim().length > 0)
+      
+      if (lines.length < 2) {
+        throw new Error('CSV file must have at least a header and one data row')
+      }
+      
+      // Get header and find ID column index
+      const header = lines[0]
+      const headerColumns = header.split(',').map(col => col.trim())
+      const idColumnIndex = headerColumns.findIndex(col => 
+        col.toLowerCase() === 'id' || 
+        col.toLowerCase() === 'passengerid' || 
+        col.toLowerCase() === 'imageid' ||
+        col.toLowerCase() === 'image_id'
+      )
+      
+      const filteredRows = [header]
+      
+      if (prefix === 'gt') {
+        // For ground truth: filter by row indices
+        for (const index of rowIndices) {
+          // index + 1 because lines[0] is header
+          if (index + 1 < lines.length) {
+            filteredRows.push(lines[index + 1])
+          }
+        }
+      } else {
+        // For predictions: filter by matching IDs
+        if (selectedIds && selectedIds.size > 0) {
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i]
+            const columns = line.split(',')
+            if (idColumnIndex >= 0 && idColumnIndex < columns.length) {
+              const rowId = columns[idColumnIndex].trim()
+              if (selectedIds.has(rowId)) {
+                filteredRows.push(line)
+              }
+            }
+          }
+        } else {
+          // Fallback: filter by row indices if IDs not available
+          for (const index of rowIndices) {
+            if (index + 1 < lines.length) {
+              filteredRows.push(lines[index + 1])
+            }
+          }
+        }
+      }
+      
+      // Create temporary filtered file
+      const tempDir = path.join(process.cwd(), 'uploads', 'temp')
+      if (!fs.existsSync(tempDir)) {
+        fs.mkdirSync(tempDir, { recursive: true })
+      }
+      
+      const tempFileName = `${prefix}-${Date.now()}-${Math.random().toString(36).substring(7)}.csv`
+      const tempFilePath = path.join(tempDir, tempFileName)
+      
+      fs.writeFileSync(tempFilePath, filteredRows.join('\n'), 'utf-8')
+      
+      return tempFilePath
+    } catch (error) {
+      console.error('Error creating filtered CSV file:', error)
+      throw error
     }
   }
 }

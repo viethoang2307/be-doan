@@ -1,10 +1,7 @@
 import { Column, Entity, JoinColumn, JoinTable, ManyToMany, ManyToOne, OneToMany } from 'typeorm'
 import { BaseEntity } from '../base.entity'
-import { DataCardEntity } from './dataCard.entity'
 import { DatasetTableEntity } from './datasetTable.entity'
-import { DataSourceEntity } from './dataSource.entity'
 import { OrderEntity } from './order.entity'
-import { OrgEntity } from './org.entity'
 import { ReviewEntity } from './review.entity'
 import { StorageObjectEntity } from './storageObject.entity'
 import { TagEntity } from './tag.entity'
@@ -12,13 +9,6 @@ import { UserEntity } from './user.entity'
 
 @Entity('datasets')
 export class DatasetEntity extends BaseEntity {
-  @ManyToOne(() => OrgEntity, (o) => o.datasets)
-  @JoinColumn({ name: 'org_id' })
-  org: OrgEntity
-
-  @ManyToOne(() => DataSourceEntity, (s) => s.datasets)
-  @JoinColumn({ name: 'data_source_id' })
-  dataSource: DataSourceEntity
 
   @Column({ type: 'varchar', length: 160 })
   name: string
@@ -62,9 +52,6 @@ export class DatasetEntity extends BaseEntity {
 
   @OneToMany(() => DatasetTableEntity, (t) => t.dataset)
   tables: DatasetTableEntity[]
-
-  @OneToMany(() => DataCardEntity, (c) => c.dataset)
-  dataCards: DataCardEntity[]
 
   @OneToMany(() => ReviewEntity, (r) => r.dataset)
   reviews: ReviewEntity[]

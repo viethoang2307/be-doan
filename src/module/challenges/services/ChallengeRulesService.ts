@@ -1,5 +1,4 @@
-import { getChallengeRulesRepository } from '@/repository/challengeRepo/challenge.repository'
-import { QueryFailedError } from 'typeorm'
+import { getChallengeRepository } from '@/repository/challengeRepo/challenge.repository'
 
 export interface ChallengeRulesDto {
   description: string | null
@@ -30,18 +29,15 @@ const FALLBACK_RULES: Record<string, ChallengeRulesDto> = {
 
 export class ChallengeRulesService {
   public async getRules(challengeId: string): Promise<ChallengeRulesDto | null> {
-    const repository = getChallengeRulesRepository()
+    const repository = getChallengeRepository()
     try {
-      const rules = await repository.findOne({ where: { challengeId } })
-      if (rules) {
-        return { description: rules.description ?? null }
+      const challenge = await repository.findOne({ where: { id: challengeId }, select: ['rule'] })
+      if (challenge && challenge.rule) {
+        return { description: challenge.rule }
       }
       return FALLBACK_RULES[challengeId] ?? null
     } catch (error) {
-      if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '42P01') {
-        return FALLBACK_RULES[challengeId] ?? null
-      }
-      throw error
+      return FALLBACK_RULES[challengeId] ?? null
     }
   }
 }

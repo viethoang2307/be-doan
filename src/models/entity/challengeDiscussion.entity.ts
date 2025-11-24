@@ -1,4 +1,5 @@
 import { Challenge } from '@/models/entity/challenge.entity'
+import { UserEntity } from '@/models/entity/user.entity'
 import {
   Column,
   CreateDateColumn,
@@ -19,13 +20,6 @@ export interface ChallengeDiscussionUser {
   roleVariant?: 'default' | 'outline'
 }
 
-export type ChallengeDiscussionBodyBlockType = 'paragraph' | 'heading' | 'link'
-
-export interface ChallengeDiscussionBodyBlock {
-  type: ChallengeDiscussionBodyBlockType
-  content: string
-}
-
 export interface ChallengeDiscussionReaction {
   label: string
   count: number
@@ -38,6 +32,7 @@ export interface ChallengeDiscussionCommentData {
   postedAgo: string
   content: string
   likes: number
+  upvotedBy?: number[]
   replies?: ChallengeDiscussionCommentData[]
   createdAt?: Date
 }
@@ -59,14 +54,12 @@ export class ChallengeDiscussionTopic {
   @Column({ type: 'text' })
   title: string
 
-  @Column({ type: 'jsonb' })
-  author: ChallengeDiscussionUser
-
   @Column({ name: 'created_by', type: 'integer', nullable: true })
   createdBy?: number | null
 
-  @Column({ type: 'text' })
-  meta: string
+  @ManyToOne(() => UserEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'created_by', referencedColumnName: 'id' })
+  authorUser?: UserEntity | null
 
   @Column({ name: 'comment_count', type: 'integer', default: 0 })
   commentCount: number
@@ -74,25 +67,22 @@ export class ChallengeDiscussionTopic {
   @Column({ type: 'integer', default: 0 })
   votes: number
 
-  @Column({ type: 'boolean', default: false })
-  pinned: boolean
+  @Column({ name: 'upvoted_by', type: 'jsonb', default: () => "'[]'::jsonb" })
+  upvotedBy: number[]
 
-  @Column({ name: 'posted_ago', type: 'text', nullable: true })
-  postedAgo?: string | null
-
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  body: ChallengeDiscussionBodyBlock[]
-
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  reactions: ChallengeDiscussionReaction[]
-
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  comments: ChallengeDiscussionCommentData[]
+  @Column({ type: 'text', nullable: true })
+  body?: string | null
 
   @OneToMany(() => ChallengeDiscussionComment, (comment) => comment.topic, {
     cascade: true
   })
   commentEntries: ChallengeDiscussionComment[]
+
+  // Runtime property for API responses (mapped from authorUser)
+  author?: ChallengeDiscussionUser
+
+  // Runtime property for API responses (loaded from commentEntries)
+  comments?: ChallengeDiscussionCommentData[]
 
   owned?: boolean
 

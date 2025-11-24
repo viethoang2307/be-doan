@@ -1,5 +1,6 @@
 import { buildResponse } from '@/exceptions/api'
 import { getChallengeDataFileRepository, getChallengeRepository, getChallengeDataRepository } from '@/repository/challengeRepo/challenge.repository'
+import { ChallengeDataFileType } from '@/models/entity/challengeDataFile.entity'
 import { HTTP_STATUS, RESPONSE } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import path from 'path'
@@ -52,45 +53,62 @@ export class ChallengeFileController {
       
       // Handle categorized files (training, test, exampleSubmission, expectedOutput)
       if (fileCategory && ['training', 'test', 'exampleSubmission', 'expectedOutput'].includes(fileCategory)) {
+        // Ensure ChallengeData exists
         let challengeData = await dataRepository.findOne({ where: { challengeId } })
-        
         if (!challengeData) {
-          // Create ChallengeData if it doesn't exist
           challengeData = dataRepository.create({
             challengeId,
             datasetDescription: null,
-            dataFields: [],
-            dataExplorerFiles: [],
-            summary: [],
-            metadata: [],
-            trainingFiles: [],
-            testFiles: null,
-            exampleSubmissionFiles: null,
-            expectedOutputFiles: null
+            dataFields: []
           })
+          await dataRepository.save(challengeData)
         }
 
-        const fileEntry = {
+        const dataFileRepository = getChallengeDataFileRepository()
+        
+        // Map fileCategory to enum
+        let category: ChallengeDataFileType
+        if (fileCategory === 'training') {
+          category = ChallengeDataFileType.TRAINING
+        } else if (fileCategory === 'test') {
+          category = ChallengeDataFileType.TEST
+          // Delete existing test file (single file only)
+          await dataFileRepository.delete({ challengeId, category: ChallengeDataFileType.TEST })
+        } else if (fileCategory === 'exampleSubmission') {
+          category = ChallengeDataFileType.EXAMPLE_SUBMISSION
+          // Delete existing example submission file (single file only)
+          await dataFileRepository.delete({ challengeId, category: ChallengeDataFileType.EXAMPLE_SUBMISSION })
+        } else if (fileCategory === 'expectedOutput' || isExpectedOutput === 'true') {
+          category = ChallengeDataFileType.EXPECTED_OUTPUT
+          // Delete existing expected output file (single file only)
+          await dataFileRepository.delete({ challengeId, category: ChallengeDataFileType.EXPECTED_OUTPUT })
+          
+          // Select 30% of rows randomly for scoring
+          try {
+            const actualFilePath = path.join(process.cwd(), 'uploads/challenges', challengeId, file.filename)
+            if (fs.existsSync(actualFilePath)) {
+              const rowIndices = await ChallengeFileController.selectScoringRows(actualFilePath, 0.3)
+              challengeData.scoringRowIndices = rowIndices
+              await dataRepository.save(challengeData)
+            }
+          } catch (error) {
+            console.error('Error selecting scoring rows:', error)
+          }
+        } else {
+          category = ChallengeDataFileType.TRAINING // default
+        }
+
+        // Create file record in challenge_data_file table
+        const dataFile = dataFileRepository.create({
+          challengeId,
           fileName: file.originalname,
           filePath: downloadPath,
-          description: description || undefined
-        }
-
-        // Add file to appropriate category
-        if (fileCategory === 'training') {
-          challengeData.trainingFiles = [...(challengeData.trainingFiles || []), fileEntry]
-        } else if (fileCategory === 'test') {
-          // Replace instead of append for test files (single file only)
-          challengeData.testFiles = fileEntry
-        } else if (fileCategory === 'exampleSubmission') {
-          // Replace instead of append for example submission files (single file only)
-          challengeData.exampleSubmissionFiles = fileEntry
-        } else if (fileCategory === 'expectedOutput' || isExpectedOutput === 'true') {
-          // Replace instead of append for expected output files (single file only)
-          challengeData.expectedOutputFiles = fileEntry
-        }
-        
-        await dataRepository.save(challengeData)
+          description: description || null,
+          fileSize: file.size || null,
+          fileType: file.mimetype || null,
+          category
+        })
+        await dataFileRepository.save(dataFile)
 
         const categoryMessages: Record<string, string> = {
           training: 'File training đã được tải lên thành công',
@@ -138,7 +156,7 @@ export class ChallengeFileController {
       const dataFileRepo = getChallengeDataFileRepository()
       const files = await dataFileRepo.find({
         where: { challengeId },
-        order: { displayOrder: 'ASC' }
+        order: { createdAt: 'ASC' }
       })
 
       return buildResponse(res, {
@@ -218,60 +236,25 @@ export class ChallengeFileController {
         })
       }
 
-      // Get all files from challenge data
-      const dataRepository = getChallengeDataRepository()
-      const challengeData = await dataRepository.findOne({ where: { challengeId } })
+      // Collect all files from challenge_data_file table
+      const dataFileRepo = getChallengeDataFileRepository()
+      const dataFiles = await dataFileRepo.find({
+        where: { challengeId },
+        order: { createdAt: 'ASC' }
+      })
 
-      if (!challengeData) {
-        return buildResponse(res, {
-          statusCode: HTTP_STATUS.NOT_FOUND,
-          message: 'Không tìm thấy dữ liệu thử thách',
-          data: null
-        })
-      }
-
-      // Collect all files
       const allFiles: Array<{ fileName: string; filePath: string; category: string }> = []
 
-      // Add training files
-      if (challengeData.trainingFiles && challengeData.trainingFiles.length > 0) {
-        challengeData.trainingFiles.forEach((file) => {
-          if (file.filePath) {
-            allFiles.push({
-              fileName: file.fileName,
-              filePath: file.filePath,
-              category: 'training'
-            })
-          }
-        })
-      }
-
-      // Add test file (single file)
-      if (challengeData.testFiles && challengeData.testFiles.filePath) {
-        allFiles.push({
-          fileName: challengeData.testFiles.fileName,
-          filePath: challengeData.testFiles.filePath,
-          category: 'test'
-        })
-      }
-
-      // Add example submission file (single file)
-      if (challengeData.exampleSubmissionFiles && challengeData.exampleSubmissionFiles.filePath) {
-        allFiles.push({
-          fileName: challengeData.exampleSubmissionFiles.fileName,
-          filePath: challengeData.exampleSubmissionFiles.filePath,
-          category: 'example_submission'
-        })
-      }
-
-      // Add expected output file (single file)
-      if (challengeData.expectedOutputFiles && challengeData.expectedOutputFiles.filePath) {
-        allFiles.push({
-          fileName: challengeData.expectedOutputFiles.fileName,
-          filePath: challengeData.expectedOutputFiles.filePath,
-          category: 'expected_output'
-        })
-      }
+      // Map files from challenge_data_file table
+      dataFiles.forEach((file) => {
+        if (file.filePath && file.category) {
+          allFiles.push({
+            fileName: file.fileName,
+            filePath: file.filePath,
+            category: file.category
+          })
+        }
+      })
 
       if (allFiles.length === 0) {
         return buildResponse(res, {
@@ -386,6 +369,43 @@ export class ChallengeFileController {
         message: RESPONSE.COMMON.SERVER_ERROR,
         error: error.message
       })
+    }
+  }
+
+  /**
+   * Select random rows from CSV file for scoring (30% of total rows)
+   */
+  private static async selectScoringRows(csvFilePath: string, percentage: number = 0.3): Promise<number[]> {
+    try {
+      // Read CSV file to count total rows (excluding header)
+      const fileContent = fs.readFileSync(csvFilePath, 'utf-8')
+      const lines = fileContent.split('\n').filter(line => line.trim().length > 0)
+      
+      if (lines.length < 2) {
+        // Only header or empty file, return empty array
+        return []
+      }
+      
+      // Total data rows (excluding header)
+      const totalRows = lines.length - 1
+      const numRowsToSelect = Math.max(1, Math.floor(totalRows * percentage))
+      
+      // Generate array of all row indices (0-indexed, excluding header)
+      const allIndices = Array.from({ length: totalRows }, (_, i) => i)
+      
+      // Shuffle and select first N indices
+      for (let i = allIndices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [allIndices[i], allIndices[j]] = [allIndices[j], allIndices[i]]
+      }
+      
+      // Select first numRowsToSelect indices and sort them
+      const selectedIndices = allIndices.slice(0, numRowsToSelect).sort((a, b) => a - b)
+      
+      return selectedIndices
+    } catch (error) {
+      console.error('Error selecting scoring rows:', error)
+      throw error
     }
   }
 }

@@ -12,19 +12,9 @@ export class ChallengeOverviewService {
       return null
     }
 
-    // Fetch evaluation criteria from separate table
-    const criteria = await criterionRepository.find({
-      where: { challengeId },
-      order: { displayOrder: 'ASC' }
-    })
-
-    // Map to the expected format
-    overview.evaluationCriteria = criteria.map(c => ({
-      title: c.title,
-      description: c.description,
-      weight: c.weight ?? undefined
-    }))
-
+    // Note: evaluationCriteria is loaded from challenge_evaluation_criterion table
+    // but not stored in challenge_overview table anymore
+    
     return overview
   }
 }

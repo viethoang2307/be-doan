@@ -59,8 +59,8 @@ export class ChallengeDiscussionComment {
   @Column({ type: 'integer', default: 0 })
   likes: number
 
-  @Column({ name: 'posted_ago', type: 'text', nullable: true })
-  postedAgo?: string | null
+  @Column({ name: 'upvoted_by', type: 'jsonb', default: () => "'[]'::jsonb" })
+  upvotedBy: number[]
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date
