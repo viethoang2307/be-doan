@@ -83,6 +83,29 @@ try {
   console.warn('Application will continue but dataset file uploads will fail')
 }
 
+// Initialize shared DuckDB
+;(async () => {
+  const { initializeSharedDuckDB } = await import('@/module/analyzeChatbot/database/duckdb-shared')
+  try {
+    await initializeSharedDuckDB()
+    console.log('✅ Shared DuckDB initialized successfully')
+  } catch (error) {
+    console.error('⚠️  Failed to initialize shared DuckDB:', error instanceof Error ? error.message : 'Unknown error')
+  }
+})()
+
+// Initialize NL2SQL (GROQ AI)
+;(async () => {
+  const { initializeNL2SQL } = await import('@/module/analyzeChatbot/ai/nl2sql.service')
+  try {
+    await initializeNL2SQL()
+    console.log('✅ NL2SQL (GROQ AI) initialized successfully')
+  } catch (error) {
+    console.error('⚠️  Failed to initialize NL2SQL:', error instanceof Error ? error.message : 'Unknown error')
+    console.warn('Application will continue but AI chatbot features will not work')
+  }
+})()
+
 // Initialize challenge finalization cronjob
 const challengeCronService = new ChallengeCronService()
 

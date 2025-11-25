@@ -53,9 +53,10 @@ export async function readDatabaseSchema(executor: DatabaseExecutor): Promise<Da
         WHERE table_schema NOT IN ('information_schema', 'pg_catalog')
         ORDER BY table_schema, table_name
       `)
+      console.log("[v0] Using DuckDB/PostgreSQL schema query")
     } catch (err) {
       // Fallback to SQLite style (sqlite_master)
-      console.log("[v0] Using SQLite schema query")
+      console.log("[v0] Fallback to SQLite schema query")
       tableResult = await executor.all(`
         SELECT name as table_name, 'main' as table_schema
         FROM sqlite_master 
@@ -87,7 +88,7 @@ export async function readDatabaseSchema(executor: DatabaseExecutor): Promise<Da
           [tableName],
         )
       } catch (err) {
-        // Fallback to SQLite style
+        // Fallback to SQLite style (suppress error log as this is expected)
         const pragmaResult = await executor.all(`PRAGMA table_info(${tableName})`)
         columnResult = pragmaResult.map((col: any) => ({
           column_name: col.name,

@@ -74,13 +74,16 @@ export class ChatbotAnalysisService {
       // Generate response message
       const responseContent = this.generateResponseMessage(queryResult, chartData)
 
+      // Convert BigInt values to strings to avoid serialization issues
+      const sanitizedRows = this.sanitizeBigIntValues(queryResult.rows)
+
       // Save assistant message (FE format)
       const assistantMessage = chatMessageRepository.create({
         session,
         role: 'assistant',
         content: responseContent, // Keep for compatibility
         answer: responseContent, // FE format
-        data: queryResult.rows, // Full results (FE format)
+        data: sanitizedRows, // Full results (FE format)
         sql: sqlQuery, // FE format
         executionTime: queryResult.executionTimeMs, // FE format
         chart: chartData // FE format: { type, title, description, xAxis, yAxis }
@@ -140,13 +143,16 @@ export class ChatbotAnalysisService {
       // Generate response
       const responseContent = `Query executed successfully. Returned ${queryResult.rowCount} rows.`
 
+      // Convert BigInt values to strings
+      const sanitizedRows = this.sanitizeBigIntValues(queryResult.rows)
+
       // Save message (FE format)
       const message = chatMessageRepository.create({
         session,
         role: 'assistant',
         content: responseContent,
         answer: responseContent, // FE format
-        data: queryResult.rows, // FE format
+        data: sanitizedRows, // FE format
         sql: request.sqlQuery, // FE format
         executionTime: queryResult.executionTimeMs, // FE format
         chart: chartData // FE format
@@ -408,5 +414,18 @@ Rules:
     suggestions.push('What are the most common values?')
 
     return suggestions.slice(0, 5) // Return top 5 suggestions
+  }
+
+  /**
+   * Sanitize BigInt values in query results to avoid JSON serialization issues
+   */
+  private sanitizeBigIntValues(rows: any[]): any[] {
+    return rows.map(row => {
+      const sanitized: any = {}
+      for (const [key, value] of Object.entries(row)) {
+        sanitized[key] = typeof value === 'bigint' ? value.toString() : value
+      }
+      return sanitized
+    })
   }
 }

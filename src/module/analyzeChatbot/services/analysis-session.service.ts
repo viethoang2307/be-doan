@@ -36,8 +36,9 @@ export class AnalysisSessionService {
   private dataCleaner: DataCleaner
 
   constructor() {
-    // Initialize DuckDB executor
-    this.duckdbExecutor = new DuckDBExecutor(':memory:')
+    // Use shared DuckDB instance
+    const { getSharedDuckDB } = require('@/module/analyzeChatbot/database/duckdb-shared')
+    this.duckdbExecutor = getSharedDuckDB()
     this.dataCleaner = new DataCleaner(this.duckdbExecutor)
   }
 
@@ -94,7 +95,9 @@ export class AnalysisSessionService {
     // Load data in background (async)
     this.initializeSession(savedSession.id, datasetFile.uri, request.autoClean, request.cleaningOptions).catch(
       (error) => {
-        console.error(`Failed to initialize session ${savedSession.id}:`, error)
+        console.error(`❌ Failed to initialize session ${savedSession.id}:`)
+        console.error('Error message:', error.message)
+        console.error('Error stack:', error.stack)
         // Update session status to error
         analysisSessionRepository.update(savedSession.id, { status: 'error' })
       }
@@ -359,7 +362,11 @@ export class AnalysisSessionService {
       ORDER BY RANDOM()
       LIMIT 5
     `)
-    stats.sampleValues = sampleResult.map((r) => r.value)
+    // Convert all values to string to avoid BigInt serialization issues
+    stats.sampleValues = sampleResult.map((r) => {
+      const val = r.value
+      return typeof val === 'bigint' ? val.toString() : val
+    })
 
     return stats
   }
