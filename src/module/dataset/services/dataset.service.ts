@@ -3,9 +3,9 @@ import { StorageObjectEntity } from '@/models/entity/storageObject.entity'
 import { TagEntity } from '@/models/entity/tag.entity'
 import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
+import { followerRepository } from '@/repository/followerRepo/follower.repository'
 import { tagRepository } from '@/repository/tagRepo/tag.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
-import { followerRepository } from '@/repository/followerRepo/follower.repository'
 import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
@@ -79,6 +79,27 @@ export class DatasetService {
         fileType: 'dataset'
       })
       storageObjectsToCreate.push(datasetFileStorageObject)
+    }
+
+    // Create test dataset file storage object (optional)
+    if (request.testDatasetFile) {
+      const testDatasetFileUrl = (request.testDatasetFile as any).gcsUri || (request.testDatasetFile as any).path
+      if (!testDatasetFileUrl) {
+        throw new Error('Test dataset file upload failed - no URL returned')
+      }
+
+      const testDatasetFileStorageObject = storageRepository.create({
+        dataset: savedDataset,
+        fieldName: request.testDatasetFile.fieldname,
+        uri: testDatasetFileUrl,
+        originalName: request.testDatasetFile.originalname,
+        mimeType: request.testDatasetFile.mimetype,
+        format: this.detectFormatFromUri(testDatasetFileUrl),
+        filename: (request.testDatasetFile as any).filename || request.testDatasetFile.originalname,
+        size: request.testDatasetFile.size,
+        fileType: 'test_dataset'
+      })
+      storageObjectsToCreate.push(testDatasetFileStorageObject)
     }
 
     // Create thumbnail storage object
@@ -473,6 +494,39 @@ export class DatasetService {
 
     // Generate signed URL with 24 hour expiration
     const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(datasetFile.uri, filename, 1440)
+
+    return signedUrl
+  }
+
+  /**
+   * Generate download URL for a test dataset file
+   * Test dataset files are free to download without purchase verification
+   * @param datasetId - The dataset ID
+   * @returns Signed URL for downloading the test file (valid for 24 hours)
+   */
+  public async generateTestDownloadUrl(datasetId: number): Promise<string> {
+    // Get dataset with storage objects
+    const dataset = await datasetRepository.findOne({
+      where: { id: datasetId },
+      relations: ['storageObjects']
+    })
+
+    if (!dataset) {
+      throw new Error('Dataset not found')
+    }
+
+    // Find the test dataset file
+    const testDatasetFile = dataset.storageObjects?.find((obj) => obj.fileType === 'test_dataset')
+
+    if (!testDatasetFile || !testDatasetFile.uri) {
+      throw new Error('Test dataset file not found')
+    }
+
+    // Use original filename for download
+    const filename = testDatasetFile.originalName || testDatasetFile.filename || 'test-dataset-file'
+
+    // Generate signed URL with 24 hour expiration
+    const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(testDatasetFile.uri, filename, 1440)
 
     return signedUrl
   }

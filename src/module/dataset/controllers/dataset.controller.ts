@@ -8,6 +8,7 @@ import { inject, injectable } from 'tsyringe'
 
 type DatasetUploadFiles = {
   datasetFile?: Express.Multer.File[]
+  testDatasetFile?: Express.Multer.File[]
   thumbnail?: Express.Multer.File[]
 }
 
@@ -54,6 +55,7 @@ export class DatasetController {
         tags: tags,
         user: user,
         datasetFile: files.datasetFile?.[0],
+        testDatasetFile: files.testDatasetFile?.[0],
         thumbnailFile: files.thumbnail?.[0]
       }
 
@@ -313,6 +315,30 @@ export class DatasetController {
       })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to generate download URL'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  public getTestDownloadUrl = async (req: Request, res: Response) => {
+    try {
+      const id = Number.parseInt(req.params.id)
+      if (!id || Number.isNaN(id)) {
+        throw new Error('Dataset ID is required and must be a valid number')
+      }
+
+      const user = (req as any).user
+      if (!user || !user.id) {
+        throw new Error('User authentication required')
+      }
+
+      const downloadUrl = await this.datasetService.generateTestDownloadUrl(id)
+
+      buildResponse(res, {
+        data: { downloadUrl },
+        message: 'Test dataset download URL generated successfully'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to generate test download URL'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }

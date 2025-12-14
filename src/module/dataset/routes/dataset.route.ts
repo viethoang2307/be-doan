@@ -116,6 +116,10 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *                 type: string
  *                 format: binary
  *                 description: Dataset file to be uploaded to Google Cloud Storage (CSV or SQL only, max 150MB)
+ *               testDatasetFile:
+ *                 type: string
+ *                 format: binary
+ *                 description: Test dataset file for preview/testing (CSV or SQL only, max 10MB, optional)
  *               thumbnail:
  *                 type: string
  *                 format: binary
@@ -191,6 +195,7 @@ router.post(
   authenticateToken,
   datasetUpload.fields([
     { name: 'datasetFile', maxCount: 1 },
+    { name: 'testDatasetFile', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 }
   ]),
   datasetController.createDataset
@@ -428,5 +433,49 @@ router.delete('/api/datasets/:id', authenticateToken, datasetController.deleteDa
  *         description: Dataset not found
  */
 router.get('/api/datasets/:id/download', authenticateToken, datasetController.getDownloadUrl)
+
+/**
+ * @swagger
+ * /api/datasets/{id}/download/test:
+ *   get:
+ *     summary: Get download URL for a test dataset file
+ *     tags: [Dataset]
+ *     security:
+ *       - bearerAuth: []
+ *     description: Generate a signed URL for downloading the test dataset file. The URL is valid for 24 hours. Test dataset files are free to download without purchase verification.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Dataset ID
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Test dataset download URL generated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     downloadUrl:
+ *                       type: string
+ *                       description: Signed URL for downloading the test file (valid for 24 hours)
+ *                       example: "https://storage.googleapis.com/bucket/test-file.csv?X-Goog-Signature=..."
+ *                 message:
+ *                   type: string
+ *                   example: "Test dataset download URL generated successfully"
+ *       400:
+ *         description: Bad request
+ *       401:
+ *         description: Unauthorized - token required
+ *       404:
+ *         description: Test dataset file not found
+ */
+router.get('/api/datasets/:id/download/test', authenticateToken, datasetController.getTestDownloadUrl)
 
 export default router

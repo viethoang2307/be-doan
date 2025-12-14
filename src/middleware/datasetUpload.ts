@@ -48,6 +48,30 @@ const getGCSStorage = () => {
   return gcsStorage
 }
 
+// GCS storage for test dataset files (lazy initialization)
+let gcsTestStorage: StorageEngine | null = null
+
+const getGCSTestStorage = () => {
+  if (!gcsTestStorage) {
+    if (!gcsConfig.isInitialized()) {
+      throw new Error(
+        'GCS is not initialized. Please configure GCS or place gcs-service-account-key.json in src/gcs/ folder.'
+      )
+    }
+
+    gcsTestStorage = createGCSStorage({
+      bucket: gcsConfig.getBucket(),
+      destination: 'datasets/test-files',
+      filename: (req, file) => {
+        const timestamp = Date.now()
+        const sanitizedFilename = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_')
+        return `test-${timestamp}-${sanitizedFilename}`
+      }
+    })
+  }
+  return gcsTestStorage
+}
+
 /**
  * Dual storage engine that routes files to different storages based on field name
  */
@@ -62,6 +86,10 @@ class DualStorageEngine implements StorageEngine {
       if (file.fieldname === 'datasetFile') {
         // Use GCS storage for dataset files
         const storage = getGCSStorage()
+        storage._handleFile(req, file, callback)
+      } else if (file.fieldname === 'testDatasetFile') {
+        // Use GCS storage for test dataset files
+        const storage = getGCSTestStorage()
         storage._handleFile(req, file, callback)
       } else if (file.fieldname === 'thumbnail') {
         // Use Cloudinary storage for thumbnails
@@ -80,6 +108,9 @@ class DualStorageEngine implements StorageEngine {
       if (file.fieldname === 'datasetFile') {
         const storage = getGCSStorage()
         storage._removeFile(req, file, callback)
+      } else if (file.fieldname === 'testDatasetFile') {
+        const storage = getGCSTestStorage()
+        storage._removeFile(req, file, callback)
       } else if (file.fieldname === 'thumbnail') {
         cloudinaryStorage._removeFile(req, file, callback)
       } else {
@@ -92,16 +123,23 @@ class DualStorageEngine implements StorageEngine {
 }
 
 /**
- * Combined file filter for both dataset and thumbnail
+ * Combined file filter for dataset, test dataset, and thumbnail
  */
 const combinedFileFilter = (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   if (file.fieldname === 'datasetFile') {
+    datasetFileFilter(req, file, cb)
+  } else if (file.fieldname === 'testDatasetFile') {
+    // Test dataset file has stricter size limit (10MB)
+    if (file.size && file.size > 10 * 1024 * 1024) {
+      const error = new Error('Test dataset file must not exceed 10MB')
+      return cb(error)
+    }
     datasetFileFilter(req, file, cb)
   } else if (file.fieldname === 'thumbnail') {
     thumbnailFileFilter(req, file, cb)
   } else {
     const error = new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname)
-    error.message = `Unexpected field: ${file.fieldname}. Only 'datasetFile' and 'thumbnail' are allowed.`
+    error.message = `Unexpected field: ${file.fieldname}. Only 'datasetFile', 'testDatasetFile', and 'thumbnail' are allowed.`
     cb(error)
   }
 }
@@ -113,8 +151,8 @@ const datasetUpload = multer({
   storage: new DualStorageEngine(),
   fileFilter: combinedFileFilter,
   limits: {
-    fileSize: 150 * 1024 * 1024, // 150MB max (for dataset files)
-    files: 2 // Max 2 files (datasetFile + thumbnail)
+    fileSize: 150 * 1024 * 1024, // 150MB max (for main dataset files)
+    files: 3 // Max 3 files (datasetFile + testDatasetFile + thumbnail)
   }
 })
 
