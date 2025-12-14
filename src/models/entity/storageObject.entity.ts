@@ -34,10 +34,10 @@ export class StorageObjectEntity extends BaseEntity {
 
   @Column({
     type: 'enum',
-    enum: ['dataset', 'thumbnail'],
+    enum: ['dataset', 'test_dataset', 'thumbnail'],
     default: 'dataset'
   })
-  fileType: 'dataset' | 'thumbnail'
+  fileType: 'dataset' | 'test_dataset' | 'thumbnail'
 
   @Column({ type: 'bigint', nullable: true })
   byteSize?: number

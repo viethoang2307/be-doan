@@ -30,6 +30,7 @@ export interface ICreateDatasetRequest {
   tags?: string[] // List of tag names
   user: any
   datasetFile?: Express.Multer.File
+  testDatasetFile?: Express.Multer.File
   thumbnailFile?: Express.Multer.File
 }
 
