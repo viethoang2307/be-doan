@@ -241,7 +241,7 @@ export class DatasetService {
     const skip = (page - 1) * limit
     const [datasets, total] = await datasetRepository.findAndCount({
       where: { deletedAt: IsNull() },
-      relations: ['user', 'org', 'dataSource', 'tags'],
+      relations: ['user', 'tags'],
       order: { createdAt: 'DESC' },
       take: limit,
       skip,

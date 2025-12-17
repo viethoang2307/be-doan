@@ -37,6 +37,14 @@ export class ReviewService {
       }
     })
 
+    console.log({
+        buyer_id: user.id,
+        dataset_id: request.datasetId,
+        status: 'PAID'
+      })
+
+
+
     if (!paidOrder) {
       throw new Error('You can only review datasets that you have purchased (order status must be PAID)')
     }
