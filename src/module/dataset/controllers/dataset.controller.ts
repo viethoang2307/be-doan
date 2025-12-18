@@ -2,6 +2,7 @@ import { buildResponse, createMetadata } from '@/exceptions/api'
 import { except } from '@/exceptions/index'
 import { IDatasetFilter } from '@/module/dataset/interfaces/dataset.interface'
 import { DatasetService, ICreateDatasetRequest } from '@/module/dataset/services/dataset.service'
+import { IUpdateDataset } from '@/types/index'
 import { FILTER } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
@@ -256,12 +257,26 @@ export class DatasetController {
         throw new Error('Dataset ID is required and must be a valid number')
       }
 
+      const files = (req.files as DatasetUploadFiles) || {}
       const body = req.body as Record<string, any> | undefined
       if (!body) {
         throw new Error('Invalid request data')
       }
 
-      const dataset = await this.datasetService.updateDataset(id, body)
+      // Build update request with files
+      const updateData: IUpdateDataset = {
+        name: body.name,
+        description: body.description,
+        price: body.price ? Number.parseFloat(body.price) : undefined,
+        license: body.license,
+        terms: body.terms,
+        visibility: body.visibility,
+        datasetFile: files.datasetFile?.[0],
+        testDatasetFile: files.testDatasetFile?.[0],
+        thumbnailFile: files.thumbnail?.[0]
+      }
+
+      const dataset = await this.datasetService.updateDataset(id, updateData)
       buildResponse(res, { data: dataset, message: 'Cap nhat dataset thanh cong' })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Khong the cap nhat dataset'

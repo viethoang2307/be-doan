@@ -23,4 +23,7 @@ export interface IUpdateDataset {
   license?: string
   terms?: string
   visibility?: 'private' | 'org' | 'public'
+  datasetFile?: Express.Multer.File
+  testDatasetFile?: Express.Multer.File
+  thumbnailFile?: Express.Multer.File
 }
