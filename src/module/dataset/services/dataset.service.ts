@@ -241,7 +241,7 @@ export class DatasetService {
     const skip = (page - 1) * limit
     const [datasets, total] = await datasetRepository.findAndCount({
       where: { deletedAt: IsNull() },
-      relations: ['user', 'org', 'dataSource', 'tags'],
+      relations: ['user', 'tags'],
       order: { createdAt: 'DESC' },
       take: limit,
       skip,
@@ -298,11 +298,15 @@ export class DatasetService {
   }
 
   public async updateDataset(id: number, updateData: IUpdateDataset): Promise<DatasetEntity> {
-    const dataset = await datasetRepository.findOne({ where: { id } })
+    const dataset = await datasetRepository.findOne({ 
+      where: { id },
+      relations: ['storageObjects']
+    })
     if (!dataset) {
       throw new Error('Dataset not found')
     }
 
+    // Update metadata
     if (updateData.name !== undefined) dataset.name = updateData.name
     if (updateData.description !== undefined) dataset.description = updateData.description
     if (updateData.price !== undefined) dataset.price = updateData.price
@@ -310,7 +314,97 @@ export class DatasetService {
     if (updateData.terms !== undefined) dataset.terms = updateData.terms
     if (updateData.visibility !== undefined) dataset.visibility = updateData.visibility
 
-    return await datasetRepository.save(dataset)
+    // Save dataset first
+    const savedDataset = await datasetRepository.save(dataset)
+
+    // Handle file updates
+    const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
+
+    // Update dataset file if provided
+    if (updateData.datasetFile) {
+      // Find and delete old dataset file
+      const oldDatasetFile = dataset.storageObjects?.find(obj => obj.fileType === 'dataset')
+      if (oldDatasetFile) {
+        await storageRepository.remove(oldDatasetFile)
+      }
+
+      // Create new dataset file storage object
+      const datasetFileUrl = (updateData.datasetFile as any).gcsUri || (updateData.datasetFile as any).path
+      if (!datasetFileUrl) {
+        throw new Error('Dataset file upload failed - no URL returned')
+      }
+
+      const newDatasetFile = storageRepository.create({
+        dataset: savedDataset,
+        fieldName: updateData.datasetFile.fieldname,
+        uri: datasetFileUrl,
+        originalName: updateData.datasetFile.originalname,
+        mimeType: updateData.datasetFile.mimetype,
+        format: this.detectFormatFromUri(datasetFileUrl),
+        filename: (updateData.datasetFile as any).filename || updateData.datasetFile.originalname,
+        size: updateData.datasetFile.size,
+        fileType: 'dataset'
+      })
+      await storageRepository.save(newDatasetFile)
+    }
+
+    // Update test dataset file if provided
+    if (updateData.testDatasetFile) {
+      // Find and delete old test dataset file
+      const oldTestFile = dataset.storageObjects?.find(obj => obj.fileType === 'test_dataset')
+      if (oldTestFile) {
+        await storageRepository.remove(oldTestFile)
+      }
+
+      // Create new test dataset file storage object
+      const testFileUrl = (updateData.testDatasetFile as any).gcsUri || (updateData.testDatasetFile as any).path
+      if (!testFileUrl) {
+        throw new Error('Test dataset file upload failed - no URL returned')
+      }
+
+      const newTestFile = storageRepository.create({
+        dataset: savedDataset,
+        fieldName: updateData.testDatasetFile.fieldname,
+        uri: testFileUrl,
+        originalName: updateData.testDatasetFile.originalname,
+        mimeType: updateData.testDatasetFile.mimetype,
+        format: this.detectFormatFromUri(testFileUrl),
+        filename: (updateData.testDatasetFile as any).filename || updateData.testDatasetFile.originalname,
+        size: updateData.testDatasetFile.size,
+        fileType: 'test_dataset'
+      })
+      await storageRepository.save(newTestFile)
+    }
+
+    // Update thumbnail if provided
+    if (updateData.thumbnailFile) {
+      // Find and delete old thumbnail
+      const oldThumbnail = dataset.storageObjects?.find(obj => obj.fileType === 'thumbnail')
+      if (oldThumbnail) {
+        await storageRepository.remove(oldThumbnail)
+      }
+
+      // Create new thumbnail storage object
+      const thumbnailUrl = (updateData.thumbnailFile as any).gcsUri || (updateData.thumbnailFile as any).path
+      if (!thumbnailUrl) {
+        throw new Error('Thumbnail upload failed - no URL returned')
+      }
+
+      const newThumbnail = storageRepository.create({
+        dataset: savedDataset,
+        fieldName: updateData.thumbnailFile.fieldname,
+        uri: thumbnailUrl,
+        originalName: updateData.thumbnailFile.originalname,
+        mimeType: updateData.thumbnailFile.mimetype,
+        format: this.detectFormatFromUri(thumbnailUrl),
+        filename: (updateData.thumbnailFile as any).filename || updateData.thumbnailFile.originalname,
+        size: updateData.thumbnailFile.size,
+        fileType: 'thumbnail'
+      })
+      await storageRepository.save(newThumbnail)
+    }
+
+    return savedDataset
   }
 
   public async deleteDataset(id: number): Promise<boolean> {

@@ -349,7 +349,16 @@ router.get('/api/datasets/:id', authenticateToken, datasetController.getDatasetB
  *       404:
  *         description: Dataset not found
  */
-router.put('/api/datasets/:id', authenticateToken, datasetController.updateDataset)
+router.put(
+  '/api/datasets/:id',
+  authenticateToken,
+  datasetUpload.fields([
+    { name: 'datasetFile', maxCount: 1 },
+    { name: 'testDatasetFile', maxCount: 1 },
+    { name: 'thumbnail', maxCount: 1 }
+  ]),
+  datasetController.updateDataset
+)
 
 /**
  * @swagger

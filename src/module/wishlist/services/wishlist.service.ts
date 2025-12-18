@@ -15,8 +15,6 @@ export class WishlistService {
       .createQueryBuilder('dataset')
       .innerJoin('dataset.users', 'wishlistUser', 'wishlistUser.id = :userId', { userId })
       .leftJoinAndSelect('dataset.user', 'creator')
-      .leftJoinAndSelect('dataset.org', 'org')
-      .leftJoinAndSelect('dataset.dataSource', 'dataSource')
       .leftJoinAndSelect('dataset.tags', 'tags')
       .where('dataset.deletedAt IS NULL')
       .orderBy('dataset.createdAt', 'DESC')
@@ -36,7 +34,7 @@ export class WishlistService {
 
     const dataset = await datasetRepository.findOne({
       where: { id: datasetId, deletedAt: IsNull() },
-      relations: ['user', 'org', 'dataSource', 'tags']
+      relations: ['user', 'tags']
     })
     if (!dataset) {
       throw this.buildError('Dataset not found')
