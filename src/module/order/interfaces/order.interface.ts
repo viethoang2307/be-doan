@@ -24,3 +24,35 @@ export interface IOrderFilter {
   page?: number
   limit?: number
 }
+
+/**
+ * Date range filter interface for seller statistics
+ */
+export interface IDateRangeFilter {
+  startDate?: string // Format: yyyy-mm-dd
+  endDate?: string // Format: yyyy-mm-dd
+  page?: number
+  limit?: number
+}
+
+/**
+ * Seller order statistics response
+ */
+export interface ISellerOrderStatistics {
+  totalRevenue: number
+  totalOrders: number
+  successfulOrders: number
+  uniqueCustomers: number
+}
+
+/**
+ * Seller order item for list response
+ */
+export interface ISellerOrderItem {
+  date: Date
+  orderCode: string
+  buyerName: string
+  datasetName: string
+  amount: number
+  status: string
+}

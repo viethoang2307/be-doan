@@ -6,7 +6,13 @@ import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { FILTER } from '@/utils/constants/Constant'
 import { generateOrderCode } from '@/utils/order-code-generator'
 import { inject, injectable } from 'tsyringe'
-import { ICreateOrderRequest, IOrderFilter, IUpdateOrderRequest } from '../interfaces/order.interface'
+import {
+  ICreateOrderRequest,
+  IDateRangeFilter,
+  IOrderFilter,
+  ISellerOrderItem,
+  IUpdateOrderRequest
+} from '../interfaces/order.interface'
 
 @injectable()
 export class OrderService {
@@ -490,5 +496,177 @@ export class OrderService {
       cancelled: true,
       payosCancelled
     }
+  }
+
+  /**
+   * Parse date range filter, default to today if not provided
+   */
+  private parseDateRange(filter: IDateRangeFilter): { startDate: Date; endDate: Date } {
+    const today = new Date()
+
+    let startDate: Date
+    let endDate: Date
+
+    if (filter.startDate) {
+      // Parse yyyy-mm-dd format
+      const [year, month, day] = filter.startDate.split('-').map(Number)
+      startDate = new Date(year, month - 1, day, 0, 0, 0, 0)
+    } else {
+      // Default to start of today
+      startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0)
+    }
+
+    if (filter.endDate) {
+      // Parse yyyy-mm-dd format
+      const [year, month, day] = filter.endDate.split('-').map(Number)
+      endDate = new Date(year, month - 1, day, 23, 59, 59, 999)
+    } else {
+      // Default to end of today
+      endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999)
+    }
+
+    return { startDate, endDate }
+  }
+
+  /**
+   * Validate date format (yyyy-mm-dd)
+   */
+  private validateDateFormat(dateStr: string): boolean {
+    const regex = /^\d{4}-\d{2}-\d{2}$/
+    if (!regex.test(dateStr)) return false
+
+    const [year, month, day] = dateStr.split('-').map(Number)
+    const date = new Date(year, month - 1, day)
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+  }
+
+  /**
+   * Get seller orders by date range
+   */
+  public async getOrdersByRange(
+    sellerId: number,
+    filter: IDateRangeFilter
+  ): Promise<{ orders: ISellerOrderItem[]; total: number }> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+    const page = filter.page || FILTER.FILTER.PAGE
+    const limit = filter.limit || FILTER.FILTER.LIMIT
+    const skip = (page - 1) * limit
+
+    const queryBuilder = orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.buyer', 'buyer')
+      .leftJoinAndSelect('order.dataset', 'dataset')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+
+    const total = await queryBuilder.getCount()
+
+    const orders = await queryBuilder.orderBy('order.created_at', 'DESC').skip(skip).take(limit).getMany()
+
+    const orderItems: ISellerOrderItem[] = orders.map((order) => ({
+      date: order.created_at,
+      orderCode: order.order_code || `ORD-${order.id}`,
+      buyerName: order.buyer?.displayName || order.buyer?.email || 'Unknown',
+      datasetName: order.dataset?.name || 'Unknown Dataset',
+      amount: order.amount,
+      status: order.status
+    }))
+
+    return { orders: orderItems, total }
+  }
+
+  /**
+   * Get total revenue for seller within date range
+   */
+  public async getTotalRevenue(sellerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const result = await orderRepository
+      .createQueryBuilder('order')
+      .select('SUM(order.amount)', 'totalRevenue')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getRawOne()
+
+    return Number(result?.totalRevenue) || 0
+  }
+
+  /**
+   * Get total orders count for seller within date range
+   */
+  public async getTotalOrders(
+    sellerId: number,
+    filter: IDateRangeFilter
+  ): Promise<{ totalOrders: number; successfulOrders: number }> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const totalOrders = await orderRepository
+      .createQueryBuilder('order')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getCount()
+
+    const successfulOrders = await orderRepository
+      .createQueryBuilder('order')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getCount()
+
+    return { totalOrders, successfulOrders }
+  }
+
+  /**
+   * Get unique customer count for seller within date range
+   */
+  public async getUniqueCustomerCount(sellerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const result = await orderRepository
+      .createQueryBuilder('order')
+      .select('COUNT(DISTINCT order.buyer_id)', 'uniqueCustomers')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getRawOne()
+
+    return Number(result?.uniqueCustomers) || 0
   }
 }

@@ -4,7 +4,7 @@ import { PayOSWebhookVerifierService } from '@/module/payos/services/payos-webho
 import { FILTER } from '@/utils/constants/Constant'
 import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
-import { IOrderFilter } from '../interfaces/order.interface'
+import { IDateRangeFilter, IOrderFilter } from '../interfaces/order.interface'
 import { OrderService } from '../services/order.service'
 import { PaymentProcessorService } from '../services/payment-processor.service'
 
@@ -290,5 +290,126 @@ export class OrderController {
     }
 
     return parsed
+  }
+
+  /**
+   * Get seller orders by date range
+   * Default to today if no date range provided
+   */
+  public getOrdersByRange = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      const filter: IDateRangeFilter = {
+        startDate: req.query.startDate as string,
+        endDate: req.query.endDate as string,
+        page: this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE),
+        limit: this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
+      }
+
+      const { orders, total } = await this.orderService.getOrdersByRange(user.id, filter)
+
+      buildResponse(res, {
+        data: orders,
+        message: 'Lấy danh sách đơn hàng thành công',
+        meta: createMetadata({
+          totalItems: total,
+          itemCount: orders.length,
+          itemsPerPage: filter.limit || FILTER.FILTER.LIMIT,
+          currentPage: filter.page || FILTER.FILTER.PAGE
+        })
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy danh sách đơn hàng'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get total revenue for seller within date range
+   */
+  public getTotalRevenue = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      const filter: IDateRangeFilter = {
+        startDate: req.query.startDate as string,
+        endDate: req.query.endDate as string
+      }
+
+      const totalRevenue = await this.orderService.getTotalRevenue(user.id, filter)
+
+      buildResponse(res, {
+        data: { totalRevenue },
+        message: 'Lấy tổng doanh thu thành công'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy tổng doanh thu'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get total orders count for seller within date range
+   */
+  public getTotalOrders = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      const filter: IDateRangeFilter = {
+        startDate: req.query.startDate as string,
+        endDate: req.query.endDate as string
+      }
+
+      const { totalOrders, successfulOrders } = await this.orderService.getTotalOrders(user.id, filter)
+
+      buildResponse(res, {
+        data: { totalOrders, successfulOrders },
+        message: 'Lấy tổng số đơn hàng thành công'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy tổng số đơn hàng'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get unique customer count for seller within date range
+   */
+  public getUniqueCustomerCount = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      const filter: IDateRangeFilter = {
+        startDate: req.query.startDate as string,
+        endDate: req.query.endDate as string
+      }
+
+      const uniqueCustomers = await this.orderService.getUniqueCustomerCount(user.id, filter)
+
+      buildResponse(res, {
+        data: { uniqueCustomers },
+        message: 'Lấy số lượng khách hàng thành công'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy số lượng khách hàng'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
   }
 }

@@ -541,4 +541,251 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  */
 router.post('/api/orders/:id/check-payment', authenticateToken, orderController.checkPaymentStatus)
 
+/**
+ * @swagger
+ * /api/orders/seller/by-range:
+ *   get:
+ *     summary: Lấy danh sách đơn hàng của người bán theo khoảng thời gian
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy danh sách các đơn hàng mà người bán đã bán được trong khoảng thời gian.
+ *       Nếu không truyền startDate và endDate, mặc định sẽ lấy đơn hàng của ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Số trang
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *         description: Số đơn hàng mỗi trang
+ *     responses:
+ *       200:
+ *         description: Lấy danh sách đơn hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       date:
+ *                         type: string
+ *                         format: date-time
+ *                         description: Ngày tạo đơn
+ *                         example: "2025-01-15T10:30:00Z"
+ *                       orderCode:
+ *                         type: string
+ *                         description: Mã đơn hàng
+ *                         example: "ORD-001"
+ *                       buyerName:
+ *                         type: string
+ *                         description: Tên khách hàng
+ *                         example: "Nguyễn Văn A"
+ *                       datasetName:
+ *                         type: string
+ *                         description: Tên dataset
+ *                         example: "Vietnam E-commerce Dataset 2024"
+ *                       amount:
+ *                         type: number
+ *                         description: Số tiền (VND)
+ *                         example: 500000
+ *                       status:
+ *                         type: string
+ *                         description: Trạng thái đơn hàng
+ *                         enum: [PENDING_PAYMENT, PAID, FAILED, CANCELLED]
+ *                         example: "PAID"
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy danh sách đơn hàng thành công"
+ *                 meta:
+ *                   type: object
+ *                   description: Thông tin phân trang
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/by-range', authenticateToken, orderController.getOrdersByRange)
+
+/**
+ * @swagger
+ * /api/orders/seller/total-revenue:
+ *   get:
+ *     summary: Lấy tổng doanh thu của người bán
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy tổng doanh thu từ các đơn hàng đã thanh toán thành công (status = PAID).
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính doanh thu của ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy tổng doanh thu thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalRevenue:
+ *                       type: number
+ *                       description: Tổng doanh thu (VND)
+ *                       example: 2000000
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy tổng doanh thu thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/total-revenue', authenticateToken, orderController.getTotalRevenue)
+
+/**
+ * @swagger
+ * /api/orders/seller/total-orders:
+ *   get:
+ *     summary: Lấy tổng số đơn hàng của người bán
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy tổng số đơn hàng và số đơn thành công (status = PAID).
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính cho ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy tổng số đơn hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalOrders:
+ *                       type: integer
+ *                       description: Tổng số đơn hàng
+ *                       example: 5
+ *                     successfulOrders:
+ *                       type: integer
+ *                       description: Số đơn thành công (PAID)
+ *                       example: 3
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy tổng số đơn hàng thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/total-orders', authenticateToken, orderController.getTotalOrders)
+
+/**
+ * @swagger
+ * /api/orders/seller/customer-count:
+ *   get:
+ *     summary: Lấy số lượng khách hàng unique của người bán
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy số lượng khách hàng unique (không trùng lặp) đã mua hàng từ người bán.
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính cho ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy số lượng khách hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     uniqueCustomers:
+ *                       type: integer
+ *                       description: Số lượng khách hàng unique
+ *                       example: 5
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy số lượng khách hàng thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/customer-count', authenticateToken, orderController.getUniqueCustomerCount)
+
 export default router
