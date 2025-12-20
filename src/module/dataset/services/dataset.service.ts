@@ -239,9 +239,10 @@ export class DatasetService {
     limit = FILTER.FILTER.LIMIT
   ): Promise<{ datasets: DatasetEntity[]; total: number }> {
     const skip = (page - 1) * limit
+
     const [datasets, total] = await datasetRepository.findAndCount({
       where: { deletedAt: IsNull() },
-      relations: ['user', 'tags'],
+      relations: ['user', 'tags', 'storageObjects', 'reviews'],
       order: { createdAt: 'DESC' },
       take: limit,
       skip,
@@ -298,7 +299,7 @@ export class DatasetService {
   }
 
   public async updateDataset(id: number, updateData: IUpdateDataset): Promise<DatasetEntity> {
-    const dataset = await datasetRepository.findOne({ 
+    const dataset = await datasetRepository.findOne({
       where: { id },
       relations: ['storageObjects']
     })
@@ -323,7 +324,7 @@ export class DatasetService {
     // Update dataset file if provided
     if (updateData.datasetFile) {
       // Find and delete old dataset file
-      const oldDatasetFile = dataset.storageObjects?.find(obj => obj.fileType === 'dataset')
+      const oldDatasetFile = dataset.storageObjects?.find((obj) => obj.fileType === 'dataset')
       if (oldDatasetFile) {
         await storageRepository.remove(oldDatasetFile)
       }
@@ -351,7 +352,7 @@ export class DatasetService {
     // Update test dataset file if provided
     if (updateData.testDatasetFile) {
       // Find and delete old test dataset file
-      const oldTestFile = dataset.storageObjects?.find(obj => obj.fileType === 'test_dataset')
+      const oldTestFile = dataset.storageObjects?.find((obj) => obj.fileType === 'test_dataset')
       if (oldTestFile) {
         await storageRepository.remove(oldTestFile)
       }
@@ -379,7 +380,7 @@ export class DatasetService {
     // Update thumbnail if provided
     if (updateData.thumbnailFile) {
       // Find and delete old thumbnail
-      const oldThumbnail = dataset.storageObjects?.find(obj => obj.fileType === 'thumbnail')
+      const oldThumbnail = dataset.storageObjects?.find((obj) => obj.fileType === 'thumbnail')
       if (oldThumbnail) {
         await storageRepository.remove(oldThumbnail)
       }
