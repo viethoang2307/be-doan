@@ -320,7 +320,15 @@ router.put('/api/orders/update', authenticateToken, orderController.updateOrder)
  *     tags: [Order]
  *     security:
  *       - bearerAuth: []
- *     description: Cancel an order and its PayOS payment link. Only buyer or seller can cancel. Cannot cancel paid orders.
+ *     description: |
+ *       Cancel an order and its PayOS payment link. Only buyer or seller can cancel.
+ *
+ *       **Important notes:**
+ *       - Cannot cancel orders that are already PAID
+ *       - Cannot cancel orders that are already CANCELLED
+ *       - The API will first check current payment status on PayOS before cancelling
+ *       - If payment was already completed on PayOS, the order will be updated to PAID and cancellation will fail
+ *       - PayOS cancellation must succeed before local order status is updated
  *     requestBody:
  *       required: true
  *       content:
@@ -351,22 +359,42 @@ router.put('/api/orders/update', authenticateToken, orderController.updateOrder)
  *                   properties:
  *                     orderId:
  *                       type: integer
+ *                       description: ID of the cancelled order
  *                       example: 123
  *                     status:
  *                       type: string
+ *                       description: New order status
  *                       example: "CANCELLED"
  *                     cancelled:
  *                       type: boolean
+ *                       description: Whether the order was cancelled locally
+ *                       example: true
+ *                     payosCancelled:
+ *                       type: boolean
+ *                       description: Whether the PayOS payment link was cancelled successfully
  *                       example: true
  *                 message:
  *                   type: string
  *                   example: "Order cancelled successfully"
  *       400:
- *         description: Bad request - cannot cancel paid order
+ *         description: |
+ *           Bad request. Possible errors:
+ *           - "Cannot cancel a paid order" - Order status is PAID
+ *           - "Order is already cancelled" - Order status is CANCELLED
+ *           - "Cannot cancel - payment has already been completed on PayOS" - Payment was completed on PayOS
+ *           - "Failed to cancel payment on PayOS: {reason}" - PayOS API returned error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: "Cannot cancel - payment has already been completed on PayOS"
  *       401:
- *         description: Unauthorized
+ *         description: Unauthorized - authentication required
  *       403:
- *         description: Forbidden - user does not have permission
+ *         description: Forbidden - user does not have permission to cancel this order
  *       404:
  *         description: Order not found
  */
@@ -447,11 +475,23 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  * @swagger
  * /api/orders/{id}/check-payment:
  *   post:
- *     summary: Check payment status and update order
+ *     summary: Check payment status from PayOS and update order
  *     tags: [Order]
  *     security:
  *       - bearerAuth: []
- *     description: Check payment status from PayOS and update order if paid. Frontend should call this after user completes payment.
+ *     description: |
+ *       Check payment status from PayOS and sync with local order status.
+ *
+ *       **Handles the following PayOS statuses:**
+ *       - PAID: Updates local order to PAID, credits seller wallet
+ *       - CANCELLED: Updates local order to CANCELLED (when user cancels on PayOS page)
+ *       - EXPIRED: Updates local order to CANCELLED (when payment link expires)
+ *       - PENDING: No change, order remains PENDING_PAYMENT
+ *
+ *       **Use cases:**
+ *       - Call after user returns from PayOS payment page
+ *       - Call to sync status when user cancelled on PayOS page
+ *       - Poll periodically to check for payment completion
  *     parameters:
  *       - in: path
  *         name: id
@@ -462,7 +502,7 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  *         example: 1
  *     responses:
  *       200:
- *         description: Payment status checked successfully
+ *         description: Payment status checked and synced successfully
  *         content:
  *           application/json:
  *             schema:
@@ -473,25 +513,29 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  *                   properties:
  *                     orderId:
  *                       type: integer
+ *                       description: Order ID
  *                       example: 1
  *                     status:
  *                       type: string
+ *                       description: Current order status after sync (PENDING_PAYMENT, PAID, or CANCELLED)
  *                       example: "PAID"
  *                     isPaid:
  *                       type: boolean
+ *                       description: Whether payment was completed
  *                       example: true
  *                     paymentTime:
  *                       type: string
  *                       format: date-time
+ *                       description: Time when payment was completed or cancelled
  *                 message:
  *                   type: string
  *                   example: "Payment confirmed successfully"
  *       400:
- *         description: Bad request
+ *         description: Bad request or failed to check PayOS status
  *       401:
- *         description: Unauthorized
+ *         description: Unauthorized - authentication required
  *       403:
- *         description: Forbidden - user does not have permission
+ *         description: Forbidden - user does not have permission to check this order
  *       404:
  *         description: Order not found
  */
