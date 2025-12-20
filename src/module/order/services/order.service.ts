@@ -646,6 +646,57 @@ export class OrderService {
   }
 
   /**
+   * Get successful orders count for buyer
+   */
+  public async getBuyerSuccessfulOrdersCount(buyerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const count = await orderRepository
+      .createQueryBuilder('order')
+      .where('order.buyer_id = :buyerId', { buyerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getCount()
+
+    return count
+  }
+
+  /**
+   * Get total spending for buyer within date range
+   */
+  public async getTotalSpending(buyerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const result = await orderRepository
+      .createQueryBuilder('order')
+      .select('SUM(order.amount)', 'totalSpending')
+      .where('order.buyer_id = :buyerId', { buyerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getRawOne()
+
+    return Number(result?.totalSpending) || 0
+  }
+
+  /**
    * Get unique customer count for seller within date range
    */
   public async getUniqueCustomerCount(sellerId: number, filter: IDateRangeFilter): Promise<number> {

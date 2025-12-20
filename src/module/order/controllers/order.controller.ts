@@ -386,6 +386,62 @@ export class OrderController {
   }
 
   /**
+   * Get successful orders count for buyer
+   */
+  public getBuyerSuccessfulOrdersCount = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      const filter: IDateRangeFilter = {
+        startDate: req.query.startDate as string,
+        endDate: req.query.endDate as string
+      }
+
+      const successfulOrdersCount = await this.orderService.getBuyerSuccessfulOrdersCount(user.id, filter)
+
+      buildResponse(res, {
+        data: { successfulOrdersCount },
+        message: 'Lấy số lượng đơn hàng thành công'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy số lượng đơn hàng'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get total spending for buyer within date range
+   */
+  public getTotalSpending = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      const filter: IDateRangeFilter = {
+        startDate: req.query.startDate as string,
+        endDate: req.query.endDate as string
+      }
+
+      const totalSpending = await this.orderService.getTotalSpending(user.id, filter)
+
+      buildResponse(res, {
+        data: { totalSpending },
+        message: 'Lấy tổng chi tiêu thành công'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy tổng chi tiêu'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
    * Get unique customer count for seller within date range
    */
   public getUniqueCustomerCount = async (req: Request, res: Response) => {

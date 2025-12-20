@@ -788,4 +788,106 @@ router.get('/api/orders/seller/total-orders', authenticateToken, orderController
  */
 router.get('/api/orders/seller/customer-count', authenticateToken, orderController.getUniqueCustomerCount)
 
+/**
+ * @swagger
+ * /api/orders/buyer/total-spending:
+ *   get:
+ *     summary: Lấy tổng chi tiêu của người mua
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy tổng chi tiêu từ các đơn hàng đã thanh toán thành công (status = PAID).
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính chi tiêu của ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy tổng chi tiêu thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalSpending:
+ *                       type: number
+ *                       description: Tổng chi tiêu (VND)
+ *                       example: 1500000
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy tổng chi tiêu thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/buyer/total-spending', authenticateToken, orderController.getTotalSpending)
+
+/**
+ * @swagger
+ * /api/orders/buyer/successful-count:
+ *   get:
+ *     summary: Lấy số lượng đơn hàng đã mua thành công
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy số lượng đơn hàng đã thanh toán thành công (status = PAID) của người mua.
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính cho ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy số lượng đơn hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     successfulOrdersCount:
+ *                       type: integer
+ *                       description: Số lượng đơn hàng đã mua thành công
+ *                       example: 5
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy số lượng đơn hàng thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/buyer/successful-count', authenticateToken, orderController.getBuyerSuccessfulOrdersCount)
+
 export default router
