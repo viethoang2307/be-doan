@@ -16,6 +16,7 @@ export class WishlistService {
       .innerJoin('dataset.users', 'wishlistUser', 'wishlistUser.id = :userId', { userId })
       .leftJoinAndSelect('dataset.user', 'creator')
       .leftJoinAndSelect('dataset.tags', 'tags')
+      .leftJoinAndSelect('dataset.storageObjects', 'storageObjects')
       .where('dataset.deletedAt IS NULL')
       .orderBy('dataset.createdAt', 'DESC')
       .getMany()
