@@ -33,4 +33,8 @@ export class ChatMessageEntity extends BaseEntity {
   // Chart metadata (matching FE format)
   @Column({ type: 'jsonb', nullable: true })
   chart?: any // { type, title, description, xAxis, yAxis }
+
+  // Additional metadata for strategic analysis
+  @Column({ type: 'jsonb', nullable: true })
+  metadata?: any // { isStrategicAnalysis, queryCount, confidence, recommendations }
 }

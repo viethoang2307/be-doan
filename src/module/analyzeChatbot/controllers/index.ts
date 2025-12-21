@@ -1,2 +1,2 @@
 // Export all controllers
-export * from "./chatbot.controller"
+export * from "./analysis.controller"

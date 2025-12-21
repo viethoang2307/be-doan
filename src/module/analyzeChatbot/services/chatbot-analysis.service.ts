@@ -4,7 +4,15 @@ import { analysisSessionRepository } from '@/repository/analysisRepo/analysisSes
 import { injectable, inject } from 'tsyringe'
 import { AnalysisSessionService } from './analysis-session.service'
 import { IChartData, IQueryResult } from '../interfaces/analysis.interface'
-import { ChatbotAIService } from '../ai/chatbot-ai.service'
+import { generateSQLWithRetry } from '../ai/nl2sql.service'
+import { recommendChart, detectColumnTypes } from '../ai/chart-recommendation.service'
+import {
+  isStrategicQuestion,
+  decomposeQuestion,
+  generateStrategicAnalysis,
+  formatStrategicResponse,
+  ColumnInfo
+} from '../ai/strategic-reasoning.service'
 
 export interface SendMessageRequest {
   sessionId: number
@@ -22,9 +30,7 @@ export interface ExecuteQueryRequest {
 export class ChatbotAnalysisService {
   constructor(
     @inject(AnalysisSessionService)
-    private readonly sessionService: AnalysisSessionService,
-    @inject(ChatbotAIService)
-    private readonly aiService: ChatbotAIService
+    private readonly sessionService: AnalysisSessionService
   ) {}
 
   /**
@@ -62,17 +68,61 @@ export class ChatbotAnalysisService {
       // Get table name (use cleaned if available)
       const tableName = session.duckdbCleanedTable || session.duckdbTableName
 
-      // Convert natural language to SQL using AI
-      const sqlQuery = await this.naturalLanguageToSQL(request.sessionId, request.message, tableName)
+      // Get column information
+      const columns = await this.sessionService.getColumnDetails(request.sessionId)
+      const columnDisplayNames = new Map<string, string>()
+      for (const col of columns) {
+        if (col.displayName) {
+          columnDisplayNames.set(col.columnName, col.displayName)
+        }
+      }
+
+      // Check if this is a strategic/business-level question
+      if (isStrategicQuestion(request.message)) {
+        return await this.handleStrategicQuestion(
+          request,
+          session,
+          tableName,
+          columns,
+          columnDisplayNames
+        )
+      }
+
+      // Regular NL2SQL flow for simple queries
+      const nlResult = await this.naturalLanguageToSQL(request.sessionId, request.message, tableName)
+
+      // If clarification needed, return clarification message
+      if (nlResult.needsClarification) {
+        const clarificationMessage = chatMessageRepository.create({
+          session,
+          role: 'assistant',
+          content: nlResult.clarificationMessage || 'Bạn có thể mô tả rõ hơn câu hỏi được không?',
+          answer: nlResult.clarificationMessage || 'Bạn có thể mô tả rõ hơn câu hỏi được không?',
+          data: [],
+          executionTime: 0
+        })
+
+        await chatMessageRepository.save(clarificationMessage)
+
+        // Update session status back to ready
+        await analysisSessionRepository.update(request.sessionId, {
+          status: 'ready',
+          lastActivityAt: new Date()
+        })
+
+        return clarificationMessage
+      }
+
+      const sqlQuery = nlResult.sql
 
       // Execute query
       const queryResult = await this.executeQueryInternal(request.sessionId, sqlQuery)
 
-      // Detect chart type and format data
-      const chartData = await this.detectAndFormatChart(queryResult)
+      // Detect chart type and format data using AI (with display names)
+      const chartData = await this.detectAndFormatChart(queryResult, request.message, columnDisplayNames)
 
-      // Generate response message
-      const responseContent = this.generateResponseMessage(queryResult, chartData)
+      // Generate response message (with display names)
+      const responseContent = this.generateResponseMessage(queryResult, chartData, columnDisplayNames)
 
       // Convert BigInt values to strings to avoid serialization issues
       const sanitizedRows = this.sanitizeBigIntValues(queryResult.rows)
@@ -138,7 +188,7 @@ export class ChatbotAnalysisService {
       const queryResult = await this.executeQueryInternal(request.sessionId, request.sqlQuery)
 
       // Detect chart type and format data
-      const chartData = await this.detectAndFormatChart(queryResult)
+      const chartData = await this.detectAndFormatChart(queryResult, request.sqlQuery)
 
       // Generate response
       const responseContent = `Query executed successfully. Returned ${queryResult.rowCount} rows.`
@@ -183,41 +233,418 @@ export class ChatbotAnalysisService {
   }
 
   /**
-   * Convert natural language to SQL using AI
+   * Handle strategic/business-level questions that require reasoning
+   * 
+   * Pipeline:
+   * 1. Decompose question into multiple SQL queries
+   * 2. Execute all queries to gather insights
+   * 3. Use LLM reasoning to analyze results and generate strategy
    */
-  private async naturalLanguageToSQL(sessionId: number, question: string, tableName: string): Promise<string> {
+  private async handleStrategicQuestion(
+    request: SendMessageRequest,
+    session: any,
+    tableName: string,
+    columns: any[],
+    columnDisplayNames: Map<string, string>
+  ): Promise<ChatMessageEntity> {
+    const startTime = Date.now()
+
+    try {
+      // Step 1: Decompose question into sub-queries
+      const columnInfo: ColumnInfo[] = columns.map(c => ({
+        name: c.columnName,
+        type: c.dataType,
+        displayName: c.displayName
+      }))
+
+      console.log(`[Strategic] Decomposing question: "${request.message}"`)
+      const decomposed = await decomposeQuestion(request.message, tableName, columnInfo)
+
+      if (!decomposed.isStrategicQuestion || decomposed.subQueries.length === 0) {
+        // Fallback to regular NL2SQL if decomposition fails
+        console.log('[Strategic] Not a strategic question, falling back to regular flow')
+        const nlResult = await this.naturalLanguageToSQL(request.sessionId, request.message, tableName)
+        if (nlResult.needsClarification) {
+          return this.createClarificationMessage(session, nlResult.clarificationMessage)
+        }
+        const queryResult = await this.executeQueryInternal(request.sessionId, nlResult.sql)
+        const chartData = await this.detectAndFormatChart(queryResult, request.message, columnDisplayNames)
+        const responseContent = this.generateResponseMessage(queryResult, chartData, columnDisplayNames)
+        return this.createAssistantMessage(session, responseContent, queryResult, nlResult.sql, chartData)
+      }
+
+      console.log(`[Strategic] Decomposed into ${decomposed.subQueries.length} sub-queries`)
+
+      // Step 2: Execute all sub-queries
+      const queryResults: Array<{
+        purpose: string
+        data: any[]
+        columns: string[]
+      }> = []
+
+      const allSQLs: string[] = []
+      let allData: any[] = []
+
+      for (const subQuery of decomposed.subQueries) {
+        try {
+          console.log(`[Strategic] Executing: ${subQuery.purpose}`)
+          const result = await this.executeQueryInternal(request.sessionId, subQuery.sql)
+          queryResults.push({
+            purpose: subQuery.purpose,
+            data: result.rows,
+            columns: result.columns
+          })
+          allSQLs.push(`-- ${subQuery.purpose}\n${subQuery.sql}`)
+          
+          // Collect first query's data for chart
+          if (allData.length === 0 && result.rows.length > 0) {
+            allData = result.rows
+          }
+        } catch (error) {
+          console.error(`[Strategic] Query failed: ${subQuery.purpose}`, error)
+          // Continue with other queries
+          queryResults.push({
+            purpose: subQuery.purpose,
+            data: [],
+            columns: []
+          })
+        }
+      }
+
+      // Step 3: Generate strategic analysis using reasoning layer
+      console.log('[Strategic] Generating strategic analysis...')
+      const analysis = await generateStrategicAnalysis({
+        originalQuestion: request.message,
+        queryResults
+      })
+
+      // Format the response
+      const responseContent = formatStrategicResponse(analysis)
+
+      const executionTimeMs = Date.now() - startTime
+
+      // Create chart from first meaningful result
+      let chartData: IChartData | null = null
+      const firstResult = queryResults.find(qr => qr.data.length > 0)
+      if (firstResult) {
+        const queryResult: IQueryResult = {
+          columns: firstResult.columns,
+          rows: firstResult.data,
+          rowCount: firstResult.data.length,
+          executionTimeMs
+        }
+        chartData = await this.detectAndFormatChart(queryResult, request.message, columnDisplayNames)
+      }
+
+      // Combine all data for response
+      const combinedData = queryResults.flatMap((qr, idx) => 
+        qr.data.map(row => ({ _query: `Query ${idx + 1}: ${qr.purpose}`, ...row }))
+      )
+
+      // Save assistant message
+      const assistantMessage = new ChatMessageEntity()
+      assistantMessage.session = session
+      assistantMessage.role = 'assistant'
+      assistantMessage.content = responseContent
+      assistantMessage.answer = responseContent
+      assistantMessage.data = this.sanitizeBigIntValues(combinedData.slice(0, 100))
+      assistantMessage.sql = allSQLs.join('\n\n')
+      assistantMessage.executionTime = executionTimeMs
+      assistantMessage.chart = chartData
+      assistantMessage.metadata = {
+        isStrategicAnalysis: true,
+        queryCount: decomposed.subQueries.length,
+        confidence: analysis.confidence,
+        recommendations: analysis.recommendations
+      }
+
+      await chatMessageRepository.save(assistantMessage)
+
+      // Update session status
+      await analysisSessionRepository.update(request.sessionId, {
+        status: 'ready',
+        lastActivityAt: new Date()
+      })
+
+      return assistantMessage
+    } catch (error) {
+      console.error('[Strategic] Error:', error)
+      // Fallback to regular NL2SQL on error
+      const nlResult = await this.naturalLanguageToSQL(request.sessionId, request.message, tableName)
+      if (nlResult.needsClarification) {
+        return this.createClarificationMessage(session, nlResult.clarificationMessage)
+      }
+      const queryResult = await this.executeQueryInternal(request.sessionId, nlResult.sql)
+      const chartData = await this.detectAndFormatChart(queryResult, request.message, columnDisplayNames)
+      const responseContent = this.generateResponseMessage(queryResult, chartData, columnDisplayNames)
+      return this.createAssistantMessage(session, responseContent, queryResult, nlResult.sql, chartData)
+    }
+  }
+
+  /**
+   * Helper: Create clarification message
+   */
+  private async createClarificationMessage(session: any, message?: string): Promise<ChatMessageEntity> {
+    const msgContent = message || 'Bạn có thể mô tả rõ hơn câu hỏi được không?'
+    const clarificationMessage = new ChatMessageEntity()
+    clarificationMessage.session = session
+    clarificationMessage.role = 'assistant'
+    clarificationMessage.content = msgContent
+    clarificationMessage.answer = msgContent
+    clarificationMessage.data = []
+    clarificationMessage.executionTime = 0
+
+    await chatMessageRepository.save(clarificationMessage)
+
+    await analysisSessionRepository.update(session.id, {
+      status: 'ready',
+      lastActivityAt: new Date()
+    })
+
+    return clarificationMessage
+  }
+
+  /**
+   * Helper: Create assistant message
+   */
+  private async createAssistantMessage(
+    session: any,
+    content: string,
+    queryResult: IQueryResult,
+    sql: string,
+    chartData: IChartData | null
+  ): Promise<ChatMessageEntity> {
+    const assistantMessage = new ChatMessageEntity()
+    assistantMessage.session = session
+    assistantMessage.role = 'assistant'
+    assistantMessage.content = content
+    assistantMessage.answer = content
+    assistantMessage.data = this.sanitizeBigIntValues(queryResult.rows)
+    assistantMessage.sql = sql
+    assistantMessage.executionTime = queryResult.executionTimeMs
+    assistantMessage.chart = chartData
+
+    await chatMessageRepository.save(assistantMessage)
+
+    await analysisSessionRepository.update(session.id, {
+      status: 'ready',
+      lastActivityAt: new Date()
+    })
+
+    return assistantMessage
+  }
+
+  /**
+   * Convert natural language to SQL using AI
+   * Returns { sql, needsClarification, clarificationMessage }
+   */
+  private async naturalLanguageToSQL(sessionId: number, question: string, tableName: string): Promise<{
+    sql: string
+    needsClarification: boolean
+    clarificationMessage?: string
+    confidence?: number
+  }> {
     // Get column information for context
     const columns = await this.sessionService.getColumnDetails(sessionId)
+    const columnNames = columns.map(c => c.columnName.toLowerCase())
 
-    // Build schema context
-    const schemaContext = columns
-      .map((col) => `${col.columnName} (${col.dataType})`)
-      .join(', ')
+    // Check if question is unrelated to data
+    const unrelatedCheck = this.checkUnrelatedQuestion(question, columnNames)
+    if (unrelatedCheck.isUnrelated) {
+      return {
+        sql: '',
+        needsClarification: true,
+        clarificationMessage: unrelatedCheck.message,
+        confidence: 0
+      }
+    }
 
-    // Use AI service to generate SQL
-    const prompt = `Given a table named "${tableName}" with columns: ${schemaContext}
+    // Build schema for NL2SQL
+    const schema = {
+      tables: [{
+        name: tableName,
+        columns: columns.map(col => ({
+          name: col.columnName,
+          type: col.dataType,
+          nullable: true
+        })),
+        rowCount: 0
+      }],
+      timestamp: Date.now()
+    }
 
-User question: "${question}"
+    // Get conversation history for context (last 10 messages)
+    const chatHistory = await this.getChatHistory(sessionId, 10)
+    const conversationHistory = chatHistory
+      .filter(msg => msg.content) // Filter out empty messages
+      .map(msg => ({
+        role: msg.role as 'user' | 'assistant',
+        content: msg.role === 'user' ? msg.content : (msg.answer || msg.content)
+      }))
 
-Generate a valid DuckDB SQL query to answer this question. Return ONLY the SQL query, no explanations.
-Rules:
-- Use double quotes for column names if they contain spaces or special characters
-- Use LIMIT clause for large results (default 100)
-- For aggregations, use appropriate GROUP BY
-- For time series, use appropriate date functions
-- Return only SELECT queries, no INSERT/UPDATE/DELETE`
+    // Use NL2SQL service to generate SQL with conversation context
+    const result = await generateSQLWithRetry({
+      query: question,
+      schema,
+      conversationHistory
+    })
 
-    const sqlQuery = await this.aiService.generateSQL(prompt)
+    if (result.status === 'error') {
+      throw new Error(result.error || 'Failed to generate SQL')
+    }
+
+    if (result.status === 'clarification') {
+      return {
+        sql: '',
+        needsClarification: true,
+        clarificationMessage: result.clarificationQuestion || 'Bạn có thể mô tả rõ hơn câu hỏi được không?',
+        confidence: result.confidence
+      }
+    }
+
+    // Check confidence - if too low, ask for clarification
+    const confidence = result.confidence || 0.5
+    const CONFIDENCE_THRESHOLD = 0.7
+
+    if (confidence < CONFIDENCE_THRESHOLD) {
+      const clarificationMessage = this.generateLowConfidenceMessage(question, columns.map(c => c.columnName), confidence)
+      return {
+        sql: '',
+        needsClarification: true,
+        clarificationMessage,
+        confidence
+      }
+    }
 
     // Clean up the response (remove markdown code blocks if present)
-    let cleanedSQL = sqlQuery.trim()
+    let cleanedSQL = (result.sql || '').trim()
     if (cleanedSQL.startsWith('```sql')) {
       cleanedSQL = cleanedSQL.replace(/```sql\n?/g, '').replace(/```\n?/g, '').trim()
     } else if (cleanedSQL.startsWith('```')) {
       cleanedSQL = cleanedSQL.replace(/```\n?/g, '').trim()
     }
 
-    return cleanedSQL
+    return {
+      sql: cleanedSQL,
+      needsClarification: false,
+      confidence
+    }
+  }
+
+  /**
+   * Check if question is unrelated to the data
+   */
+  private checkUnrelatedQuestion(question: string, columnNames: string[]): { isUnrelated: boolean; message: string } {
+    const lowerQuestion = question.toLowerCase().trim()
+
+    // Patterns for clearly unrelated questions
+    const unrelatedPatterns = [
+      // Greetings
+      /^(hi|hello|xin chào|chào|hey|yo)[\s!.]*$/i,
+      // General chat
+      /^(bạn là ai|you are|who are you|tên bạn là gì|what is your name)/i,
+      /^(bạn có khỏe không|how are you|khỏe không)/i,
+      /^(cảm ơn|thank|thanks)/i,
+      /^(tạm biệt|bye|goodbye)/i,
+      // Off-topic questions
+      /thời tiết|weather/i,
+      /tin tức|news/i,
+      /^(kể chuyện|tell me a story|joke|truyện cười)/i,
+      /^(viết code|write code|programming)/i,
+      /^(dịch|translate)/i,
+      // Very short/meaningless
+      /^.{0,2}$/,
+      /^[?!.]+$/,
+    ]
+
+    for (const pattern of unrelatedPatterns) {
+      if (pattern.test(lowerQuestion)) {
+        return {
+          isUnrelated: true,
+          message: this.generateUnrelatedMessage(columnNames)
+        }
+      }
+    }
+
+    // Check if question has any data-related keywords
+    const dataKeywords = [
+      'tổng', 'sum', 'total', 'count', 'đếm', 'số lượng',
+      'trung bình', 'average', 'avg', 'mean',
+      'cao nhất', 'max', 'maximum', 'lớn nhất',
+      'thấp nhất', 'min', 'minimum', 'nhỏ nhất',
+      'top', 'bottom', 'first', 'last',
+      'theo', 'by', 'group', 'nhóm',
+      'so sánh', 'compare', 'versus', 'vs',
+      'trend', 'xu hướng', 'biến động',
+      'filter', 'lọc', 'where', 'điều kiện',
+      'show', 'hiển thị', 'xem', 'list', 'danh sách',
+      'doanh thu', 'revenue', 'sales', 'bán',
+      'khách hàng', 'customer', 'user',
+      'sản phẩm', 'product', 'item',
+      'đơn hàng', 'order', 'transaction',
+      'ngày', 'tháng', 'năm', 'date', 'month', 'year', 'time',
+      'bao nhiêu', 'how many', 'how much',
+      ...columnNames // Include column names as keywords
+    ]
+
+    const hasDataKeyword = dataKeywords.some(keyword => 
+      lowerQuestion.includes(keyword.toLowerCase())
+    )
+
+    if (!hasDataKeyword && lowerQuestion.length > 5) {
+      // Question doesn't seem related to data analysis
+      return {
+        isUnrelated: true,
+        message: this.generateUnrelatedMessage(columnNames)
+      }
+    }
+
+    return { isUnrelated: false, message: '' }
+  }
+
+  /**
+   * Generate message for unrelated questions
+   */
+  private generateUnrelatedMessage(columnNames: string[]): string {
+    const intro = `Xin lỗi, tôi là trợ lý phân tích dữ liệu và chỉ có thể giúp bạn truy vấn và phân tích dữ liệu trong dataset này.`
+    
+    const availableData = columnNames.length > 0 
+      ? `\n\n📊 Dữ liệu hiện có bao gồm các cột: ${columnNames.slice(0, 8).join(', ')}${columnNames.length > 8 ? '...' : ''}`
+      : ''
+
+    const suggestions = `\n\n💡 Bạn có thể hỏi tôi những câu như:
+- "Tổng doanh thu là bao nhiêu?"
+- "Top 10 sản phẩm bán chạy nhất"
+- "Xu hướng theo tháng"
+- "So sánh dữ liệu giữa các nhóm"
+- "Cho xem 10 dòng đầu tiên"`
+
+    return intro + availableData + suggestions
+  }
+
+  /**
+   * Generate clarification message for low confidence queries
+   */
+  private generateLowConfidenceMessage(question: string, columnNames: string[], confidence: number): string {
+    const intro = `Câu hỏi "${question}" hơi mơ hồ (độ tin cậy: ${Math.round(confidence * 100)}%).`
+    
+    const availableColumns = columnNames.length > 0
+      ? `\n\n📊 Dữ liệu của bạn có các cột: ${columnNames.slice(0, 6).join(', ')}${columnNames.length > 6 ? '...' : ''}`
+      : ''
+
+    // Suggest based on available columns
+    const suggestions: string[] = ['\n\n💡 Bạn có thể hỏi cụ thể hơn như:']
+    
+    if (columnNames.length > 0) {
+      suggestions.push(`- "Tổng ${columnNames[0]} là bao nhiêu?"`)
+      suggestions.push(`- "Cho xem 10 dòng đầu tiên"`)
+      if (columnNames.length > 1) {
+        suggestions.push(`- "${columnNames[0]} theo ${columnNames[1]}"`)
+        suggestions.push(`- "Top 10 ${columnNames[1]} có ${columnNames[0]} cao nhất"`)
+      }
+    }
+
+    return intro + availableColumns + suggestions.join('\n')
   }
 
   /**
@@ -246,134 +673,259 @@ Rules:
   }
 
   /**
-   * Detect best chart type and format data
+   * Detect best chart type and format data using AI
+   * Uses displayName mapping for human-friendly axis labels
    */
-  private async detectAndFormatChart(queryResult: IQueryResult): Promise<IChartData | null> {
+  private async detectAndFormatChart(
+    queryResult: IQueryResult,
+    userQuery: string,
+    columnDisplayNames?: Map<string, string>
+  ): Promise<IChartData | null> {
     if (queryResult.rowCount === 0) {
       return null
     }
 
-    const { columns, rows } = queryResult
+    const { columns, rows, rowCount } = queryResult
 
-    // If only 1 column, can't create meaningful chart
-    if (columns.length < 2) {
+    // If only 1 column with 1 row, no chart needed
+    if (columns.length < 2 && rowCount === 1) {
       return null
     }
 
-    // Detect data types
-    const firstRow = rows[0]
-    const columnTypes = columns.map((col) => {
-      const value = firstRow[col]
-      if (typeof value === 'number') return 'numeric'
-      if (value instanceof Date) return 'date'
-      return 'string'
+    // Helper to get display name
+    const getDisplayName = (col: string) => {
+      if (columnDisplayNames?.has(col)) {
+        return columnDisplayNames.get(col)!
+      }
+      return this.formatColumnName(col)
+    }
+
+    // Detect column types
+    const columnTypes = detectColumnTypes(columns, rows)
+
+    // Use AI to recommend chart
+    const recommendation = await recommendChart({
+      userQuery,
+      columns,
+      rows,
+      rowCount,
+      columnTypes
     })
 
-    // Find label column (first string column) and value columns (numeric columns)
-    const labelColumnIndex = columnTypes.findIndex((type) => type === 'string')
-    const valueColumnIndices = columnTypes
-      .map((type, idx) => (type === 'numeric' ? idx : -1))
-      .filter((idx) => idx !== -1)
-
-    if (labelColumnIndex === -1 || valueColumnIndices.length === 0) {
-      // No suitable columns for chart
-      return null
-    }
-
-    const labelColumn = columns[labelColumnIndex]
-    const valueColumn = columns[valueColumnIndices[0]]
-
-    // Determine chart type based on data characteristics
-    let chartType: 'bar' | 'line' | 'pie' | 'scatter' = 'bar'
-
-    // If label column looks like dates, use line chart
-    if (columnTypes[labelColumnIndex] === 'date' || this.looksLikeDate(labelColumn)) {
-      chartType = 'line'
-    }
-    // If few rows (< 10) and one value column, pie chart works well
-    else if (rows.length < 10 && valueColumnIndices.length === 1) {
-      chartType = 'pie'
-    }
-    // If two numeric columns, scatter plot
-    else if (valueColumnIndices.length >= 2 && labelColumnIndex === -1) {
-      chartType = 'scatter'
-    }
-
-    // Format data based on chart type
-    return this.formatChartData(chartType, rows, labelColumn, valueColumn)
-  }
-
-  /**
-   * Format data for specific chart type (FE format)
-   */
-  private formatChartData(
-    chartType: 'bar' | 'line' | 'pie' | 'scatter',
-    rows: any[],
-    labelColumn: string,
-    valueColumn: string
-  ): IChartData {
-    // Generate title and description based on chart type
-    let title = ''
-    let description = ''
-
-    switch (chartType) {
-      case 'bar':
-        title = `${valueColumn} by ${labelColumn}`
-        description = `Bar chart showing ${valueColumn} distribution across ${labelColumn}`
-        break
-      case 'line':
-        title = `${valueColumn} trend over ${labelColumn}`
-        description = `Line chart showing ${valueColumn} changes over time`
-        break
-      case 'pie':
-        title = `${valueColumn} distribution`
-        description = `Pie chart showing proportion of ${valueColumn} by ${labelColumn}`
-        break
-      case 'scatter':
-        title = `${labelColumn} vs ${valueColumn}`
-        description = `Scatter plot showing relationship between ${labelColumn} and ${valueColumn}`
-        break
-    }
-
-    // Return FE format
+    // Convert to IChartData format with display names for axes
     return {
-      type: chartType,
-      title,
-      description,
-      xAxis: labelColumn,
-      yAxis: valueColumn
+      type: recommendation.type,
+      title: recommendation.title,
+      subtitle: recommendation.subtitle,
+      description: recommendation.description,
+      xAxis: recommendation.xAxis,
+      yAxis: recommendation.yAxis,
+      xAxisLabel: getDisplayName(recommendation.xAxis),
+      yAxisLabel: getDisplayName(recommendation.yAxis),
+      config: recommendation.config,
+      insights: recommendation.insights,
+      confidence: recommendation.confidence
     }
   }
 
   /**
-   * Generate response message
+   * Generate response message - natural and informative
+   * Uses displayName mapping for human-friendly column names
    */
-  private generateResponseMessage(queryResult: IQueryResult, chartData: IChartData | null): string {
-    let message = `I found ${queryResult.rowCount} result(s).`
+  private generateResponseMessage(
+    queryResult: IQueryResult,
+    chartData: IChartData | null,
+    columnDisplayNames?: Map<string, string>
+  ): string {
+    const { rows, rowCount, columns } = queryResult
 
-    if (queryResult.rowCount > 0) {
-      message += ` Here's what I found:`
-
-      if (chartData) {
-        message += ` I've created a ${chartData.type} chart to visualize the data.`
+    // Helper to get display name
+    const getDisplayName = (col: string) => {
+      if (columnDisplayNames?.has(col)) {
+        return columnDisplayNames.get(col)!
       }
-    } else {
-      message = 'No results found for your query.'
+      return this.formatColumnName(col)
+    }
+
+    // No results
+    if (rowCount === 0) {
+      return 'Không tìm thấy dữ liệu nào phù hợp với yêu cầu của bạn. Bạn có thể thử với điều kiện khác nhé! 🔍'
+    }
+
+    // Single value result (COUNT, SUM, AVG, etc.)
+    if (rowCount === 1 && columns.length === 1) {
+      const value = rows[0][columns[0]]
+      const formattedValue = this.formatValue(value)
+      const columnLabel = getDisplayName(columns[0])
+      return `${columnLabel} là **${formattedValue}** 📊`
+    }
+
+    // Single row with multiple columns
+    if (rowCount === 1 && columns.length > 1) {
+      const details = columns.map(col => {
+        const value = rows[0][col]
+        return `• ${getDisplayName(col)}: **${this.formatValue(value)}**`
+      })
+      return `Đây là kết quả cho bạn:\n\n${details.join('\n')}`
+    }
+
+    // Multiple rows - provide summary with insights
+    let message = rowCount <= 10
+      ? `Mình tìm thấy **${rowCount} kết quả** cho bạn! 📋`
+      : `Có **${rowCount.toLocaleString('vi-VN')} kết quả** phù hợp với yêu cầu của bạn 📊`
+
+    // Add key insights (with display names)
+    const insights = this.generateInsightsFromData(rows, columns, columnDisplayNames)
+    if (insights.length > 0) {
+      message += `\n\n📌 **Điểm nổi bật:**\n${insights.join('\n')}`
+    }
+
+    // Add chart info
+    if (chartData) {
+      const chartNames: Record<string, string> = {
+        bar: 'biểu đồ cột',
+        line: 'biểu đồ đường',
+        pie: 'biểu đồ tròn',
+        donut: 'biểu đồ donut',
+        area: 'biểu đồ vùng',
+        scatter: 'biểu đồ phân tán',
+        table: 'bảng dữ liệu'
+      }
+      const chartName = chartNames[chartData.type] || 'biểu đồ'
+      message += `\n\n📈 Mình đã tạo ${chartName} để bạn dễ hình dung hơn nhé!`
     }
 
     return message
   }
 
   /**
-   * Helper: Check if column name looks like a date
+   * Format value for display
    */
-  private looksLikeDate(columnName: string): boolean {
-    const dateKeywords = ['date', 'time', 'day', 'month', 'year', 'created', 'updated']
-    const lowerName = columnName.toLowerCase()
-    return dateKeywords.some((keyword) => lowerName.includes(keyword))
+  private formatValue(value: any): string {
+    if (value === null || value === undefined) return 'N/A'
+    if (typeof value === 'bigint') return Number(value).toLocaleString('vi-VN')
+    if (typeof value === 'number') {
+      if (Math.abs(value) >= 1000000000) {
+        return (value / 1000000000).toFixed(1) + ' tỷ'
+      }
+      if (Math.abs(value) >= 1000000) {
+        return (value / 1000000).toFixed(1) + ' triệu'
+      }
+      if (Math.abs(value) >= 1000) {
+        return value.toLocaleString('vi-VN')
+      }
+      if (!Number.isInteger(value)) {
+        return value.toFixed(2)
+      }
+      return value.toLocaleString('vi-VN')
+    }
+    if (value instanceof Date) {
+      return value.toLocaleDateString('vi-VN')
+    }
+    return String(value)
   }
 
+  /**
+   * Format column name to be more readable
+   */
+  private formatColumnName(name: string): string {
+    return name
+      .replace(/_/g, ' ')
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, str => str.toUpperCase())
+      .trim()
+  }
 
+  /**
+   * Generate insights from query results
+   * Uses displayName mapping for human-friendly column names
+   */
+  private generateInsightsFromData(
+    rows: any[],
+    columns: string[],
+    columnDisplayNames?: Map<string, string>
+  ): string[] {
+    const insights: string[] = []
+    if (rows.length === 0) return insights
+
+    // Helper to get display name
+    const getDisplayName = (col: string) => {
+      if (columnDisplayNames?.has(col)) {
+        return columnDisplayNames.get(col)!
+      }
+      return this.formatColumnName(col)
+    }
+
+    // Find numeric and label columns
+    const numericCols = columns.filter(col => {
+      const val = rows[0][col]
+      return typeof val === 'number' || typeof val === 'bigint'
+    })
+    const labelCols = columns.filter(col => typeof rows[0][col] === 'string')
+
+    if (numericCols.length === 0) return insights
+
+    const numCol = numericCols[0]
+    const labelCol = labelCols[0]
+    const values = rows.map(r => Number(r[numCol])).filter(v => !isNaN(v))
+
+    if (values.length === 0) return insights
+
+    const max = Math.max(...values)
+    const min = Math.min(...values)
+    const sum = values.reduce((a, b) => a + b, 0)
+    const avg = sum / values.length
+
+    // Get display names for columns
+    const numColDisplay = getDisplayName(numCol)
+    const labelColDisplay = labelCol ? getDisplayName(labelCol) : ''
+
+    // Find top item
+    const maxRow = rows.find(r => Number(r[numCol]) === max)
+    if (maxRow && labelCol) {
+      const labelValue = maxRow[labelCol]
+      // Format label value with context (e.g., "Mã khách hàng CUS-9909" instead of just "CUS-9909")
+      const formattedLabel = this.formatLabelWithContext(labelValue, labelColDisplay)
+      insights.push(`• Cao nhất: **${formattedLabel}** với ${numColDisplay} = **${this.formatValue(max)}**`)
+    }
+
+    // Find bottom item (if different from top)
+    if (rows.length > 1) {
+      const minRow = rows.find(r => Number(r[numCol]) === min)
+      if (minRow && labelCol && minRow !== maxRow) {
+        const labelValue = minRow[labelCol]
+        const formattedLabel = this.formatLabelWithContext(labelValue, labelColDisplay)
+        insights.push(`• Thấp nhất: **${formattedLabel}** với ${numColDisplay} = **${this.formatValue(min)}**`)
+      }
+    }
+
+    // Add average and total for larger datasets
+    if (rows.length > 3) {
+      insights.push(`• Trung bình: **${this.formatValue(avg)}**`)
+      if (rows.length <= 20) {
+        insights.push(`• Tổng cộng: **${this.formatValue(sum)}**`)
+      }
+    }
+
+    return insights.slice(0, 4) // Max 4 insights
+  }
+
+  /**
+   * Format label value with context (e.g., "Mã khách hàng CUS-9909")
+   */
+  private formatLabelWithContext(value: any, columnDisplayName: string): string {
+    const strValue = String(value)
+
+    // Check if value looks like an ID code (e.g., CUS-1234, ORD-5678)
+    const isIdCode = /^[A-Z]{2,4}[-_]?\d+$/i.test(strValue)
+
+    if (isIdCode && columnDisplayName) {
+      // Add context: "Mã khách hàng CUS-9909"
+      return `${columnDisplayName} ${strValue}`
+    }
+
+    return strValue
+  }
 
   /**
    * Suggest relevant queries based on data

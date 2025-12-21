@@ -272,10 +272,14 @@ export class AnalysisSessionService {
 
       const stats = await this.computeSingleColumnStats(tableName, columnName, dataType)
 
+      // Generate human-friendly display name
+      const displayName = this.generateDisplayName(columnName, dataType, stats.sampleValues)
+
       // Create column entity
       const columnEntity = sessionColumnRepository.create({
         session,
         columnName,
+        displayName,
         columnIndex: i,
         dataType,
         ...stats
@@ -283,6 +287,149 @@ export class AnalysisSessionService {
 
       await sessionColumnRepository.save(columnEntity)
     }
+  }
+
+  /**
+   * Generate human-friendly display name from column name
+   */
+  private generateDisplayName(columnName: string, dataType: string, sampleValues?: any[]): string {
+    // Common column name mappings (Vietnamese)
+    const commonMappings: Record<string, string> = {
+      // IDs
+      id: 'Mã',
+      customer_id: 'Mã khách hàng',
+      product_id: 'Mã sản phẩm',
+      order_id: 'Mã đơn hàng',
+      user_id: 'Mã người dùng',
+      transaction_id: 'Mã giao dịch',
+      invoice_id: 'Mã hóa đơn',
+      employee_id: 'Mã nhân viên',
+      category_id: 'Mã danh mục',
+      store_id: 'Mã cửa hàng',
+      branch_id: 'Mã chi nhánh',
+
+      // Names
+      name: 'Tên',
+      customer_name: 'Tên khách hàng',
+      product_name: 'Tên sản phẩm',
+      full_name: 'Họ và tên',
+      first_name: 'Tên',
+      last_name: 'Họ',
+      category_name: 'Tên danh mục',
+      store_name: 'Tên cửa hàng',
+
+      // Financial
+      amount: 'Số tiền',
+      total_amount: 'Tổng tiền',
+      price: 'Giá',
+      unit_price: 'Đơn giá',
+      revenue: 'Doanh thu',
+      profit: 'Lợi nhuận',
+      cost: 'Chi phí',
+      discount: 'Giảm giá',
+      tax: 'Thuế',
+      subtotal: 'Tạm tính',
+
+      // Quantities
+      quantity: 'Số lượng',
+      qty: 'Số lượng',
+      count: 'Số lượng',
+      total: 'Tổng',
+      stock: 'Tồn kho',
+
+      // Dates
+      date: 'Ngày',
+      created_at: 'Ngày tạo',
+      updated_at: 'Ngày cập nhật',
+      order_date: 'Ngày đặt hàng',
+      delivery_date: 'Ngày giao hàng',
+      payment_date: 'Ngày thanh toán',
+      birth_date: 'Ngày sinh',
+      start_date: 'Ngày bắt đầu',
+      end_date: 'Ngày kết thúc',
+
+      // Contact
+      email: 'Email',
+      phone: 'Số điện thoại',
+      address: 'Địa chỉ',
+      city: 'Thành phố',
+      country: 'Quốc gia',
+      region: 'Khu vực',
+
+      // Status
+      status: 'Trạng thái',
+      order_status: 'Trạng thái đơn hàng',
+      payment_status: 'Trạng thái thanh toán',
+      delivery_status: 'Trạng thái giao hàng',
+
+      // Payment
+      payment_method: 'Phương thức thanh toán',
+      payment_type: 'Loại thanh toán',
+
+      // Ratings
+      rating: 'Đánh giá',
+      avg_rating: 'Đánh giá trung bình',
+      score: 'Điểm số',
+
+      // Others
+      description: 'Mô tả',
+      note: 'Ghi chú',
+      notes: 'Ghi chú',
+      comment: 'Bình luận',
+      type: 'Loại',
+      category: 'Danh mục',
+      brand: 'Thương hiệu',
+      gender: 'Giới tính',
+      age: 'Tuổi'
+    }
+
+    const lowerName = columnName.toLowerCase()
+
+    // Check exact match first
+    if (commonMappings[lowerName]) {
+      return commonMappings[lowerName]
+    }
+
+    // Check if column name contains common patterns
+    for (const [pattern, label] of Object.entries(commonMappings)) {
+      if (lowerName.includes(pattern) && pattern.length > 3) {
+        return label
+      }
+    }
+
+    // Detect ID columns by sample values (e.g., CUS-1234, ORD-5678)
+    if (sampleValues && sampleValues.length > 0) {
+      const firstSample = String(sampleValues[0])
+
+      // Check for ID patterns
+      if (/^CUS[-_]?\d+$/i.test(firstSample)) return 'Mã khách hàng'
+      if (/^ORD[-_]?\d+$/i.test(firstSample)) return 'Mã đơn hàng'
+      if (/^PRD[-_]?\d+$/i.test(firstSample)) return 'Mã sản phẩm'
+      if (/^INV[-_]?\d+$/i.test(firstSample)) return 'Mã hóa đơn'
+      if (/^TXN[-_]?\d+$/i.test(firstSample)) return 'Mã giao dịch'
+      if (/^EMP[-_]?\d+$/i.test(firstSample)) return 'Mã nhân viên'
+      if (/^STR[-_]?\d+$/i.test(firstSample)) return 'Mã cửa hàng'
+      if (/^[A-Z]{2,4}[-_]?\d+$/i.test(firstSample)) return `Mã ${columnName.replace(/_/g, ' ')}`
+    }
+
+    // Fallback: Convert snake_case/camelCase to readable format
+    return this.formatColumnNameFallback(columnName)
+  }
+
+  /**
+   * Fallback: Format column name to readable Vietnamese
+   */
+  private formatColumnNameFallback(columnName: string): string {
+    // Convert snake_case to spaces
+    let formatted = columnName.replace(/_/g, ' ')
+
+    // Convert camelCase to spaces
+    formatted = formatted.replace(/([a-z])([A-Z])/g, '$1 $2')
+
+    // Capitalize first letter
+    formatted = formatted.charAt(0).toUpperCase() + formatted.slice(1).toLowerCase()
+
+    return formatted
   }
 
   /**

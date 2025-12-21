@@ -11,6 +11,9 @@ export class SessionColumnEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 255 })
   columnName: string
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  displayName?: string // Human-friendly name (e.g., "Mã khách hàng" for customer_id)
+
   @Column({ type: 'int' })
   columnIndex: number
 

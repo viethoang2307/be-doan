@@ -36,60 +36,142 @@ export class DuckDBExecutor {
   }
 
   /**
-   * Get or create connection
+   * Get or create connection (with auto-reconnect)
    */
   private async getConnection(): Promise<duckdb.Connection> {
+    // Check if existing connection is still valid
     if (this.connection) {
-      return this.connection
+      try {
+        // Test connection with simple query
+        await this.testConnection(this.connection)
+        return this.connection
+      } catch {
+        // Connection is dead, reset and reconnect
+        console.log('[duckdb] Connection lost, reconnecting...')
+        this.connection = null
+      }
     }
 
     return new Promise((resolve, reject) => {
       try {
         const conn = this.db.connect()
         this.connection = conn
-        console.log("[duckdb] Connection established")
+        console.log('[duckdb] Connection established')
         resolve(conn)
       } catch (err) {
-        console.error("[duckdb] Connection failed:", err)
+        console.error('[duckdb] Connection failed:', err)
         reject(err)
       }
     })
   }
 
   /**
-   * Execute a query that doesn't return results (CREATE, INSERT, etc.)
+   * Test if connection is still alive
    */
-  async exec(sql: string): Promise<void> {
-    const conn = await this.getConnection()
-    
+  private testConnection(conn: duckdb.Connection): Promise<void> {
     return new Promise((resolve, reject) => {
-      (conn as any).exec(sql, (err: any) => {
-        if (err) {
-          console.error("[duckdb] Exec failed:", err)
-          reject(err)
-        } else {
-          resolve()
-        }
-      })
+      const timeout = setTimeout(() => {
+        reject(new Error('Connection test timeout'))
+      }, 1000)
+
+      try {
+        ;(conn as any).all('SELECT 1', (err: any) => {
+          clearTimeout(timeout)
+          if (err) {
+            reject(err)
+          } else {
+            resolve()
+          }
+        })
+      } catch (err) {
+        clearTimeout(timeout)
+        reject(err)
+      }
     })
   }
 
   /**
-   * Execute a query and return all results
+   * Execute a query that doesn't return results (CREATE, INSERT, etc.) with retry
    */
-  async all(sql: string, params: any[] = []): Promise<any[]> {
-    const conn = await this.getConnection()
-    
-    return new Promise((resolve, reject) => {
-      (conn as any).all(sql, ...params, (err: any, rows: any) => {
-        if (err) {
-          console.error("[duckdb] Query failed:", err)
-          reject(err)
-        } else {
-          resolve(rows || [])
-        }
+  async exec(sql: string, retryCount = 0): Promise<void> {
+    const MAX_RETRIES = 2
+
+    try {
+      const conn = await this.getConnection()
+
+      return new Promise((resolve, reject) => {
+        ;(conn as any).exec(sql, (err: any) => {
+          if (err) {
+            console.error('[duckdb] Exec failed:', err)
+
+            const isConnectionError =
+              err.message?.includes('Connection') || err.code === 'DUCKDB_NODEJS_ERROR'
+
+            if (isConnectionError && retryCount < MAX_RETRIES) {
+              console.log(`[duckdb] Retrying exec (attempt ${retryCount + 1})...`)
+              this.connection = null
+              this.exec(sql, retryCount + 1)
+                .then(resolve)
+                .catch(reject)
+            } else {
+              reject(err)
+            }
+          } else {
+            resolve()
+          }
+        })
       })
-    })
+    } catch (err) {
+      if (retryCount < MAX_RETRIES) {
+        console.log(`[duckdb] Connection failed, retrying exec (attempt ${retryCount + 1})...`)
+        this.connection = null
+        return this.exec(sql, retryCount + 1)
+      }
+      throw err
+    }
+  }
+
+  /**
+   * Execute a query and return all results (with retry on connection error)
+   */
+  async all(sql: string, params: any[] = [], retryCount = 0): Promise<any[]> {
+    const MAX_RETRIES = 2
+
+    try {
+      const conn = await this.getConnection()
+
+      return new Promise((resolve, reject) => {
+        ;(conn as any).all(sql, ...params, (err: any, rows: any) => {
+          if (err) {
+            console.error('[duckdb] Query failed:', err)
+
+            // Check if it's a connection error and we can retry
+            const isConnectionError =
+              err.message?.includes('Connection') || err.code === 'DUCKDB_NODEJS_ERROR'
+
+            if (isConnectionError && retryCount < MAX_RETRIES) {
+              console.log(`[duckdb] Retrying query (attempt ${retryCount + 1})...`)
+              this.connection = null // Force reconnect
+              this.all(sql, params, retryCount + 1)
+                .then(resolve)
+                .catch(reject)
+            } else {
+              reject(err)
+            }
+          } else {
+            resolve(rows || [])
+          }
+        })
+      })
+    } catch (err) {
+      // Connection error during getConnection
+      if (retryCount < MAX_RETRIES) {
+        console.log(`[duckdb] Connection failed, retrying (attempt ${retryCount + 1})...`)
+        this.connection = null
+        return this.all(sql, params, retryCount + 1)
+      }
+      throw err
+    }
   }
 
   /**

@@ -45,9 +45,37 @@ export interface IQueryResult {
 }
 
 export interface IChartData {
-  type: 'bar' | 'line' | 'pie' | 'scatter' | 'table'
+  type: 'bar' | 'line' | 'pie' | 'donut' | 'scatter' | 'area' | 'stacked_bar' | 'histogram' | 'heatmap' | 'table'
   title: string
+  subtitle?: string
   description: string
-  xAxis: string
-  yAxis: string
+  xAxis: string // Column name (technical)
+  yAxis: string // Column name (technical)
+  xAxisLabel?: string // Human-friendly label (e.g., "Mã khách hàng" instead of "customer_id")
+  yAxisLabel?: string // Human-friendly label (e.g., "Đánh giá trung bình" instead of "avg_rating")
+  config?: IChartConfig
+  insights?: string[]
+  confidence?: number
+}
+
+export interface IChartConfig {
+  colors?: string[]
+  showLegend?: boolean
+  showGrid?: boolean
+  showLabels?: boolean
+  labelFormat?: string
+  valueFormat?: string
+  dateFormat?: string
+  sortBy?: 'value' | 'label' | 'none'
+  sortOrder?: 'asc' | 'desc'
+  limit?: number
+  stacked?: boolean
+  annotations?: IChartAnnotation[]
+}
+
+export interface IChartAnnotation {
+  type: 'max' | 'min' | 'average' | 'threshold' | 'trend'
+  label: string
+  value?: number
+  color?: string
 }
