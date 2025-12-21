@@ -320,7 +320,15 @@ router.put('/api/orders/update', authenticateToken, orderController.updateOrder)
  *     tags: [Order]
  *     security:
  *       - bearerAuth: []
- *     description: Cancel an order and its PayOS payment link. Only buyer or seller can cancel. Cannot cancel paid orders.
+ *     description: |
+ *       Cancel an order and its PayOS payment link. Only buyer or seller can cancel.
+ *
+ *       **Important notes:**
+ *       - Cannot cancel orders that are already PAID
+ *       - Cannot cancel orders that are already CANCELLED
+ *       - The API will first check current payment status on PayOS before cancelling
+ *       - If payment was already completed on PayOS, the order will be updated to PAID and cancellation will fail
+ *       - PayOS cancellation must succeed before local order status is updated
  *     requestBody:
  *       required: true
  *       content:
@@ -351,22 +359,42 @@ router.put('/api/orders/update', authenticateToken, orderController.updateOrder)
  *                   properties:
  *                     orderId:
  *                       type: integer
+ *                       description: ID of the cancelled order
  *                       example: 123
  *                     status:
  *                       type: string
+ *                       description: New order status
  *                       example: "CANCELLED"
  *                     cancelled:
  *                       type: boolean
+ *                       description: Whether the order was cancelled locally
+ *                       example: true
+ *                     payosCancelled:
+ *                       type: boolean
+ *                       description: Whether the PayOS payment link was cancelled successfully
  *                       example: true
  *                 message:
  *                   type: string
  *                   example: "Order cancelled successfully"
  *       400:
- *         description: Bad request - cannot cancel paid order
+ *         description: |
+ *           Bad request. Possible errors:
+ *           - "Cannot cancel a paid order" - Order status is PAID
+ *           - "Order is already cancelled" - Order status is CANCELLED
+ *           - "Cannot cancel - payment has already been completed on PayOS" - Payment was completed on PayOS
+ *           - "Failed to cancel payment on PayOS: {reason}" - PayOS API returned error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: "Cannot cancel - payment has already been completed on PayOS"
  *       401:
- *         description: Unauthorized
+ *         description: Unauthorized - authentication required
  *       403:
- *         description: Forbidden - user does not have permission
+ *         description: Forbidden - user does not have permission to cancel this order
  *       404:
  *         description: Order not found
  */
@@ -447,11 +475,23 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  * @swagger
  * /api/orders/{id}/check-payment:
  *   post:
- *     summary: Check payment status and update order
+ *     summary: Check payment status from PayOS and update order
  *     tags: [Order]
  *     security:
  *       - bearerAuth: []
- *     description: Check payment status from PayOS and update order if paid. Frontend should call this after user completes payment.
+ *     description: |
+ *       Check payment status from PayOS and sync with local order status.
+ *
+ *       **Handles the following PayOS statuses:**
+ *       - PAID: Updates local order to PAID, credits seller wallet
+ *       - CANCELLED: Updates local order to CANCELLED (when user cancels on PayOS page)
+ *       - EXPIRED: Updates local order to CANCELLED (when payment link expires)
+ *       - PENDING: No change, order remains PENDING_PAYMENT
+ *
+ *       **Use cases:**
+ *       - Call after user returns from PayOS payment page
+ *       - Call to sync status when user cancelled on PayOS page
+ *       - Poll periodically to check for payment completion
  *     parameters:
  *       - in: path
  *         name: id
@@ -462,7 +502,7 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  *         example: 1
  *     responses:
  *       200:
- *         description: Payment status checked successfully
+ *         description: Payment status checked and synced successfully
  *         content:
  *           application/json:
  *             schema:
@@ -473,28 +513,381 @@ router.post('/api/orders/webhook', orderController.handlePaymentWebhook)
  *                   properties:
  *                     orderId:
  *                       type: integer
+ *                       description: Order ID
  *                       example: 1
  *                     status:
  *                       type: string
+ *                       description: Current order status after sync (PENDING_PAYMENT, PAID, or CANCELLED)
  *                       example: "PAID"
  *                     isPaid:
  *                       type: boolean
+ *                       description: Whether payment was completed
  *                       example: true
  *                     paymentTime:
  *                       type: string
  *                       format: date-time
+ *                       description: Time when payment was completed or cancelled
  *                 message:
  *                   type: string
  *                   example: "Payment confirmed successfully"
  *       400:
- *         description: Bad request
+ *         description: Bad request or failed to check PayOS status
  *       401:
- *         description: Unauthorized
+ *         description: Unauthorized - authentication required
  *       403:
- *         description: Forbidden - user does not have permission
+ *         description: Forbidden - user does not have permission to check this order
  *       404:
  *         description: Order not found
  */
 router.post('/api/orders/:id/check-payment', authenticateToken, orderController.checkPaymentStatus)
+
+/**
+ * @swagger
+ * /api/orders/seller/by-range:
+ *   get:
+ *     summary: Lấy danh sách đơn hàng của người bán theo khoảng thời gian
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy danh sách các đơn hàng mà người bán đã bán được trong khoảng thời gian.
+ *       Nếu không truyền startDate và endDate, mặc định sẽ lấy đơn hàng của ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Số trang
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *         description: Số đơn hàng mỗi trang
+ *     responses:
+ *       200:
+ *         description: Lấy danh sách đơn hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       date:
+ *                         type: string
+ *                         format: date-time
+ *                         description: Ngày tạo đơn
+ *                         example: "2025-01-15T10:30:00Z"
+ *                       orderCode:
+ *                         type: string
+ *                         description: Mã đơn hàng
+ *                         example: "ORD-001"
+ *                       buyerName:
+ *                         type: string
+ *                         description: Tên khách hàng
+ *                         example: "Nguyễn Văn A"
+ *                       datasetName:
+ *                         type: string
+ *                         description: Tên dataset
+ *                         example: "Vietnam E-commerce Dataset 2024"
+ *                       amount:
+ *                         type: number
+ *                         description: Số tiền (VND)
+ *                         example: 500000
+ *                       status:
+ *                         type: string
+ *                         description: Trạng thái đơn hàng
+ *                         enum: [PENDING_PAYMENT, PAID, FAILED, CANCELLED]
+ *                         example: "PAID"
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy danh sách đơn hàng thành công"
+ *                 meta:
+ *                   type: object
+ *                   description: Thông tin phân trang
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/by-range', authenticateToken, orderController.getOrdersByRange)
+
+/**
+ * @swagger
+ * /api/orders/seller/total-revenue:
+ *   get:
+ *     summary: Lấy tổng doanh thu của người bán
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy tổng doanh thu từ các đơn hàng đã thanh toán thành công (status = PAID).
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính doanh thu của ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy tổng doanh thu thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalRevenue:
+ *                       type: number
+ *                       description: Tổng doanh thu (VND)
+ *                       example: 2000000
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy tổng doanh thu thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/total-revenue', authenticateToken, orderController.getTotalRevenue)
+
+/**
+ * @swagger
+ * /api/orders/seller/total-orders:
+ *   get:
+ *     summary: Lấy tổng số đơn hàng của người bán
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy tổng số đơn hàng và số đơn thành công (status = PAID).
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính cho ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy tổng số đơn hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalOrders:
+ *                       type: integer
+ *                       description: Tổng số đơn hàng
+ *                       example: 5
+ *                     successfulOrders:
+ *                       type: integer
+ *                       description: Số đơn thành công (PAID)
+ *                       example: 3
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy tổng số đơn hàng thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/total-orders', authenticateToken, orderController.getTotalOrders)
+
+/**
+ * @swagger
+ * /api/orders/seller/customer-count:
+ *   get:
+ *     summary: Lấy số lượng khách hàng unique của người bán
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy số lượng khách hàng unique (không trùng lặp) đã mua hàng từ người bán.
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính cho ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy số lượng khách hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     uniqueCustomers:
+ *                       type: integer
+ *                       description: Số lượng khách hàng unique
+ *                       example: 5
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy số lượng khách hàng thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/seller/customer-count', authenticateToken, orderController.getUniqueCustomerCount)
+
+/**
+ * @swagger
+ * /api/orders/buyer/total-spending:
+ *   get:
+ *     summary: Lấy tổng chi tiêu của người mua
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy tổng chi tiêu từ các đơn hàng đã thanh toán thành công (status = PAID).
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính chi tiêu của ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy tổng chi tiêu thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalSpending:
+ *                       type: number
+ *                       description: Tổng chi tiêu (VND)
+ *                       example: 1500000
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy tổng chi tiêu thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/buyer/total-spending', authenticateToken, orderController.getTotalSpending)
+
+/**
+ * @swagger
+ * /api/orders/buyer/successful-count:
+ *   get:
+ *     summary: Lấy số lượng đơn hàng đã mua thành công
+ *     tags: [Order]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       Lấy số lượng đơn hàng đã thanh toán thành công (status = PAID) của người mua.
+ *       Nếu không truyền startDate và endDate, mặc định sẽ tính cho ngày hôm nay.
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày bắt đầu (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-16"
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Ngày kết thúc (format yyyy-mm-dd). Mặc định là hôm nay.
+ *         example: "2025-12-21"
+ *     responses:
+ *       200:
+ *         description: Lấy số lượng đơn hàng thành công
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     successfulOrdersCount:
+ *                       type: integer
+ *                       description: Số lượng đơn hàng đã mua thành công
+ *                       example: 5
+ *                 message:
+ *                   type: string
+ *                   example: "Lấy số lượng đơn hàng thành công"
+ *       400:
+ *         description: Bad request - Invalid date format
+ *       401:
+ *         description: Unauthorized - token required
+ */
+router.get('/api/orders/buyer/successful-count', authenticateToken, orderController.getBuyerSuccessfulOrdersCount)
 
 export default router

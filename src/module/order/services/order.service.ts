@@ -6,7 +6,13 @@ import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { FILTER } from '@/utils/constants/Constant'
 import { generateOrderCode } from '@/utils/order-code-generator'
 import { inject, injectable } from 'tsyringe'
-import { ICreateOrderRequest, IOrderFilter, IUpdateOrderRequest } from '../interfaces/order.interface'
+import {
+  ICreateOrderRequest,
+  IDateRangeFilter,
+  IOrderFilter,
+  ISellerOrderItem,
+  IUpdateOrderRequest
+} from '../interfaces/order.interface'
 
 @injectable()
 export class OrderService {
@@ -228,6 +234,7 @@ export class OrderService {
 
   /**
    * Check payment status from PayOS and update order
+   * Handles PAID, CANCELLED, and PENDING statuses from PayOS
    */
   public async checkAndUpdatePaymentStatus(
     orderId: number,
@@ -263,6 +270,16 @@ export class OrderService {
       }
     }
 
+    // If already cancelled locally, return current status
+    if (order.status === 'CANCELLED') {
+      return {
+        orderId: order.id,
+        status: order.status,
+        isPaid: false,
+        paymentTime: order.payment_time
+      }
+    }
+
     // Check payment status from PayOS
     try {
       const paymentInfo = await this.payosClient.getPaymentInfo({
@@ -280,7 +297,6 @@ export class OrderService {
 
         // Create payment log
         const { paymentLogRepository } = await import('@/repository/paymentLogRepo/paymentLog.repository')
-        const { PaymentLogEntity } = await import('@/models/entity/paymentLog.entity')
 
         // Check if payment log already exists
         const existingLog = await paymentLogRepository.findOne({
@@ -325,6 +341,36 @@ export class OrderService {
         }
       }
 
+      // Check if payment was cancelled on PayOS (user cancelled on PayOS page)
+      if (paymentInfo.data.status === 'CANCELLED') {
+        console.log('[Order Service] Payment was cancelled on PayOS, updating local order')
+        order.status = 'CANCELLED'
+        order.payment_time = new Date()
+        await orderRepository.save(order)
+
+        return {
+          orderId: order.id,
+          status: 'CANCELLED',
+          isPaid: false,
+          paymentTime: order.payment_time
+        }
+      }
+
+      // Check if payment expired on PayOS
+      if (paymentInfo.data.status === 'EXPIRED') {
+        console.log('[Order Service] Payment expired on PayOS, updating local order')
+        order.status = 'CANCELLED'
+        order.payment_time = new Date()
+        await orderRepository.save(order)
+
+        return {
+          orderId: order.id,
+          status: 'CANCELLED',
+          isPaid: false,
+          paymentTime: order.payment_time
+        }
+      }
+
       // Payment still pending
       return {
         orderId: order.id,
@@ -348,6 +394,7 @@ export class OrderService {
     orderId: number
     status: string
     cancelled: boolean
+    payosCancelled: boolean
   }> {
     // Get order
     const order = await orderRepository.findOne({
@@ -373,21 +420,72 @@ export class OrderService {
       throw new Error('Order is already cancelled')
     }
 
-    // Cancel PayOS payment link if exists
+    // First, check current payment status from PayOS before cancelling
     if (order.order_code) {
       try {
-        await this.payosClient.cancelPayment({
-          orderCode: order.order_code,
-          cancellationReason: cancellationReason || 'User cancelled order'
+        const paymentInfo = await this.payosClient.getPaymentInfo({
+          orderCode: order.order_code
         })
-        console.log('[Order Service] PayOS payment cancelled:', order.order_code)
-      } catch (error) {
-        console.error('[Order Service] Error cancelling PayOS payment:', error)
-        // Continue to cancel order even if PayOS cancellation fails
+        console.log('[Order Service] Current PayOS status:', paymentInfo.data.status)
+
+        // If already paid on PayOS, don't allow cancel
+        if (paymentInfo.data.status === 'PAID') {
+          // Update local order to PAID
+          order.status = 'PAID'
+          order.payment_time = new Date()
+          await orderRepository.save(order)
+          throw new Error('Cannot cancel - payment has already been completed on PayOS')
+        }
+
+        // If already cancelled on PayOS, just update local status
+        if (paymentInfo.data.status === 'CANCELLED') {
+          order.status = 'CANCELLED'
+          order.payment_time = new Date()
+          await orderRepository.save(order)
+          return {
+            orderId: order.id,
+            status: 'CANCELLED',
+            cancelled: true,
+            payosCancelled: true
+          }
+        }
+      } catch (error: any) {
+        // If error is about payment already completed, rethrow
+        if (error.message?.includes('Cannot cancel')) {
+          throw error
+        }
+        console.error('[Order Service] Error checking PayOS status:', error)
       }
     }
 
-    // Update order status
+    // Cancel PayOS payment link
+    let payosCancelled = false
+    if (order.order_code) {
+      try {
+        const cancelResponse = await this.payosClient.cancelPayment({
+          orderCode: order.order_code,
+          cancellationReason: cancellationReason || 'User cancelled order'
+        })
+        console.log('[Order Service] PayOS cancel response:', cancelResponse)
+
+        if (cancelResponse.code === '00') {
+          payosCancelled = true
+          console.log('[Order Service] PayOS payment cancelled successfully:', order.order_code)
+        } else {
+          console.error('[Order Service] PayOS cancel failed:', cancelResponse.desc)
+          throw new Error(`Failed to cancel payment on PayOS: ${cancelResponse.desc}`)
+        }
+      } catch (error: any) {
+        console.error('[Order Service] Error cancelling PayOS payment:', error)
+        // Check if error indicates payment was already processed
+        if (error.message?.includes('PAID') || error.message?.includes('already')) {
+          throw new Error('Cannot cancel - payment may have been completed. Please check payment status.')
+        }
+        throw new Error(`Failed to cancel payment on PayOS: ${error.message}`)
+      }
+    }
+
+    // Update order status only after PayOS cancellation succeeds
     order.status = 'CANCELLED'
     order.payment_time = new Date()
     await orderRepository.save(order)
@@ -395,7 +493,231 @@ export class OrderService {
     return {
       orderId: order.id,
       status: 'CANCELLED',
-      cancelled: true
+      cancelled: true,
+      payosCancelled
     }
+  }
+
+  /**
+   * Parse date range filter, default to today if not provided
+   */
+  private parseDateRange(filter: IDateRangeFilter): { startDate: Date; endDate: Date } {
+    const today = new Date()
+
+    let startDate: Date
+    let endDate: Date
+
+    if (filter.startDate) {
+      // Parse yyyy-mm-dd format
+      const [year, month, day] = filter.startDate.split('-').map(Number)
+      startDate = new Date(year, month - 1, day, 0, 0, 0, 0)
+    } else {
+      // Default to start of today
+      startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0)
+    }
+
+    if (filter.endDate) {
+      // Parse yyyy-mm-dd format
+      const [year, month, day] = filter.endDate.split('-').map(Number)
+      endDate = new Date(year, month - 1, day, 23, 59, 59, 999)
+    } else {
+      // Default to end of today
+      endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999)
+    }
+
+    return { startDate, endDate }
+  }
+
+  /**
+   * Validate date format (yyyy-mm-dd)
+   */
+  private validateDateFormat(dateStr: string): boolean {
+    const regex = /^\d{4}-\d{2}-\d{2}$/
+    if (!regex.test(dateStr)) return false
+
+    const [year, month, day] = dateStr.split('-').map(Number)
+    const date = new Date(year, month - 1, day)
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+  }
+
+  /**
+   * Get seller orders by date range
+   */
+  public async getOrdersByRange(
+    sellerId: number,
+    filter: IDateRangeFilter
+  ): Promise<{ orders: ISellerOrderItem[]; total: number }> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+    const page = filter.page || FILTER.FILTER.PAGE
+    const limit = filter.limit || FILTER.FILTER.LIMIT
+    const skip = (page - 1) * limit
+
+    const queryBuilder = orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.buyer', 'buyer')
+      .leftJoinAndSelect('order.dataset', 'dataset')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+
+    const total = await queryBuilder.getCount()
+
+    const orders = await queryBuilder.orderBy('order.created_at', 'DESC').skip(skip).take(limit).getMany()
+
+    const orderItems: ISellerOrderItem[] = orders.map((order) => ({
+      date: order.created_at,
+      orderCode: order.order_code || `ORD-${order.id}`,
+      buyerName: order.buyer?.displayName || order.buyer?.email || 'Unknown',
+      datasetName: order.dataset?.name || 'Unknown Dataset',
+      amount: order.amount,
+      status: order.status
+    }))
+
+    return { orders: orderItems, total }
+  }
+
+  /**
+   * Get total revenue for seller within date range
+   */
+  public async getTotalRevenue(sellerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const result = await orderRepository
+      .createQueryBuilder('order')
+      .select('SUM(order.amount)', 'totalRevenue')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getRawOne()
+
+    return Number(result?.totalRevenue) || 0
+  }
+
+  /**
+   * Get total orders count for seller within date range
+   */
+  public async getTotalOrders(
+    sellerId: number,
+    filter: IDateRangeFilter
+  ): Promise<{ totalOrders: number; successfulOrders: number }> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const totalOrders = await orderRepository
+      .createQueryBuilder('order')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getCount()
+
+    const successfulOrders = await orderRepository
+      .createQueryBuilder('order')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getCount()
+
+    return { totalOrders, successfulOrders }
+  }
+
+  /**
+   * Get successful orders count for buyer
+   */
+  public async getBuyerSuccessfulOrdersCount(buyerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const count = await orderRepository
+      .createQueryBuilder('order')
+      .where('order.buyer_id = :buyerId', { buyerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getCount()
+
+    return count
+  }
+
+  /**
+   * Get total spending for buyer within date range
+   */
+  public async getTotalSpending(buyerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const result = await orderRepository
+      .createQueryBuilder('order')
+      .select('SUM(order.amount)', 'totalSpending')
+      .where('order.buyer_id = :buyerId', { buyerId })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getRawOne()
+
+    return Number(result?.totalSpending) || 0
+  }
+
+  /**
+   * Get unique customer count for seller within date range
+   */
+  public async getUniqueCustomerCount(sellerId: number, filter: IDateRangeFilter): Promise<number> {
+    // Validate date formats if provided
+    if (filter.startDate && !this.validateDateFormat(filter.startDate)) {
+      throw new Error('Invalid startDate format. Use yyyy-mm-dd')
+    }
+    if (filter.endDate && !this.validateDateFormat(filter.endDate)) {
+      throw new Error('Invalid endDate format. Use yyyy-mm-dd')
+    }
+
+    const { startDate, endDate } = this.parseDateRange(filter)
+
+    const result = await orderRepository
+      .createQueryBuilder('order')
+      .select('COUNT(DISTINCT order.buyer_id)', 'uniqueCustomers')
+      .where('order.seller_id = :sellerId', { sellerId })
+      .andWhere('order.created_at >= :startDate', { startDate })
+      .andWhere('order.created_at <= :endDate', { endDate })
+      .getRawOne()
+
+    return Number(result?.uniqueCustomers) || 0
   }
 }

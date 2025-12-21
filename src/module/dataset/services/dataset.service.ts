@@ -4,6 +4,7 @@ import { TagEntity } from '@/models/entity/tag.entity'
 import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { followerRepository } from '@/repository/followerRepo/follower.repository'
+import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { tagRepository } from '@/repository/tagRepo/tag.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
 import { IUpdateDataset } from '@/types/index'
@@ -547,6 +548,23 @@ export class DatasetService {
   }
 
   /**
+   * Check if user has purchased a dataset
+   * @param userId - The user ID
+   * @param datasetId - The dataset ID
+   * @returns true if user has a PAID order for this dataset
+   */
+  private async checkUserPurchase(userId: number, datasetId: number): Promise<boolean> {
+    const paidOrder = await orderRepository.findOne({
+      where: {
+        buyer_id: userId,
+        dataset_id: datasetId,
+        status: 'PAID'
+      }
+    })
+    return !!paidOrder
+  }
+
+  /**
    * Generate download URL for a dataset file
    * This should be called after verifying user has purchased/owns the dataset
    * @param datasetId - The dataset ID
@@ -564,17 +582,16 @@ export class DatasetService {
       throw new Error('Dataset not found')
     }
 
-    // TODO: Add purchase verification logic here
-    // For now, we'll check if user owns the dataset or if it's free
+    // Check access permission
     const isFree = dataset.price === 0
     const isOwner = dataset.user?.id === userId
 
+    // If not free and not owner, check if user has purchased
     if (!isFree && !isOwner) {
-      // TODO: Check if user has purchased this dataset
-      // const hasPurchased = await this.checkUserPurchase(userId, datasetId)
-      // if (!hasPurchased) {
-      throw new Error('You must purchase this dataset before downloading')
-      // }
+      const hasPurchased = await this.checkUserPurchase(userId, datasetId)
+      if (!hasPurchased) {
+        throw new Error('You must purchase this dataset before downloading')
+      }
     }
 
     // Find the dataset file (not thumbnail)
