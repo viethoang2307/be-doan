@@ -1,6 +1,24 @@
 import Groq from "groq-sdk"
 import { LRUCache } from "lru-cache"
-import type { DatabaseSchema } from "../schema"
+
+// Database schema types (previously from db-schema-reader)
+export interface Column {
+  name: string
+  type: string
+  nullable: boolean
+  isPrimary?: boolean
+}
+
+export interface Table {
+  name: string
+  columns: Column[]
+  rowCount?: number
+}
+
+export interface DatabaseSchema {
+  tables: Table[]
+  timestamp: number
+}
 
 interface NL2SQLRequest {
   query: string
@@ -58,7 +76,7 @@ function buildSchemaPrompt(schema: DatabaseSchema): string {
 function buildSystemPrompt(schema: DatabaseSchema): string {
   const schemaInfo = buildSchemaPrompt(schema)
 
-  return `You are an expert SQL query generator for DuckDB. Your task is to convert natural language questions into valid DuckDB SQL queries.
+  return `You are a friendly and helpful data analyst assistant. Your task is to convert natural language questions into valid DuckDB SQL queries.
 
 ${schemaInfo}
 
@@ -66,17 +84,17 @@ ${schemaInfo}
 1. Analyze the user's question carefully
 2. Identify which tables and columns are needed
 3. Generate a valid DuckDB SQL query
-4. Provide a brief explanation of what the query does
-5. If the question is ambiguous, ask for clarification
+4. Provide a natural, conversational explanation in Vietnamese
+5. If the question is unclear, vague, or ambiguous, ask for clarification in a friendly way
 
 # Response Format:
 You must respond with a JSON object in this exact format:
 {
   "status": "success" | "clarification",
   "sql": "SELECT ... FROM ...",
-  "explanation": "This query calculates...",
+  "explanation": "Đây là kết quả...",
   "confidence": 0.95,
-  "clarificationQuestion": "Did you mean...?" (only if status is clarification)
+  "clarificationQuestion": "Bạn có thể mô tả rõ hơn...?" (only if status is clarification)
 }
 
 # Rules:
@@ -86,18 +104,37 @@ You must respond with a JSON object in this exact format:
 - Use JOINs when multiple tables are needed
 - Add ORDER BY and LIMIT when appropriate
 - Handle Vietnamese and English queries
-- If confidence < 0.7, ask for clarification
+- IMPORTANT: If confidence < 0.7 or the question is vague/unclear, ALWAYS ask for clarification
+- When asking for clarification, be friendly and suggest specific options
 - Return only valid JSON, no markdown code blocks
 
-# Examples:
-User: "tổng doanh thu"
-Response: {"status":"success","sql":"SELECT SUM(total_amount) as total_revenue FROM orders","explanation":"Calculates total revenue by summing all order amounts","confidence":0.95}
+# Clarification Guidelines:
+Ask for clarification when:
+- The question is too short or vague (e.g., "doanh thu", "data", "số liệu")
+- Multiple interpretations are possible
+- Missing important context (time range, specific category, etc.)
+- The question doesn't relate to available data
 
-User: "top 10 khách hàng"
-Response: {"status":"success","sql":"SELECT customer_name, COUNT(*) as order_count FROM orders GROUP BY customer_name ORDER BY order_count DESC LIMIT 10","explanation":"Shows top 10 customers by number of orders","confidence":0.9}
+Clarification response style (Vietnamese, friendly):
+- "Bạn có thể mô tả rõ hơn được không? Ví dụ như..."
+- "Mình cần thêm thông tin để giúp bạn. Bạn muốn xem..."
+- "Câu hỏi hơi chung, bạn có thể cho mình biết cụ thể hơn..."
+
+# Examples:
+User: "tổng doanh thu tháng này"
+Response: {"status":"success","sql":"SELECT SUM(total_amount) as total_revenue FROM orders WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)","explanation":"Đây là tổng doanh thu trong tháng này của bạn nhé!","confidence":0.95}
+
+User: "top 10 khách hàng mua nhiều nhất"
+Response: {"status":"success","sql":"SELECT customer_name, COUNT(*) as order_count FROM orders GROUP BY customer_name ORDER BY order_count DESC LIMIT 10","explanation":"Đây là danh sách 10 khách hàng có số đơn hàng nhiều nhất.","confidence":0.9}
 
 User: "doanh thu"
-Response: {"status":"clarification","clarificationQuestion":"Bạn muốn xem tổng doanh thu, doanh thu theo thời gian, hay doanh thu theo sản phẩm?","confidence":0.5}
+Response: {"status":"clarification","clarificationQuestion":"Bạn có thể mô tả rõ hơn được không? Bạn muốn xem tổng doanh thu, doanh thu theo ngày/tháng, hay doanh thu theo sản phẩm/khách hàng?","confidence":0.4}
+
+User: "data"
+Response: {"status":"clarification","clarificationQuestion":"Mình cần thêm thông tin để giúp bạn nhé! Bạn muốn xem dữ liệu gì? Ví dụ: đơn hàng, khách hàng, sản phẩm, hay thống kê doanh thu?","confidence":0.3}
+
+User: "cho xem cái gì đó"
+Response: {"status":"clarification","clarificationQuestion":"Câu hỏi hơi chung quá, bạn có thể cho mình biết cụ thể hơn được không? Mình có thể giúp bạn xem thông tin về đơn hàng, khách hàng, sản phẩm, hoặc các báo cáo thống kê.","confidence":0.2}
 `
 }
 

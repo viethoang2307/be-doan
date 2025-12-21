@@ -1,2 +1,2 @@
 // Export all routes
-export { default as chatbotRoutes } from "./chatbot.routes"
+export { default as analysisRoutes } from "./analysis.route"

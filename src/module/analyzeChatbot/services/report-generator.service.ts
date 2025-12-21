@@ -1,6 +1,6 @@
 /**
  * Report Generator Service
- * Generates analysis reports in various formats
+ * Generates AI-powered analysis reports
  */
 
 import { injectable, inject } from 'tsyringe'
@@ -8,7 +8,9 @@ import { AnalysisSessionService } from './analysis-session.service'
 import { InsightGeneratorService } from './insight-generator.service'
 import { analysisReportRepository } from '@/repository/analysisRepo/analysisReport.repository'
 import { analysisSessionRepository } from '@/repository/analysisRepo/analysisSession.repository'
+import { chatMessageRepository } from '@/repository/analysisRepo/chatMessage.repository'
 import { AnalysisReportEntity } from '@/models/entity/analysisReport.entity'
+import { generateAIReport, type AIReportOutput, type AIReportInput } from '../ai/report-ai.service'
 
 export interface ReportSection {
   type: string
@@ -17,6 +19,15 @@ export interface ReportSection {
   charts?: any[]
   tables?: any[]
   insights?: any[]
+}
+
+export type ReportType = 'summary' | 'detailed' | 'executive'
+
+// Map to entity types
+const REPORT_TYPE_MAP: Record<ReportType, 'summary' | 'detailed' | 'custom'> = {
+  summary: 'summary',
+  detailed: 'detailed',
+  executive: 'summary' // executive maps to summary in DB
 }
 
 @injectable()
@@ -29,9 +40,9 @@ export class ReportGeneratorService {
   ) {}
 
   /**
-   * Generate summary report
+   * Generate report with AI content
    */
-  async generateSummaryReport(sessionId: number): Promise<AnalysisReportEntity> {
+  async generateReport(sessionId: number, reportType: ReportType = 'detailed'): Promise<AnalysisReportEntity> {
     const session = await analysisSessionRepository.findOne({
       where: { id: sessionId },
       relations: ['dataset', 'user']
@@ -41,162 +52,231 @@ export class ReportGeneratorService {
       throw new Error('Session not found')
     }
 
+    // Gather all data for AI
     const overview = await this.sessionService.getSessionOverview(sessionId)
     const insights = await this.insightService.getInsights(sessionId)
+    const chatHistory = await this.getChatHistory(sessionId)
 
-    // Build report sections
-    const sections: ReportSection[] = [
-      {
-        type: 'overview',
-        title: 'Dataset Overview',
-        content: {
-          datasetName: session.dataset?.name || 'Unknown',
-          sessionName: session.sessionName,
-          totalRows: session.totalRows,
-          totalColumns: session.totalColumns,
-          fileSize: overview.overview.fileSize,
-          completeness: overview.overview.completeness,
-          qualityScore: overview.overview.dataQualityScore,
-          dataLoadedAt: session.dataLoadedAt,
-          isCleaned: session.isCleaned
-        }
-      },
-      {
-        type: 'summary',
-        title: 'Quick Statistics',
-        content: {
-          numericColumns: overview.columns.filter((col) => col.minValue !== null).length,
-          textColumns: overview.columns.filter((col) => col.minLength !== null).length,
-          columnsWithNulls: overview.columns.filter((col) => col.nullCount > 0).length,
-          averageNullPercentage:
-            overview.columns.reduce((sum, col) => sum + col.nullPercentage, 0) / overview.columns.length
-        }
-      },
-      {
-        type: 'insights',
-        title: 'Key Findings',
-        insights: insights.map((insight) => ({
-          type: insight.insightType,
-          category: insight.category,
-          title: insight.title,
-          description: insight.description,
-          severity: insight.severity,
-          affectedColumns: insight.affectedColumns,
-          metrics: insight.metrics
-        }))
-      }
-    ]
+    // Prepare AI input
+    const aiInput: AIReportInput = {
+      sessionName: session.sessionName,
+      datasetName: session.dataset?.name || 'Unknown',
+      totalRows: session.totalRows,
+      totalColumns: session.totalColumns,
+      completeness: overview.overview.completeness,
+      qualityScore: overview.overview.dataQualityScore,
+      columns: overview.columns.map((col) => ({
+        name: col.columnName,
+        type: col.dataType,
+        nullPercentage: col.nullPercentage,
+        uniqueCount: col.uniqueCount,
+        min: col.minValue ?? undefined,
+        max: col.maxValue ?? undefined,
+        mean: col.meanValue ?? undefined
+      })),
+      insights: insights.map((i) => ({
+        type: i.insightType,
+        title: i.title,
+        description: i.description,
+        severity: i.severity
+      })),
+      chatHistory: chatHistory.map((c) => ({
+        question: c.content,
+        resultCount: c.data?.length || 0
+      }))
+    }
 
-    // Create report
-    const report = analysisReportRepository.create({
-      session,
-      reportType: 'summary',
-      title: `Summary Report - ${session.sessionName}`,
-      sections,
-      format: 'json',
-      generatedAt: new Date()
-    })
+    // Generate AI content
+    console.log(`[report-generator] Generating ${reportType} report for session ${sessionId}...`)
+    const aiContent = await generateAIReport(aiInput)
 
-    return analysisReportRepository.save(report)
+    // Build sections based on report type
+    const sections = this.buildSections(reportType, overview, insights, aiContent)
+
+    // Create report entity
+    const report = new AnalysisReportEntity()
+    report.session = session
+    report.reportType = REPORT_TYPE_MAP[reportType]
+    report.title = this.generateTitle(reportType, session.sessionName)
+    report.sections = sections
+    report.format = 'json'
+    report.generatedAt = new Date()
+    // Store AI content in sections or as metadata
+    ;(report as any).aiContent = {
+      executiveSummary: aiContent.executiveSummary,
+      keyFindings: aiContent.keyFindings,
+      dataQualityAnalysis: aiContent.dataQualityAnalysis,
+      recommendations: aiContent.recommendations,
+      suggestedQueries: aiContent.suggestedQueries,
+      conclusion: aiContent.conclusion
+    }
+
+    const savedReport = await analysisReportRepository.save(report)
+    console.log(`[report-generator] Report ${savedReport.id} generated successfully`)
+
+    return savedReport
   }
 
   /**
-   * Generate detailed report
+   * Get chat history for context
    */
-  async generateDetailedReport(sessionId: number): Promise<AnalysisReportEntity> {
-    const session = await analysisSessionRepository.findOne({
-      where: { id: sessionId },
-      relations: ['dataset', 'user']
+  private async getChatHistory(sessionId: number) {
+    return chatMessageRepository.find({
+      where: { session: { id: sessionId }, role: 'user' },
+      order: { createdAt: 'DESC' },
+      take: 10
+    })
+  }
+
+  /**
+   * Generate report title
+   */
+  private generateTitle(reportType: ReportType, sessionName: string): string {
+    const titles = {
+      summary: `Báo cáo tóm tắt - ${sessionName}`,
+      detailed: `Báo cáo phân tích chi tiết - ${sessionName}`,
+      executive: `Báo cáo tổng quan - ${sessionName}`
+    }
+    return titles[reportType]
+  }
+
+  /**
+   * Build report sections based on type
+   */
+  private buildSections(
+    reportType: ReportType,
+    overview: any,
+    insights: any[],
+    aiContent: AIReportOutput
+  ): ReportSection[] {
+    const sections: ReportSection[] = []
+
+    // Executive summary (all types)
+    sections.push({
+      type: 'executive_summary',
+      title: 'Tóm tắt',
+      content: {
+        summary: aiContent.executiveSummary,
+        keyFindings: aiContent.keyFindings
+      }
     })
 
-    if (!session) {
-      throw new Error('Session not found')
+    // Overview section
+    sections.push({
+      type: 'overview',
+      title: 'Tổng quan Dataset',
+      content: {
+        totalRows: overview.session.totalRows,
+        totalColumns: overview.session.totalColumns,
+        fileSize: overview.overview.fileSize,
+        completeness: overview.overview.completeness,
+        qualityScore: overview.overview.dataQualityScore,
+        dataLoadedAt: overview.session.dataLoadedAt,
+        isCleaned: overview.session.isCleaned
+      }
+    })
+
+    // Data quality (detailed and executive)
+    if (reportType !== 'summary') {
+      sections.push({
+        type: 'data_quality',
+        title: 'Phân tích chất lượng dữ liệu',
+        content: {
+          analysis: aiContent.dataQualityAnalysis,
+          completeness: overview.overview.completeness,
+          qualityScore: overview.overview.dataQualityScore
+        }
+      })
     }
 
-    const overview = await this.sessionService.getSessionOverview(sessionId)
-    const insights = await this.insightService.getInsights(sessionId)
-
-    // Build detailed sections
-    const sections: ReportSection[] = [
-      {
-        type: 'overview',
-        title: 'Dataset Overview',
-        content: {
-          datasetName: session.dataset?.name || 'Unknown',
-          sessionName: session.sessionName,
-          totalRows: session.totalRows,
-          totalColumns: session.totalColumns,
-          fileSize: overview.overview.fileSize,
-          completeness: overview.overview.completeness,
-          qualityScore: overview.overview.dataQualityScore,
-          dataLoadedAt: session.dataLoadedAt,
-          isCleaned: session.isCleaned,
-          cleaningOptions: session.cleaningOptions
-        }
-      },
-      {
+    // Column statistics (detailed only)
+    if (reportType === 'detailed') {
+      sections.push({
         type: 'columns',
-        title: 'Column Details',
+        title: 'Chi tiết các cột',
         tables: [
           {
-            title: 'Column Statistics',
-            headers: ['Column', 'Type', 'Nulls', 'Unique', 'Min', 'Max', 'Mean'],
-            rows: overview.columns.map((col) => [
+            title: 'Thống kê cột',
+            headers: ['Tên cột', 'Kiểu', 'Null %', 'Unique', 'Min', 'Max', 'Mean'],
+            rows: overview.columns.map((col: any) => [
               col.columnName,
               col.dataType,
               `${col.nullPercentage.toFixed(1)}%`,
               col.uniqueCount,
-              col.minValue?.toFixed(2) || 'N/A',
-              col.maxValue?.toFixed(2) || 'N/A',
-              col.meanValue?.toFixed(2) || 'N/A'
+              col.minValue?.toFixed(2) || '-',
+              col.maxValue?.toFixed(2) || '-',
+              col.meanValue?.toFixed(2) || '-'
             ])
           }
         ]
-      },
-      {
-        type: 'quality',
-        title: 'Data Quality Analysis',
-        content: {
-          overallQuality: overview.overview.dataQualityScore,
-          completeness: overview.overview.completeness,
-          issues: insights.filter((i) => i.category === 'data_quality').length,
-          recommendations: this.generateRecommendations(insights)
-        }
-      },
-      {
-        type: 'insights',
-        title: 'Detailed Insights',
-        insights: insights.map((insight) => ({
-          type: insight.insightType,
-          category: insight.category,
-          title: insight.title,
-          description: insight.description,
-          severity: insight.severity,
-          affectedColumns: insight.affectedColumns,
-          metrics: insight.metrics,
-          createdAt: insight.createdAt
-        }))
-      },
-      {
-        type: 'recommendations',
-        title: 'Recommendations',
-        content: {
-          recommendations: this.generateRecommendations(insights)
-        }
-      }
-    ]
+      })
+    }
 
-    // Create report
-    const report = analysisReportRepository.create({
-      session,
-      reportType: 'detailed',
-      title: `Detailed Analysis Report - ${session.sessionName}`,
-      sections,
-      format: 'json',
-      generatedAt: new Date()
+    // Insights
+    if (insights.length > 0) {
+      sections.push({
+        type: 'insights',
+        title: 'Insights tự động phát hiện',
+        insights: insights.map((i) => ({
+          type: i.insightType,
+          category: i.category,
+          title: i.title,
+          description: i.description,
+          severity: i.severity,
+          affectedColumns: i.affectedColumns
+        }))
+      })
+    }
+
+    // Recommendations
+    sections.push({
+      type: 'recommendations',
+      title: 'Đề xuất',
+      content: {
+        recommendations: aiContent.recommendations
+      }
     })
 
-    return analysisReportRepository.save(report)
+    // Suggested queries
+    sections.push({
+      type: 'suggested_queries',
+      title: 'Câu hỏi gợi ý',
+      content: {
+        queries: aiContent.suggestedQueries
+      }
+    })
+
+    // Conclusion
+    sections.push({
+      type: 'conclusion',
+      title: 'Kết luận',
+      content: {
+        conclusion: aiContent.conclusion
+      }
+    })
+
+    return sections
+  }
+
+  /**
+   * Generate summary report (backward compatible)
+   */
+  async generateSummaryReport(sessionId: number): Promise<AnalysisReportEntity> {
+    return this.generateReport(sessionId, 'summary')
+  }
+
+  /**
+   * Generate detailed report (backward compatible)
+   */
+  async generateDetailedReport(sessionId: number): Promise<AnalysisReportEntity> {
+    return this.generateReport(sessionId, 'detailed')
+  }
+
+  /**
+   * Generate executive report
+   */
+  async generateExecutiveReport(sessionId: number): Promise<AnalysisReportEntity> {
+    return this.generateReport(sessionId, 'executive')
   }
 
   /**

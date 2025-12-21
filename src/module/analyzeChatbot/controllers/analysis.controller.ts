@@ -378,7 +378,7 @@ export class AnalysisController {
   }
 
   /**
-   * Generate report
+   * Generate report with AI
    */
   public generateReport = async (req: Request, res: Response) => {
     try {
@@ -387,17 +387,15 @@ export class AnalysisController {
         throw new Error('Invalid session ID')
       }
 
-      const { reportType, title, sections } = req.body
+      const { reportType = 'detailed', title, sections } = req.body
 
       let report
-      if (reportType === 'summary') {
-        report = await this.reportService.generateSummaryReport(sessionId)
-      } else if (reportType === 'detailed') {
-        report = await this.reportService.generateDetailedReport(sessionId)
-      } else if (reportType === 'custom') {
+      if (reportType === 'custom' && title && sections) {
+        // Custom report with specific sections
         report = await this.reportService.generateCustomReport(sessionId, title, sections)
       } else {
-        throw new Error('Invalid report type')
+        // AI-powered report (summary, detailed, or executive)
+        report = await this.reportService.generateReport(sessionId, reportType)
       }
 
       buildResponse(res, {
