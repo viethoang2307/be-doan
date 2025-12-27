@@ -928,44 +928,95 @@ export class ChatbotAnalysisService {
   }
 
   /**
-   * Suggest relevant queries based on data
+   * Suggest relevant queries based on data with difficulty levels
+   * Returns AI-generated suggestions organized by difficulty
    */
-  async suggestQueries(sessionId: number): Promise<string[]> {
+  async suggestQueries(sessionId: number, difficulty?: string): Promise<any> {
+    const session = await analysisSessionRepository.findOne({
+      where: { id: sessionId }
+    })
+
+    if (!session) {
+      throw new Error('Session not found')
+    }
+
     const columns = await this.sessionService.getColumnDetails(sessionId)
+    const tableName = session.duckdbCleanedTable || session.duckdbTableName
 
-    const suggestions: string[] = []
+    // Import AI suggestions service
+    const { generateQuerySuggestions, getDifficultyLabel, getCategoryLabel } = await import('../ai/query-suggestions.service')
 
-    // Find numeric columns for aggregations
-    const numericColumns = columns.filter((col) =>
-      ['INTEGER', 'DOUBLE', 'DECIMAL', 'BIGINT'].some((type) => col.dataType.includes(type))
-    )
-
-    // Find string columns for grouping
-    const stringColumns = columns.filter((col) => col.dataType.includes('VARCHAR') || col.dataType.includes('TEXT'))
-
-    // Find date columns
-    const dateColumns = columns.filter((col) => col.dataType.includes('DATE') || col.dataType.includes('TIMESTAMP'))
-
-    // Generate suggestions
-    if (numericColumns.length > 0) {
-      suggestions.push(`What is the average ${numericColumns[0].columnName}?`)
-      suggestions.push(`Show me the total ${numericColumns[0].columnName}`)
+    // Prepare input for AI
+    const input = {
+      columns: columns.map(col => ({
+        name: col.columnName,
+        type: col.dataType,
+        displayName: col.displayName,
+        sampleValues: col.sampleValues,
+        nullPercentage: col.nullPercentage,
+        uniqueCount: col.uniqueCount
+      })),
+      tableName,
+      totalRows: session.totalRows || 0
     }
 
-    if (stringColumns.length > 0 && numericColumns.length > 0) {
-      suggestions.push(`Show me ${numericColumns[0].columnName} by ${stringColumns[0].columnName}`)
-      suggestions.push(`What are the top 10 ${stringColumns[0].columnName}?`)
+    // Generate AI suggestions
+    const result = await generateQuerySuggestions(input)
+
+    // If specific difficulty requested, filter
+    if (difficulty && ['easy', 'medium', 'hard', 'expert'].includes(difficulty)) {
+      const filtered = result.byDifficulty[difficulty as keyof typeof result.byDifficulty]
+      return {
+        difficulty,
+        difficultyLabel: getDifficultyLabel(difficulty as any),
+        suggestions: filtered.map(s => ({
+          ...s,
+          difficultyLabel: getDifficultyLabel(s.difficulty),
+          categoryLabel: getCategoryLabel(s.category)
+        })),
+        total: filtered.length
+      }
     }
 
-    if (dateColumns.length > 0 && numericColumns.length > 0) {
-      suggestions.push(`Show me ${numericColumns[0].columnName} over time`)
-      suggestions.push(`What is the trend in ${numericColumns[0].columnName}?`)
+    // Return all suggestions organized by difficulty
+    return {
+      all: result.suggestions.map(s => ({
+        ...s,
+        difficultyLabel: getDifficultyLabel(s.difficulty),
+        categoryLabel: getCategoryLabel(s.category)
+      })),
+      byDifficulty: {
+        easy: {
+          label: getDifficultyLabel('easy'),
+          suggestions: result.byDifficulty.easy.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        },
+        medium: {
+          label: getDifficultyLabel('medium'),
+          suggestions: result.byDifficulty.medium.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        },
+        hard: {
+          label: getDifficultyLabel('hard'),
+          suggestions: result.byDifficulty.hard.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        },
+        expert: {
+          label: getDifficultyLabel('expert'),
+          suggestions: result.byDifficulty.expert.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        }
+      },
+      total: result.suggestions.length
     }
-
-    suggestions.push('Show me a summary of the data')
-    suggestions.push('What are the most common values?')
-
-    return suggestions.slice(0, 5) // Return top 5 suggestions
   }
 
   /**

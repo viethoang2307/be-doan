@@ -308,7 +308,7 @@ router.post('/api/analysis/sessions/:id/query', authenticateToken, analysisContr
  * @swagger
  * /api/analysis/sessions/{id}/suggestions:
  *   get:
- *     summary: Get query suggestions based on data
+ *     summary: Get AI-powered query suggestions with difficulty levels
  *     tags: [Analysis Chat]
  *     security:
  *       - bearerAuth: []
@@ -318,9 +318,56 @@ router.post('/api/analysis/sessions/:id/query', authenticateToken, analysisContr
  *         required: true
  *         schema:
  *           type: integer
+ *       - in: query
+ *         name: difficulty
+ *         schema:
+ *           type: string
+ *           enum: [easy, medium, hard, expert]
+ *         description: Filter by difficulty level
  *     responses:
  *       200:
  *         description: Suggestions generated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     all:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           question:
+ *                             type: string
+ *                           description:
+ *                             type: string
+ *                           difficulty:
+ *                             type: string
+ *                             enum: [easy, medium, hard, expert]
+ *                           difficultyLabel:
+ *                             type: string
+ *                           category:
+ *                             type: string
+ *                           categoryLabel:
+ *                             type: string
+ *                           expectedComplexity:
+ *                             type: string
+ *                     byDifficulty:
+ *                       type: object
+ *                       properties:
+ *                         easy:
+ *                           type: object
+ *                         medium:
+ *                           type: object
+ *                         hard:
+ *                           type: object
+ *                         expert:
+ *                           type: object
+ *                     total:
+ *                       type: integer
  */
 router.get('/api/analysis/sessions/:id/suggestions', authenticateToken, analysisController.getSuggestions)
 
