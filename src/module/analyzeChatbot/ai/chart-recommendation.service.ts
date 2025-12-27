@@ -172,7 +172,6 @@ Hãy đề xuất loại biểu đồ phù hợp nhất và cấu hình chi ti�
 
   const result = JSON.parse(content) as ChartRecommendation
 
-  // Validate and sanitize response
   return validateAndSanitize(result, columns)
 }
 
