@@ -1,15 +1,21 @@
 import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { UserEntity } from '@/models/entity/user.entity'
+import { UserService } from '@/module/auth/services/user.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
 import { HTTP_STATUS } from '@/utils/constants/Constant'
-import { injectable } from 'tsyringe'
+import { inject, injectable } from 'tsyringe'
 import { IsNull } from 'typeorm'
 
 @injectable()
 export class WishlistService {
+  constructor(
+    @inject(UserService)
+    private readonly userService: UserService
+  ) {}
+
   public async getWishlist(userId: number): Promise<DatasetEntity[]> {
-    await this.ensureUserExists(userId)
+    await this.userService.getUserOrThrow({ id: userId })
 
     const datasets = await datasetRepository
       .createQueryBuilder('dataset')
@@ -68,14 +74,6 @@ export class WishlistService {
 
     user.wishlist_datasets = currentWishlist.filter((dataset) => dataset.id !== datasetId)
     await userRepository.save(user)
-  }
-
-  private async ensureUserExists(userId: number): Promise<UserEntity> {
-    const user = await userRepository.findOne({ where: { id: userId } })
-    if (!user) {
-      throw this.buildError('User not found')
-    }
-    return user
   }
 
   private buildError(message: string, statusCode: number = HTTP_STATUS.BAD_REQUEST): Error & { statusCode: number } {

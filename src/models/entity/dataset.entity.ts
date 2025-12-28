@@ -9,7 +9,6 @@ import { UserEntity } from './user.entity'
 
 @Entity('datasets')
 export class DatasetEntity extends BaseEntity {
-
   @Column({ type: 'varchar', length: 160 })
   name: string
 
@@ -19,11 +18,8 @@ export class DatasetEntity extends BaseEntity {
   @Column({ type: 'float' })
   price: number
 
-  @Column({ type: 'text' })
-  license: string
-
-  @Column({ type: 'text' })
-  terms: string
+  @Column({ type: 'text', default: '' })
+  content: string
 
   @Column({ type: 'float' })
   avg_rating: number
