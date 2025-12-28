@@ -13,8 +13,6 @@ const datasetController = container.resolve(DatasetController)
  *   get:
  *     summary: Get all datasets that have not been deleted (paginated) with optional filters
  *     tags: [Dataset]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: query
  *         name: page
@@ -89,7 +87,7 @@ const datasetController = container.resolve(DatasetController)
  *       401:
  *         description: Unauthorized - token required
  */
-router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
+router.get('/api/datasets', datasetController.getAllDatasets)
 
 /**
  * @swagger
@@ -109,7 +107,7 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *               - name
  *               - price
  *               - license
- *               - terms
+ *               - content
  *               - datasetFile
  *             properties:
  *               datasetFile:
@@ -133,12 +131,8 @@ router.get('/api/datasets', authenticateToken, datasetController.getAllDatasets)
  *               price:
  *                 type: number
  *                 example: 99.99
- *               license:
+ *               content:
  *                 type: string
- *                 example: "MIT License"
- *               terms:
- *                 type: string
- *                 example: "Terms and conditions text"
  *               visibility:
  *                 type: string
  *                 enum: [private, org, public]
@@ -246,8 +240,6 @@ router.get('/api/datasets/user', authenticateToken, datasetController.getDataset
  *   get:
  *     summary: Get dataset detail by ID
  *     tags: [Dataset]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -277,7 +269,7 @@ router.get('/api/datasets/user', authenticateToken, datasetController.getDataset
  *       404:
  *         description: Dataset not found
  */
-router.get('/api/datasets/:id', authenticateToken, datasetController.getDatasetById)
+router.get('/api/datasets/:id', datasetController.getDatasetById)
 
 /**
  * @swagger
@@ -315,14 +307,9 @@ router.get('/api/datasets/:id', authenticateToken, datasetController.getDatasetB
  *                 type: number
  *                 description: Dataset price
  *                 example: 149.99
- *               license:
+ *               content:
  *                 type: string
- *                 description: License information
- *                 example: "MIT License"
- *               terms:
- *                 type: string
- *                 description: Terms and conditions
- *                 example: "Updated terms and conditions"
+ *                 description: Content of the dataset
  *               visibility:
  *                 type: string
  *                 enum: [private, org, public]

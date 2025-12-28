@@ -50,14 +50,13 @@ export class DatasetController {
         name: body.name,
         description: body.description,
         price: body.price,
-        license: body.license,
-        terms: body.terms,
         visibility: body.visibility,
         tags: tags,
         user: user,
         datasetFile: files.datasetFile?.[0],
         testDatasetFile: files.testDatasetFile?.[0],
-        thumbnailFile: files.thumbnail?.[0]
+        thumbnailFile: files.thumbnail?.[0],
+        content: body.content
       }
 
       // Service handles all logic: validation, upload, transaction
@@ -268,12 +267,11 @@ export class DatasetController {
         name: body.name,
         description: body.description,
         price: body.price ? Number.parseFloat(body.price) : undefined,
-        license: body.license,
-        terms: body.terms,
         visibility: body.visibility,
         datasetFile: files.datasetFile?.[0],
         testDatasetFile: files.testDatasetFile?.[0],
-        thumbnailFile: files.thumbnail?.[0]
+        thumbnailFile: files.thumbnail?.[0],
+        content: body.content
       }
 
       const dataset = await this.datasetService.updateDataset(id, updateData)

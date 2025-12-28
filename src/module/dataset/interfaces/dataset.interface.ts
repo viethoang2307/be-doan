@@ -24,14 +24,13 @@ export interface ICreateDatasetRequest {
   name: string
   description?: string
   price: number
-  license: string
-  terms: string
   visibility?: 'private' | 'org' | 'public'
   tags?: string[] // List of tag names
   user: any
   datasetFile?: Express.Multer.File
   testDatasetFile?: Express.Multer.File
   thumbnailFile?: Express.Multer.File
+  content?: string
 }
 
 /**

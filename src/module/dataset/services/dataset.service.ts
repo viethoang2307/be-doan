@@ -46,12 +46,11 @@ export class DatasetService {
       name: request.name,
       description: request.description || null,
       price: request.price,
-      license: request.license,
-      terms: request.terms,
       visibility: request.visibility || 'public',
       avg_rating: 0,
       total_downloads: 0,
-      user: userData
+      user: userData,
+      content: request.content
     } as DatasetEntity)
 
     const savedDataset = await datasetRepository.save(newDataset)
@@ -194,7 +193,7 @@ export class DatasetService {
    * Validate create dataset request
    */
   private validateCreateDatasetRequest(request: ICreateDatasetRequest): void {
-    const requiredFields = ['name', 'license', 'terms']
+    const requiredFields = ['name', 'content']
     for (const field of requiredFields) {
       const value = (request as any)[field]
       if (value === undefined || value === null || value === '') {
@@ -231,6 +230,7 @@ export class DatasetService {
       .createQueryBuilder('datasets')
       .leftJoinAndSelect('datasets.storageObjects', 'storageObjects')
       .where('datasets.user.id = :userId', { userId })
+      .orderBy('datasets.createdAt', 'DESC')
       .getMany()
     return datasets
   }
@@ -242,7 +242,7 @@ export class DatasetService {
     const skip = (page - 1) * limit
 
     const [datasets, total] = await datasetRepository.findAndCount({
-      where: { deletedAt: IsNull() },
+      where: { deletedAt: IsNull(), visibility: 'public' },
       relations: ['user', 'tags', 'storageObjects', 'reviews'],
       order: { createdAt: 'DESC' },
       take: limit,
@@ -312,8 +312,7 @@ export class DatasetService {
     if (updateData.name !== undefined) dataset.name = updateData.name
     if (updateData.description !== undefined) dataset.description = updateData.description
     if (updateData.price !== undefined) dataset.price = updateData.price
-    if (updateData.license !== undefined) dataset.license = updateData.license
-    if (updateData.terms !== undefined) dataset.terms = updateData.terms
+    if (updateData.content !== undefined) dataset.content = updateData.content
     if (updateData.visibility !== undefined) dataset.visibility = updateData.visibility
 
     // Save dataset first
