@@ -13,6 +13,8 @@ import {
   formatStrategicResponse,
   ColumnInfo
 } from '../ai/strategic-reasoning.service'
+import { classifyIntent, IntentType } from '../ai/embedding-intent-classifier.service'
+import { generateConversationalResponse } from '../ai/conversational-response.service'
 
 export interface SendMessageRequest {
   sessionId: number
@@ -77,7 +79,42 @@ export class ChatbotAnalysisService {
         }
       }
 
-      // Check if this is a strategic/business-level question
+      // Step 1: Classify intent using embedding classifier (fast, free)
+      const intent = await classifyIntent({
+        question: request.message,
+        columns: columns.map(c => ({
+          name: c.columnName,
+          displayName: c.displayName,
+          dataType: c.dataType
+        })),
+        datasetName: session.dataset?.name
+      })
+
+      console.log(`[chatbot] Intent: ${intent.intent} (confidence: ${(intent.confidence * 100).toFixed(0)}%)`)
+
+      // If clarification needed
+      if (intent.intent === 'clarification') {
+        const clarificationMessage = chatMessageRepository.create({
+          session,
+          role: 'assistant',
+          content: intent.suggestedResponse || 'Bạn có thể mô tả rõ hơn câu hỏi được không?',
+          answer: intent.suggestedResponse || 'Bạn có thể mô tả rõ hơn câu hỏi được không?',
+          data: [],
+          executionTime: 0,
+          metadata: { intent: intent.intent, confidence: intent.confidence }
+        })
+
+        await chatMessageRepository.save(clarificationMessage)
+        await analysisSessionRepository.update(request.sessionId, { status: 'ready', lastActivityAt: new Date() })
+        return clarificationMessage
+      }
+
+      // Step 2: Handle non-query intents
+      if (intent.intent !== 'query' && intent.intent !== 'strategic' && intent.confidence > 0.70) {
+        return await this.handleNonQueryIntent(intent, session, columns, request.sessionId, request.message)
+      }
+
+      // Step 3: Check if this is a strategic/business-level question
       if (isStrategicQuestion(request.message)) {
         return await this.handleStrategicQuestion(
           request,
@@ -88,7 +125,7 @@ export class ChatbotAnalysisService {
         )
       }
 
-      // Regular NL2SQL flow for simple queries
+      // Step 4: Regular NL2SQL flow for simple queries
       const nlResult = await this.naturalLanguageToSQL(request.sessionId, request.message, tableName)
 
       // If clarification needed, return clarification message
@@ -169,6 +206,51 @@ export class ChatbotAnalysisService {
 
       throw error
     }
+  }
+
+  /**
+   * Handle non-query intents (metadata, help, greeting, off_topic)
+   */
+  private async handleNonQueryIntent(
+    intent: { intent: IntentType; suggestedResponse?: string },
+    session: any,
+    columns: any[],
+    sessionId: number,
+    userQuestion: string
+  ): Promise<ChatMessageEntity> {
+    // Get session overview for context
+    const overview = await this.sessionService.getSessionOverview(sessionId)
+
+    // Use LLM to generate natural response
+    const responseContent = await generateConversationalResponse({
+      question: userQuestion,
+      intent: intent.intent,
+      columns: columns.map(c => ({
+        name: c.columnName,
+        displayName: c.displayName,
+        dataType: c.dataType,
+        nullPercentage: c.nullPercentage,
+        uniqueCount: c.uniqueCount
+      })),
+      datasetName: session.dataset?.name,
+      totalRows: overview.session.totalRows
+    })
+
+    // Save assistant message
+    const assistantMessage = chatMessageRepository.create({
+      session,
+      role: 'assistant',
+      content: responseContent,
+      answer: responseContent,
+      data: [],
+      executionTime: 0,
+      metadata: { intent: intent.intent, isNonQuery: true }
+    })
+
+    await chatMessageRepository.save(assistantMessage)
+    await analysisSessionRepository.update(session.id, { status: 'ready', lastActivityAt: new Date() })
+
+    return assistantMessage
   }
 
   /**
@@ -323,18 +405,33 @@ export class ChatbotAnalysisService {
 
       const executionTimeMs = Date.now() - startTime
 
-      // Create chart from first meaningful result
-      let chartData: IChartData | null = null
-      const firstResult = queryResults.find(qr => qr.data.length > 0)
-      if (firstResult) {
-        const queryResult: IQueryResult = {
-          columns: firstResult.columns,
-          rows: firstResult.data,
-          rowCount: firstResult.data.length,
-          executionTimeMs
+      // Create charts for each meaningful result (up to 3 charts)
+      const charts: IChartData[] = []
+      const meaningfulResults = queryResults.filter(qr => qr.data.length > 0).slice(0, 3)
+      
+      for (const qr of meaningfulResults) {
+        try {
+          const queryResult: IQueryResult = {
+            columns: qr.columns,
+            rows: qr.data,
+            rowCount: qr.data.length,
+            executionTimeMs
+          }
+          const chartData = await this.detectAndFormatChart(queryResult, qr.purpose, columnDisplayNames)
+          if (chartData) {
+            // Add query purpose as subtitle if not set
+            if (!chartData.subtitle) {
+              chartData.subtitle = qr.purpose
+            }
+            charts.push(chartData)
+          }
+        } catch (error) {
+          console.error(`[Strategic] Failed to create chart for: ${qr.purpose}`, error)
         }
-        chartData = await this.detectAndFormatChart(queryResult, request.message, columnDisplayNames)
       }
+
+      // Use first chart as primary, store all in metadata
+      const primaryChart = charts.length > 0 ? charts[0] : null
 
       // Combine all data for response
       const combinedData = queryResults.flatMap((qr, idx) => 
@@ -350,12 +447,13 @@ export class ChatbotAnalysisService {
       assistantMessage.data = this.sanitizeBigIntValues(combinedData.slice(0, 100))
       assistantMessage.sql = allSQLs.join('\n\n')
       assistantMessage.executionTime = executionTimeMs
-      assistantMessage.chart = chartData
+      assistantMessage.chart = primaryChart
       assistantMessage.metadata = {
         isStrategicAnalysis: true,
         queryCount: decomposed.subQueries.length,
         confidence: analysis.confidence,
-        recommendations: analysis.recommendations
+        recommendations: analysis.recommendations,
+        charts: charts // Store all charts for FE to render multiple
       }
 
       await chatMessageRepository.save(assistantMessage)
@@ -928,44 +1026,95 @@ export class ChatbotAnalysisService {
   }
 
   /**
-   * Suggest relevant queries based on data
+   * Suggest relevant queries based on data with difficulty levels
+   * Returns AI-generated suggestions organized by difficulty
    */
-  async suggestQueries(sessionId: number): Promise<string[]> {
+  async suggestQueries(sessionId: number, difficulty?: string): Promise<any> {
+    const session = await analysisSessionRepository.findOne({
+      where: { id: sessionId }
+    })
+
+    if (!session) {
+      throw new Error('Session not found')
+    }
+
     const columns = await this.sessionService.getColumnDetails(sessionId)
+    const tableName = session.duckdbCleanedTable || session.duckdbTableName
 
-    const suggestions: string[] = []
+    // Import AI suggestions service
+    const { generateQuerySuggestions, getDifficultyLabel, getCategoryLabel } = await import('../ai/query-suggestions.service')
 
-    // Find numeric columns for aggregations
-    const numericColumns = columns.filter((col) =>
-      ['INTEGER', 'DOUBLE', 'DECIMAL', 'BIGINT'].some((type) => col.dataType.includes(type))
-    )
-
-    // Find string columns for grouping
-    const stringColumns = columns.filter((col) => col.dataType.includes('VARCHAR') || col.dataType.includes('TEXT'))
-
-    // Find date columns
-    const dateColumns = columns.filter((col) => col.dataType.includes('DATE') || col.dataType.includes('TIMESTAMP'))
-
-    // Generate suggestions
-    if (numericColumns.length > 0) {
-      suggestions.push(`What is the average ${numericColumns[0].columnName}?`)
-      suggestions.push(`Show me the total ${numericColumns[0].columnName}`)
+    // Prepare input for AI
+    const input = {
+      columns: columns.map(col => ({
+        name: col.columnName,
+        type: col.dataType,
+        displayName: col.displayName,
+        sampleValues: col.sampleValues,
+        nullPercentage: col.nullPercentage,
+        uniqueCount: col.uniqueCount
+      })),
+      tableName,
+      totalRows: session.totalRows || 0
     }
 
-    if (stringColumns.length > 0 && numericColumns.length > 0) {
-      suggestions.push(`Show me ${numericColumns[0].columnName} by ${stringColumns[0].columnName}`)
-      suggestions.push(`What are the top 10 ${stringColumns[0].columnName}?`)
+    // Generate AI suggestions
+    const result = await generateQuerySuggestions(input)
+
+    // If specific difficulty requested, filter
+    if (difficulty && ['easy', 'medium', 'hard', 'expert'].includes(difficulty)) {
+      const filtered = result.byDifficulty[difficulty as keyof typeof result.byDifficulty]
+      return {
+        difficulty,
+        difficultyLabel: getDifficultyLabel(difficulty as any),
+        suggestions: filtered.map(s => ({
+          ...s,
+          difficultyLabel: getDifficultyLabel(s.difficulty),
+          categoryLabel: getCategoryLabel(s.category)
+        })),
+        total: filtered.length
+      }
     }
 
-    if (dateColumns.length > 0 && numericColumns.length > 0) {
-      suggestions.push(`Show me ${numericColumns[0].columnName} over time`)
-      suggestions.push(`What is the trend in ${numericColumns[0].columnName}?`)
+    // Return all suggestions organized by difficulty
+    return {
+      all: result.suggestions.map(s => ({
+        ...s,
+        difficultyLabel: getDifficultyLabel(s.difficulty),
+        categoryLabel: getCategoryLabel(s.category)
+      })),
+      byDifficulty: {
+        easy: {
+          label: getDifficultyLabel('easy'),
+          suggestions: result.byDifficulty.easy.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        },
+        medium: {
+          label: getDifficultyLabel('medium'),
+          suggestions: result.byDifficulty.medium.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        },
+        hard: {
+          label: getDifficultyLabel('hard'),
+          suggestions: result.byDifficulty.hard.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        },
+        expert: {
+          label: getDifficultyLabel('expert'),
+          suggestions: result.byDifficulty.expert.map(s => ({
+            ...s,
+            categoryLabel: getCategoryLabel(s.category)
+          }))
+        }
+      },
+      total: result.suggestions.length
     }
-
-    suggestions.push('Show me a summary of the data')
-    suggestions.push('What are the most common values?')
-
-    return suggestions.slice(0, 5) // Return top 5 suggestions
   }
 
   /**

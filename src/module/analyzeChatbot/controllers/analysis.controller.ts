@@ -309,7 +309,7 @@ export class AnalysisController {
   }
 
   /**
-   * Get query suggestions
+   * Get query suggestions with difficulty levels
    */
   public getSuggestions = async (req: Request, res: Response) => {
     try {
@@ -318,7 +318,9 @@ export class AnalysisController {
         throw new Error('Invalid session ID')
       }
 
-      const suggestions = await this.chatbotService.suggestQueries(sessionId)
+      const difficulty = req.query.difficulty as string | undefined
+
+      const suggestions = await this.chatbotService.suggestQueries(sessionId, difficulty)
       buildResponse(res, {
         data: suggestions,
         message: 'Suggestions generated successfully'

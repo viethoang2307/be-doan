@@ -106,6 +106,18 @@ try {
   }
 })()
 
+// Initialize Embedding Intent Classifier (for fast intent detection)
+;(async () => {
+  const { initializeEmbeddings } = await import('@/module/analyzeChatbot/ai/embedding-intent-classifier.service')
+  try {
+    await initializeEmbeddings()
+    console.log('✅ Embedding Intent Classifier initialized successfully')
+  } catch (error) {
+    console.error('⚠️  Failed to initialize Embedding Classifier:', error instanceof Error ? error.message : 'Unknown error')
+    console.warn('Application will continue but intent classification may be slower')
+  }
+})()
+
 // Initialize challenge finalization cronjob
 const challengeCronService = new ChallengeCronService()
 

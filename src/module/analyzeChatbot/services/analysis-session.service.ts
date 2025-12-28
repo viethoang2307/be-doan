@@ -41,10 +41,6 @@ export class AnalysisSessionService {
     this.duckdbExecutor = getSharedDuckDB()
     this.dataCleaner = new DataCleaner(this.duckdbExecutor)
   }
-
-  /**
-   * Create a new analysis session
-   */
   async createSession(request: CreateSessionRequest): Promise<AnalysisSessionEntity> {
     // Validate user
     const user = await userRepository.findOne({ where: { id: request.userId } })

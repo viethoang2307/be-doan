@@ -165,7 +165,7 @@ export async function generateSQL(request: NL2SQLRequest): Promise<NL2SQLRespons
     console.log(`[nl2sql] Generating SQL for: "${query}"`)
 
     const response = await groqClient.chat.completions.create({
-      model: "llama-3.3-70b-versatile", // Latest free model (Nov 2024)
+      model: "llama-3.3-70b-versatile",
       messages,
       temperature: 0.1, // Low temperature for consistent SQL generation
       max_tokens: 1000,

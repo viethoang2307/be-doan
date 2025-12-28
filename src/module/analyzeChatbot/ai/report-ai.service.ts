@@ -183,9 +183,7 @@ function buildReportPrompt(input: AIReportInput): string {
   return prompt
 }
 
-/**
- * Validate and sanitize AI output
- */
+
 function validateReportOutput(result: AIReportOutput, input: AIReportInput): AIReportOutput {
   // Ensure all required fields exist
   if (!result.executiveSummary) {

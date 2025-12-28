@@ -283,6 +283,162 @@ GET /api/analysis/sessions/:id/messages?limit=20
   ],
   "message": "Chat history retrieved successfully"
 }
+```
+
+---
+
+### 2.3 Get Query Suggestions
+Lấy gợi ý câu hỏi với các mức độ khó khác nhau.
+
+```
+GET /api/analysis/sessions/:id/suggestions
+GET /api/analysis/sessions/:id/suggestions?difficulty=easy
+```
+
+**Query Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| difficulty | string | ❌ | Filter theo mức độ: `easy`, `medium`, `hard`, `expert` |
+
+**Response (All suggestions):**
+```json
+{
+  "success": true,
+  "data": {
+    "all": [
+      {
+        "question": "Cho xem 10 dòng dữ liệu đầu tiên",
+        "description": "Xem nhanh cấu trúc và mẫu dữ liệu",
+        "difficulty": "easy",
+        "difficultyLabel": "🟢 Dễ",
+        "category": "basic",
+        "categoryLabel": "Cơ bản",
+        "expectedComplexity": "SELECT * LIMIT 10"
+      },
+      {
+        "question": "Top 10 khách hàng có doanh thu cao nhất",
+        "description": "Xếp hạng theo giá trị cao nhất",
+        "difficulty": "medium",
+        "difficultyLabel": "🟡 Trung bình",
+        "category": "aggregation",
+        "categoryLabel": "Tổng hợp",
+        "expectedComplexity": "GROUP BY + ORDER BY DESC LIMIT 10"
+      },
+      {
+        "question": "So sánh doanh thu giữa các vùng",
+        "description": "Phân tích so sánh giữa các nhóm",
+        "difficulty": "hard",
+        "difficultyLabel": "🟠 Khó",
+        "category": "comparison",
+        "categoryLabel": "So sánh",
+        "expectedComplexity": "Multiple GROUP BY + comparison"
+      },
+      {
+        "question": "Phân tích xu hướng và đề xuất hành động cải thiện",
+        "description": "Phân tích chiến lược với recommendations",
+        "difficulty": "expert",
+        "difficultyLabel": "🔴 Chuyên gia",
+        "category": "strategic",
+        "categoryLabel": "Chiến lược",
+        "expectedComplexity": "Multi-query strategic analysis"
+      }
+    ],
+    "byDifficulty": {
+      "easy": {
+        "label": "🟢 Dễ",
+        "suggestions": [...]
+      },
+      "medium": {
+        "label": "🟡 Trung bình",
+        "suggestions": [...]
+      },
+      "hard": {
+        "label": "🟠 Khó",
+        "suggestions": [...]
+      },
+      "expert": {
+        "label": "🔴 Chuyên gia",
+        "suggestions": [...]
+      }
+    },
+    "total": 12
+  },
+  "message": "Suggestions generated successfully"
+}
+```
+
+**Response (Filtered by difficulty):**
+```json
+{
+  "success": true,
+  "data": {
+    "difficulty": "easy",
+    "difficultyLabel": "🟢 Dễ",
+    "suggestions": [
+      {
+        "question": "Cho xem 10 dòng dữ liệu đầu tiên",
+        "description": "Xem nhanh cấu trúc và mẫu dữ liệu",
+        "difficulty": "easy",
+        "difficultyLabel": "🟢 Dễ",
+        "category": "basic",
+        "categoryLabel": "Cơ bản",
+        "expectedComplexity": "SELECT * LIMIT 10"
+      },
+      {
+        "question": "Có bao nhiêu dòng dữ liệu?",
+        "description": "Đếm tổng số bản ghi trong dataset",
+        "difficulty": "easy",
+        "difficultyLabel": "🟢 Dễ",
+        "category": "basic",
+        "categoryLabel": "Cơ bản",
+        "expectedComplexity": "COUNT(*)"
+      }
+    ],
+    "total": 3
+  },
+  "message": "Suggestions generated successfully"
+}
+```
+
+**Difficulty Levels:**
+| Level | Label | Description |
+|-------|-------|-------------|
+| `easy` | 🟢 Dễ | Câu hỏi đơn giản cho người mới bắt đầu |
+| `medium` | 🟡 Trung bình | Phân tích cơ bản với GROUP BY, aggregation |
+| `hard` | 🟠 Khó | So sánh, tính toán phức tạp, xu hướng |
+| `expert` | 🔴 Chuyên gia | Phân tích chiến lược, business insights |
+
+**Categories:**
+| Category | Label | Description |
+|----------|-------|-------------|
+| `basic` | Cơ bản | SELECT, COUNT cơ bản |
+| `aggregation` | Tổng hợp | SUM, AVG, GROUP BY |
+| `comparison` | So sánh | So sánh giữa các nhóm |
+| `trend` | Xu hướng | Phân tích theo thời gian |
+| `advanced` | Nâng cao | Tính toán phức tạp |
+| `strategic` | Chiến lược | Business insights, recommendations |
+
+---
+
+### 2.4 Suggestions Examples
+
+**Get all suggestions:**
+```bash
+curl http://localhost:3000/api/analysis/sessions/66/suggestions \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+**Get easy questions only:**
+```bash
+curl "http://localhost:3000/api/analysis/sessions/66/suggestions?difficulty=easy" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+**Get expert-level questions:**
+```bash
+curl "http://localhost:3000/api/analysis/sessions/66/suggestions?difficulty=expert" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
 
 ## 4. Reports
 
