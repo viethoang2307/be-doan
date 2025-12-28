@@ -1,5 +1,5 @@
 """
-Regression metrics: MAE, MSE, RMSE, RMSLE, MAPE, SMAPE, R^2, RMSPE, MASE, Quantile loss.
+Regression metrics: MAE, RMSLE, MAPE, SMAPE, R^2, RMSPE, MASE, Quantile loss.
 All metrics are unclamped and numerically safe; shapes validated.
 """
 
@@ -23,16 +23,6 @@ def mae(y: np.ndarray, yhat: np.ndarray) -> float:
     y, yhat = _to_1d(y), _to_1d(yhat)
     _check_same_length(y, yhat)
     return float(np.mean(np.abs(y - yhat)))
-
-
-def mse(y: np.ndarray, yhat: np.ndarray) -> float:
-    y, yhat = _to_1d(y), _to_1d(yhat)
-    _check_same_length(y, yhat)
-    return float(np.mean((y - yhat) ** 2))
-
-
-def rmse(y: np.ndarray, yhat: np.ndarray) -> float:
-    return float(np.sqrt(mse(y, yhat)))
 
 
 def rmsle(y: np.ndarray, yhat: np.ndarray) -> float:

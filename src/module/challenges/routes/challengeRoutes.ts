@@ -54,7 +54,7 @@ const participantController = new ChallengeParticipantController()
  *                 example: "A competition to predict house prices"
  *               problemType:
  *                 type: string
- *                 enum: [classification_binary, classification_multiclass, classification_multilabel, regression, ranking, object_detection, segmentation, nlp_text_classification, nlp_translation, nlp_summarization, time_series_forecasting]
+ *                 enum: [classification_binary, regression]
  *                 example: "regression"
  *               bannerImage:
  *                 type: string
