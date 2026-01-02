@@ -31,8 +31,8 @@ export class ReviewService {
     // Check if user has a PAID order for this dataset
     const paidOrder = await orderRepository.findOne({
       where: {
-        buyer_id: user.id,
-        dataset_id: request.datasetId,
+        buyer: { id: user.id },
+        dataset: { id: request.datasetId },
         status: 'PAID'
       }
     })
@@ -108,11 +108,7 @@ export class ReviewService {
 
     const total = await queryBuilder.getCount()
 
-    const reviews = await queryBuilder
-      .orderBy('review.created_at', 'DESC')
-      .skip(skip)
-      .take(limit)
-      .getMany()
+    const reviews = await queryBuilder.orderBy('review.created_at', 'DESC').skip(skip).take(limit).getMany()
 
     return { reviews, total }
   }
@@ -121,11 +117,7 @@ export class ReviewService {
    * Update review
    * Only the review owner can update their review
    */
-  public async updateReview(
-    reviewId: number,
-    userId: number,
-    updateData: IUpdateReviewRequest
-  ): Promise<ReviewEntity> {
+  public async updateReview(reviewId: number, userId: number, updateData: IUpdateReviewRequest): Promise<ReviewEntity> {
     const review = await reviewRepository.findOne({
       where: { id: reviewId }
     })
@@ -212,4 +204,3 @@ export class ReviewService {
     await datasetRepository.update(datasetId, { avg_rating: avgRating })
   }
 }
-

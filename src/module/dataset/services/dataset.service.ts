@@ -555,8 +555,8 @@ export class DatasetService {
   private async checkUserPurchase(userId: number, datasetId: number): Promise<boolean> {
     const paidOrder = await orderRepository.findOne({
       where: {
-        buyer_id: userId,
-        dataset_id: datasetId,
+        buyer: { id: userId },
+        dataset: { id: datasetId },
         status: 'PAID'
       }
     })
