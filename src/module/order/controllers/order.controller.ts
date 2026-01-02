@@ -6,7 +6,6 @@ import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
 import { IDateRangeFilter, IOrderFilter } from '../interfaces/order.interface'
 import { OrderService } from '../services/order.service'
-import { PaymentProcessorService } from '../services/payment-processor.service'
 
 @injectable()
 export class OrderController {
@@ -14,11 +13,12 @@ export class OrderController {
     @inject(OrderService)
     private readonly orderService: OrderService,
     @inject(PayOSWebhookVerifierService)
-    private readonly webhookVerifier: PayOSWebhookVerifierService,
-    @inject(PaymentProcessorService)
-    private readonly paymentProcessor: PaymentProcessorService
+    private readonly webhookVerifier: PayOSWebhookVerifierService
   ) {}
 
+  /**
+   * Create order + PaymentTransaction + PayOS payment link
+   */
   public createOrder = async (req: Request, res: Response) => {
     try {
       const { datasetId } = req.body
@@ -37,25 +37,20 @@ export class OrderController {
         throw new Error('datasetId must be a valid number')
       }
 
-      const order = await this.orderService.createOrder({
+      const result = await this.orderService.createOrder({
         datasetId: parsedDatasetId,
         user
       })
 
-      // Return order with PayOS payment information
-      const responseData = {
-        orderId: order.id,
-        orderCode: order.order_code,
-        amount: order.amount,
-        paymentLink: order.payment_link,
-        qrContent: order.qr_content,
-        status: order.status,
-        datasetId: order.dataset_id,
-        createdAt: order.created_at
-      }
-
       buildResponse(res, {
-        data: responseData,
+        data: {
+          orderId: result.order.id,
+          orderCode: result.paymentTransaction.order_code,
+          status: result.order.status,
+          paymentLink: result.paymentLink,
+          qrContent: result.qrContent,
+          expiredAt: result.paymentTransaction.expired_at
+        },
         message: 'Order created successfully. Please complete payment using the provided link.'
       })
     } catch (error) {
@@ -64,6 +59,97 @@ export class OrderController {
     }
   }
 
+  /**
+   * Check payment status
+   */
+  public checkPaymentStatus = async (req: Request, res: Response) => {
+    try {
+      const orderId = Number.parseInt(req.params.id, 10)
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      if (Number.isNaN(orderId)) {
+        throw new Error('Invalid order ID')
+      }
+
+      const result = await this.orderService.checkPaymentStatus(orderId, user.id)
+
+      buildResponse(res, {
+        data: result,
+        message: result.isPaid ? 'Payment confirmed successfully' : 'Payment is still pending'
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to check payment status'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Handle PayOS webhook
+   */
+  public handlePaymentWebhook = async (req: Request, res: Response) => {
+    try {
+      console.log('[Webhook] Received PayOS webhook:', req.body)
+
+      // Verify webhook signature
+      const signature = (req.headers['x-payos-signature'] as string) || req.body.signature
+      const verifyResult = this.webhookVerifier.verifyWebhookSignature(req.body, signature)
+      if (!verifyResult.isValid) {
+        console.error('[Webhook] Invalid signature:', verifyResult.message)
+        return res.status(400).json({ success: false, message: verifyResult.message })
+      }
+
+      // Process webhook
+      const result = await this.orderService.processWebhook(req.body.data)
+
+      return res.status(200).json({
+        success: result.success,
+        message: result.message
+      })
+    } catch (error) {
+      console.error('[Webhook] Error:', error)
+      return res.status(500).json({
+        success: false,
+        message: 'Internal server error'
+      })
+    }
+  }
+
+  /**
+   * Cancel order
+   */
+  public cancelOrder = async (req: Request, res: Response) => {
+    try {
+      const orderId = Number.parseInt(req.params.id || req.body.orderId, 10)
+      const { cancellationReason } = req.body
+      const user = (req as any).user
+
+      if (!user) {
+        throw new Error('User authentication required')
+      }
+
+      if (Number.isNaN(orderId)) {
+        throw new Error('Invalid order ID')
+      }
+
+      const result = await this.orderService.cancelOrder(orderId, user.id, cancellationReason)
+
+      buildResponse(res, {
+        data: result,
+        message: result.message
+      })
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to cancel order'
+      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
+    }
+  }
+
+  /**
+   * Get order by ID
+   */
   public getOrderById = async (req: Request, res: Response) => {
     try {
       const id = Number.parseInt(req.params.id, 10)
@@ -84,61 +170,48 @@ export class OrderController {
         return
       }
 
-      // Include PayOS payment information in response
-      const responseData = {
-        id: order.id,
-        orderCode: order.order_code,
-        paymentLink: order.payment_link,
-        amount: order.amount,
-        status: order.status,
-        paymentMethod: order.payment_method,
-        transferNote: order.transfer_note,
-        qrContent: order.qr_content,
-        paymentTime: order.payment_time,
-        createdAt: order.created_at,
-        buyer: order.buyer,
-        seller: order.seller,
-        dataset: order.dataset,
-        paymentLogs: order.payment_logs
-      }
+      // Get latest payment transaction info
+      const latestTransaction = order.payment_transactions?.[0]
 
-      buildResponse(res, { data: responseData, message: 'Order details retrieved successfully' })
+      buildResponse(res, {
+        data: {
+          ...order,
+          paymentLink: latestTransaction?.payment_link,
+          qrContent: latestTransaction?.qr_content,
+          orderCode: latestTransaction?.order_code
+        },
+        message: 'Order details retrieved successfully'
+      })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve order details'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
+  /**
+   * Get orders list
+   */
   public getOrders = async (req: Request, res: Response) => {
     try {
-      const page = this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE)
-      const limit = this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
+      const page = this.parsePositiveInteger(req.query.page as string, FILTER.FILTER.PAGE)
+      const limit = this.parsePositiveInteger(req.query.limit as string, FILTER.FILTER.LIMIT)
       const user = (req as any).user
 
-      const filter: IOrderFilter = {
-        page,
-        limit
-      }
+      const filter: IOrderFilter = { page, limit }
 
       if (req.query.buyerId) {
         const buyerId = Number.parseInt(req.query.buyerId as string, 10)
-        if (!Number.isNaN(buyerId)) {
-          filter.buyerId = buyerId
-        }
+        if (!Number.isNaN(buyerId)) filter.buyerId = buyerId
       }
 
       if (req.query.sellerId) {
         const sellerId = Number.parseInt(req.query.sellerId as string, 10)
-        if (!Number.isNaN(sellerId)) {
-          filter.sellerId = sellerId
-        }
+        if (!Number.isNaN(sellerId)) filter.sellerId = sellerId
       }
 
       if (req.query.datasetId) {
         const datasetId = Number.parseInt(req.query.datasetId as string, 10)
-        if (!Number.isNaN(datasetId)) {
-          filter.datasetId = datasetId
-        }
+        if (!Number.isNaN(datasetId)) filter.datasetId = datasetId
       }
 
       if (req.query.status) {
@@ -149,7 +222,7 @@ export class OrderController {
 
       buildResponse(res, {
         data: orders,
-        message: 'Lay danh sach order thanh cong',
+        message: 'Orders retrieved successfully',
         meta: createMetadata({
           totalItems: total,
           itemCount: orders.length,
@@ -158,164 +231,59 @@ export class OrderController {
         })
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Khong the lay danh sach order'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get orders'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
+  /**
+   * Update order
+   */
   public updateOrder = async (req: Request, res: Response) => {
     try {
       const { orderId, status } = req.body
       const user = (req as any).user
 
-      if (!user) {
-        throw new Error('User authentication required')
-      }
-
-      if (!orderId) {
-        throw new Error('orderId is required')
-      }
-
-      if (!status) {
-        throw new Error('status is required')
-      }
+      if (!user) throw new Error('User authentication required')
+      if (!orderId) throw new Error('orderId is required')
+      if (!status) throw new Error('status is required')
 
       const parsedOrderId = Number.parseInt(orderId, 10)
-      if (Number.isNaN(parsedOrderId)) {
-        throw new Error('orderId must be a valid number')
-      }
+      if (Number.isNaN(parsedOrderId)) throw new Error('orderId must be a valid number')
 
       const order = await this.orderService.updateOrder(parsedOrderId, user.id, { status })
-      buildResponse(res, { data: order, message: 'Cap nhat order thanh cong' })
+      buildResponse(res, { data: order, message: 'Order updated successfully' })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Khong the cap nhat order'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to update order'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
-  /**
-   * Check payment status and update order
-   * Frontend calls this after user completes payment
-   */
-  public checkPaymentStatus = async (req: Request, res: Response) => {
-    try {
-      const orderId = Number.parseInt(req.params.id, 10)
-      const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
-
-      if (Number.isNaN(orderId)) {
-        throw new Error('Invalid order ID')
-      }
-
-      // Check payment status from PayOS and update order
-      const result = await this.orderService.checkAndUpdatePaymentStatus(orderId, user.id)
-
-      buildResponse(res, {
-        data: result,
-        message: result.isPaid ? 'Payment confirmed successfully' : 'Payment is still pending'
-      })
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to check payment status'
-      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
-
-  /**
-   * Handle PayOS webhook for payment notifications (optional)
-   * PayOS will call this endpoint when payment status changes
-   */
-  public handlePaymentWebhook = async (req: Request, res: Response) => {
-    try {
-      console.log('[Webhook] Received PayOS webhook:', req.body)
-
-      // Simple webhook handler - just acknowledge receipt
-      // The actual payment verification happens via checkPaymentStatus API
-      return res.status(200).json({
-        success: true,
-        message: 'Webhook received'
-      })
-    } catch (error) {
-      console.error('[Webhook] Error:', error)
-      return res.status(500).json({
-        success: false,
-        message: 'Internal server error'
-      })
-    }
-  }
-
-  /**
-   * Cancel order and PayOS payment link
-   */
-  public cancelOrder = async (req: Request, res: Response) => {
-    try {
-      const { orderId, cancellationReason } = req.body
-      const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
-
-      if (!orderId) {
-        throw new Error('orderId is required')
-      }
-
-      const parsedOrderId = Number.parseInt(orderId, 10)
-      if (Number.isNaN(parsedOrderId)) {
-        throw new Error('orderId must be a valid number')
-      }
-
-      const result = await this.orderService.cancelOrder(parsedOrderId, user.id, cancellationReason)
-
-      buildResponse(res, {
-        data: result,
-        message: 'Order cancelled successfully'
-      })
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to cancel order'
-      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
-
-  private parsePositiveInteger(value: string | undefined, fieldName: string, defaultValue: number): number {
-    if (!value) {
-      return defaultValue
-    }
-
+  private parsePositiveInteger(value: string | undefined, defaultValue: number): number {
+    if (!value) return defaultValue
     const parsed = Number.parseInt(value, 10)
-    if (Number.isNaN(parsed) || parsed < 1) {
-      return defaultValue
-    }
-
-    return parsed
+    return Number.isNaN(parsed) || parsed < 1 ? defaultValue : parsed
   }
 
-  /**
-   * Get seller orders by date range
-   * Default to today if no date range provided
-   */
+  // ============ Statistics Endpoints ============
+
   public getOrdersByRange = async (req: Request, res: Response) => {
     try {
       const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
+      if (!user) throw new Error('User authentication required')
 
       const filter: IDateRangeFilter = {
         startDate: req.query.startDate as string,
         endDate: req.query.endDate as string,
-        page: this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE),
-        limit: this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
+        page: this.parsePositiveInteger(req.query.page as string, FILTER.FILTER.PAGE),
+        limit: this.parsePositiveInteger(req.query.limit as string, FILTER.FILTER.LIMIT)
       }
 
       const { orders, total } = await this.orderService.getOrdersByRange(user.id, filter)
 
       buildResponse(res, {
         data: orders,
-        message: 'Lấy danh sách đơn hàng thành công',
+        message: 'Orders retrieved successfully',
         meta: createMetadata({
           totalItems: total,
           itemCount: orders.length,
@@ -324,21 +292,15 @@ export class OrderController {
         })
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy danh sách đơn hàng'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get orders'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
-  /**
-   * Get total revenue for seller within date range
-   */
   public getTotalRevenue = async (req: Request, res: Response) => {
     try {
       const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
+      if (!user) throw new Error('User authentication required')
 
       const filter: IDateRangeFilter = {
         startDate: req.query.startDate as string,
@@ -349,24 +311,18 @@ export class OrderController {
 
       buildResponse(res, {
         data: { totalRevenue },
-        message: 'Lấy tổng doanh thu thành công'
+        message: 'Total revenue retrieved successfully'
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy tổng doanh thu'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get total revenue'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
-  /**
-   * Get total orders count for seller within date range
-   */
   public getTotalOrders = async (req: Request, res: Response) => {
     try {
       const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
+      if (!user) throw new Error('User authentication required')
 
       const filter: IDateRangeFilter = {
         startDate: req.query.startDate as string,
@@ -377,24 +333,18 @@ export class OrderController {
 
       buildResponse(res, {
         data: { totalOrders, successfulOrders },
-        message: 'Lấy tổng số đơn hàng thành công'
+        message: 'Total orders retrieved successfully'
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy tổng số đơn hàng'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get total orders'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
-  /**
-   * Get successful orders count for buyer
-   */
   public getBuyerSuccessfulOrdersCount = async (req: Request, res: Response) => {
     try {
       const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
+      if (!user) throw new Error('User authentication required')
 
       const filter: IDateRangeFilter = {
         startDate: req.query.startDate as string,
@@ -405,24 +355,18 @@ export class OrderController {
 
       buildResponse(res, {
         data: { successfulOrdersCount },
-        message: 'Lấy số lượng đơn hàng thành công'
+        message: 'Successful orders count retrieved successfully'
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy số lượng đơn hàng'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get orders count'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
-  /**
-   * Get total spending for buyer within date range
-   */
   public getTotalSpending = async (req: Request, res: Response) => {
     try {
       const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
+      if (!user) throw new Error('User authentication required')
 
       const filter: IDateRangeFilter = {
         startDate: req.query.startDate as string,
@@ -433,24 +377,18 @@ export class OrderController {
 
       buildResponse(res, {
         data: { totalSpending },
-        message: 'Lấy tổng chi tiêu thành công'
+        message: 'Total spending retrieved successfully'
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy tổng chi tiêu'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get total spending'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
 
-  /**
-   * Get unique customer count for seller within date range
-   */
   public getUniqueCustomerCount = async (req: Request, res: Response) => {
     try {
       const user = (req as any).user
-
-      if (!user) {
-        throw new Error('User authentication required')
-      }
+      if (!user) throw new Error('User authentication required')
 
       const filter: IDateRangeFilter = {
         startDate: req.query.startDate as string,
@@ -461,10 +399,10 @@ export class OrderController {
 
       buildResponse(res, {
         data: { uniqueCustomers },
-        message: 'Lấy số lượng khách hàng thành công'
+        message: 'Unique customers count retrieved successfully'
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Không thể lấy số lượng khách hàng'
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get unique customers'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }

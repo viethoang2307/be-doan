@@ -19,9 +19,6 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 120, nullable: true })
   displayName?: string | null
 
-  @Column({ nullable: true })
-  passwordHash: string
-
   @Column({ type: 'varchar', length: 255, nullable: true })
   avatar?: string | null
 
