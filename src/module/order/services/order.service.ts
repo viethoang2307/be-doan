@@ -31,14 +31,14 @@ export class OrderService {
   public async getDatasetById(datasetId: number): Promise<DatasetEntity | null> {
     return await datasetRepository
       .createQueryBuilder('dataset')
-      .leftJoin('dataset.user', 'user')
+      .leftJoinAndSelect('dataset.user', 'user')
       .where('dataset.id = :datasetId', { datasetId })
       .getOne()
   }
   public async getOrder(dataset: DatasetEntity, buyer: UserEntity): Promise<OrderEntity | null> {
     return await orderRepository
       .createQueryBuilder('order')
-      .leftJoin('order.dataset', 'dataset')
+      .leftJoinAndSelect('order.dataset', 'dataset')
       .leftJoin('order.buyer', 'user')
       .where('dataset.id = :datasetId', { datasetId: dataset.id })
       .andWhere('order.buyer = :buyerId', { buyerId: buyer.id })
