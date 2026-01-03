@@ -47,8 +47,8 @@ export class OrderController {
           orderId: result.order.id,
           orderCode: result.paymentTransaction.order_code,
           status: result.order.status,
-          paymentLink: result.paymentLink,
-          qrContent: result.qrContent,
+          paymentLink: result.paymentTransaction.payment_link,
+          qrContent: result.paymentTransaction.qr_content,
           expiredAt: result.paymentTransaction.expired_at
         },
         message: 'Order created successfully. Please complete payment using the provided link.'
