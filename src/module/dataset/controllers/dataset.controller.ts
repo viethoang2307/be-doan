@@ -340,7 +340,7 @@ export class DatasetController {
         throw new Error('User authentication required')
       }
 
-      const downloadUrl = await this.datasetService.generateTestDownloadUrl(id)
+      const downloadUrl = await this.datasetService.generateTestDownloadUrl(id, user.id)
 
       buildResponse(res, {
         data: { downloadUrl },
