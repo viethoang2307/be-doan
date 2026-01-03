@@ -6,6 +6,7 @@ import { UserService } from '@/module/auth/services/user.service'
 import { OrderService } from '@/module/order/services/order.service'
 import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
+import { datasetDownloadHistoryRepository } from '@/repository/datasetRepo/datasetDownloadHistory'
 import { followerRepository } from '@/repository/followerRepo/follower.repository'
 import { tagRepository } from '@/repository/tagRepo/tag.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
@@ -582,7 +583,10 @@ export class DatasetService {
     }
 
     const filename = datasetFile.originalName || datasetFile.filename || 'dataset-file'
-
+    await datasetDownloadHistoryRepository.save({
+      user: user,
+      dataset: dataset
+    })
     // Generate signed URL with 24 hour expiration
     const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(datasetFile.uri, filename, 1440)
 
@@ -595,14 +599,14 @@ export class DatasetService {
    * @param datasetId - The dataset ID
    * @returns Signed URL for downloading the test file (valid for 24 hours)
    */
-  public async generateTestDownloadUrl(datasetId: number): Promise<string> {
+  public async generateTestDownloadUrl(datasetId: number, userId: number): Promise<string> {
     const dataset = await datasetRepository
       .createQueryBuilder('dataset')
       .leftJoinAndSelect('dataset.storageObjects', 'storageObjects')
       .leftJoinAndSelect('dataset.user', 'user')
       .where('dataset.id = :datasetId', { datasetId })
       .getOne()
-
+    const user = await this.userService.getUserOrThrow({ id: userId })
     if (!dataset) {
       throw new Error('Dataset not found')
     }
@@ -614,6 +618,10 @@ export class DatasetService {
     }
 
     const filename = testDatasetFile.originalName || testDatasetFile.filename || 'test-dataset-file'
+    await datasetDownloadHistoryRepository.save({
+      user: user,
+      dataset: dataset
+    })
 
     const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(testDatasetFile.uri, filename, 1440)
 
