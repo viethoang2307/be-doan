@@ -243,13 +243,32 @@ export class DatasetService {
 
     const [datasets, total] = await datasetRepository.findAndCount({
       where: { deletedAt: IsNull(), visibility: 'public' },
-      relations: ['user', 'tags', 'storageObjects', 'reviews'],
+      relations: ['user', 'tags', 'storageObjects'],
       order: { createdAt: 'DESC' },
       take: limit,
       skip
     })
 
-    return { datasets, total }
+    // Add review count and average rating for each dataset
+    const datasetsWithCounts = await Promise.all(
+      datasets.map(async (dataset) => {
+        const reviewStats = await datasetRepository
+          .createQueryBuilder('dataset')
+          .select('COUNT(reviews.id)', 'reviewCount')
+          .addSelect('COALESCE(AVG(reviews.rating), 0)', 'avgRating')
+          .leftJoin('reviews', 'reviews', 'reviews.dataset_id = dataset.id')
+          .where('dataset.id = :id', { id: dataset.id })
+          .getRawOne()
+
+        // Add computed properties
+        ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
+        ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
+        
+        return dataset
+      })
+    )
+
+    return { datasets: datasetsWithCounts, total }
   }
 
   public async getDatasetById(id: number, currentUserId?: number): Promise<DatasetEntity | null> {
@@ -525,8 +544,40 @@ export class DatasetService {
     const total = await queryBuilder.getCount()
 
     // Apply pagination and ordering
-    const datasets = await queryBuilder.orderBy('dataset.createdAt', 'DESC').skip(skip).take(limit).getMany()
-    return { datasets, total }
+    const datasets = await queryBuilder
+      .addSelect(
+        `(SELECT COUNT(*) FROM reviews r WHERE r.dataset_id = dataset.id)`,
+        'dataset_reviewCount'
+      )
+      .addSelect(
+        `(SELECT COALESCE(AVG(r2.rating), 0) FROM reviews r2 WHERE r2.dataset_id = dataset.id)`,
+        'dataset_avgRating'
+      )
+      .orderBy('dataset.createdAt', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getMany()
+
+    // Map the calculated values to the entities
+    const datasetsWithCounts = await Promise.all(
+      datasets.map(async (dataset) => {
+        const reviewStats = await datasetRepository
+          .createQueryBuilder('dataset')
+          .select('COUNT(reviews.id)', 'reviewCount')
+          .addSelect('COALESCE(AVG(reviews.rating), 0)', 'avgRating')
+          .leftJoin('reviews', 'reviews', 'reviews.dataset_id = dataset.id')
+          .where('dataset.id = :id', { id: dataset.id })
+          .getRawOne()
+
+        // Add computed properties
+        ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
+        ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
+        
+        return dataset
+      })
+    )
+
+    return { datasets: datasetsWithCounts, total }
   }
 
   /**
