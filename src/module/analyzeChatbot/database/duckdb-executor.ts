@@ -1,4 +1,4 @@
-import duckdb from "duckdb"
+import duckdb from 'duckdb'
 
 export interface QueryResult {
   rows: Array<Record<string, unknown>>
@@ -14,9 +14,9 @@ export class DuckDBExecutor {
   private parquetCache: Map<string, string> = new Map()
   private isInitialized = false
 
-  constructor(dbPath = ":memory:") {
+  constructor(dbPath = ':memory:') {
     this.db = new duckdb.Database(dbPath)
-    console.log("[duckdb] Database created")
+    console.log('[duckdb] Database created')
   }
 
   /**
@@ -24,13 +24,13 @@ export class DuckDBExecutor {
    */
   async initialize(): Promise<void> {
     if (this.isInitialized) return
-    
+
     try {
       await this.getConnection()
       this.isInitialized = true
-      console.log("[duckdb] Executor initialized")
+      console.log('[duckdb] Executor initialized')
     } catch (err) {
-      console.error("[duckdb] Initialization failed:", err)
+      console.error('[duckdb] Initialization failed:', err)
       throw err
     }
   }
@@ -45,21 +45,39 @@ export class DuckDBExecutor {
         // Test connection with simple query
         await this.testConnection(this.connection)
         return this.connection
-      } catch {
+      } catch (err) {
         // Connection is dead, reset and reconnect
-        console.log('[duckdb] Connection lost, reconnecting...')
+        console.log('[duckdb] Connection lost, reconnecting...', err)
+        try {
+          // Try to close the old connection gracefully
+          ;(this.connection as any).close(() => {})
+        } catch {
+          // Ignore close errors
+        }
         this.connection = null
       }
     }
 
     return new Promise((resolve, reject) => {
       try {
+        // Verify database is still valid before connecting
+        if (!this.db) {
+          reject(new Error('Database instance is null'))
+          return
+        }
+
         const conn = this.db.connect()
+        if (!conn) {
+          reject(new Error('Failed to create connection'))
+          return
+        }
+
         this.connection = conn
         console.log('[duckdb] Connection established')
         resolve(conn)
       } catch (err) {
         console.error('[duckdb] Connection failed:', err)
+        this.connection = null
         reject(err)
       }
     })
@@ -100,31 +118,61 @@ export class DuckDBExecutor {
       const conn = await this.getConnection()
 
       return new Promise((resolve, reject) => {
-        ;(conn as any).exec(sql, (err: any) => {
-          if (err) {
-            console.error('[duckdb] Exec failed:', err)
+        const timeout = setTimeout(() => {
+          reject(new Error('Exec timeout after 30 seconds'))
+        }, 30000)
 
-            const isConnectionError =
-              err.message?.includes('Connection') || err.code === 'DUCKDB_NODEJS_ERROR'
+        try {
+          ;(conn as any).exec(sql, (err: any) => {
+            clearTimeout(timeout)
 
-            if (isConnectionError && retryCount < MAX_RETRIES) {
-              console.log(`[duckdb] Retrying exec (attempt ${retryCount + 1})...`)
-              this.connection = null
-              this.exec(sql, retryCount + 1)
-                .then(resolve)
-                .catch(reject)
+            if (err) {
+              console.error('[duckdb] Exec failed:', err)
+
+              // Only retry on specific connection errors, not on SQL errors
+              const isConnectionError =
+                err.message?.includes('Connection') ||
+                err.message?.includes('unique_ptr that is NULL') ||
+                err.code === 'DUCKDB_NODEJS_ERROR'
+
+              // Don't retry on SQL syntax errors or constraint violations
+              const isSqlError =
+                err.message?.includes('Syntax error') ||
+                err.message?.includes('Constraint') ||
+                err.message?.includes('already exists')
+
+              if (isConnectionError && !isSqlError && retryCount < MAX_RETRIES) {
+                console.log(`[duckdb] Retrying exec (attempt ${retryCount + 1})...`)
+                // Force close old connection
+                try {
+                  ;(this.connection as any).close(() => {})
+                } catch {}
+                this.connection = null
+
+                // Add delay before retry
+                setTimeout(() => {
+                  this.exec(sql, retryCount + 1)
+                    .then(resolve)
+                    .catch(reject)
+                }, 500)
+              } else {
+                reject(err)
+              }
             } else {
-              reject(err)
+              resolve()
             }
-          } else {
-            resolve()
-          }
-        })
+          })
+        } catch (err) {
+          clearTimeout(timeout)
+          reject(err)
+        }
       })
     } catch (err) {
       if (retryCount < MAX_RETRIES) {
         console.log(`[duckdb] Connection failed, retrying exec (attempt ${retryCount + 1})...`)
         this.connection = null
+        // Add delay before retry
+        await new Promise((resolve) => setTimeout(resolve, 500))
         return this.exec(sql, retryCount + 1)
       }
       throw err
@@ -141,33 +189,62 @@ export class DuckDBExecutor {
       const conn = await this.getConnection()
 
       return new Promise((resolve, reject) => {
-        ;(conn as any).all(sql, ...params, (err: any, rows: any) => {
-          if (err) {
-            console.error('[duckdb] Query failed:', err)
+        const timeout = setTimeout(() => {
+          reject(new Error('Query timeout after 30 seconds'))
+        }, 30000)
 
-            // Check if it's a connection error and we can retry
-            const isConnectionError =
-              err.message?.includes('Connection') || err.code === 'DUCKDB_NODEJS_ERROR'
+        try {
+          ;(conn as any).all(sql, ...params, (err: any, rows: any) => {
+            clearTimeout(timeout)
 
-            if (isConnectionError && retryCount < MAX_RETRIES) {
-              console.log(`[duckdb] Retrying query (attempt ${retryCount + 1})...`)
-              this.connection = null // Force reconnect
-              this.all(sql, params, retryCount + 1)
-                .then(resolve)
-                .catch(reject)
+            if (err) {
+              console.error('[duckdb] Query failed:', err)
+
+              // Check if it's a connection error and we can retry
+              const isConnectionError =
+                err.message?.includes('Connection') ||
+                err.message?.includes('unique_ptr that is NULL') ||
+                err.code === 'DUCKDB_NODEJS_ERROR'
+
+              // Don't retry on SQL syntax errors
+              const isSqlError =
+                err.message?.includes('Syntax error') ||
+                err.message?.includes('Constraint') ||
+                err.message?.includes('does not exist')
+
+              if (isConnectionError && !isSqlError && retryCount < MAX_RETRIES) {
+                console.log(`[duckdb] Retrying query (attempt ${retryCount + 1})...`)
+                // Force close old connection
+                try {
+                  ;(this.connection as any).close(() => {})
+                } catch {}
+                this.connection = null
+
+                // Add delay before retry
+                setTimeout(() => {
+                  this.all(sql, params, retryCount + 1)
+                    .then(resolve)
+                    .catch(reject)
+                }, 500)
+              } else {
+                reject(err)
+              }
             } else {
-              reject(err)
+              resolve(rows || [])
             }
-          } else {
-            resolve(rows || [])
-          }
-        })
+          })
+        } catch (err) {
+          clearTimeout(timeout)
+          reject(err)
+        }
       })
     } catch (err) {
       // Connection error during getConnection
       if (retryCount < MAX_RETRIES) {
         console.log(`[duckdb] Connection failed, retrying (attempt ${retryCount + 1})...`)
         this.connection = null
+        // Add delay before retry
+        await new Promise((resolve) => setTimeout(resolve, 500))
         return this.all(sql, params, retryCount + 1)
       }
       throw err
@@ -183,7 +260,7 @@ export class DuckDBExecutor {
     try {
       const query = `CREATE VIEW ${alias} AS SELECT * FROM read_parquet('${signedUrl}')`
       await this.exec(query)
-      
+
       this.parquetCache.set(alias, signedUrl)
       console.log(`[duckdb] Loaded ${alias} successfully`)
     } catch (err) {
@@ -206,10 +283,10 @@ export class DuckDBExecutor {
     const startTime = Date.now()
 
     try {
-      console.log("[duckdb] Executing query:", sql)
+      console.log('[duckdb] Executing query:', sql)
 
       // Ensure query has LIMIT clause
-      if (!sql.toUpperCase().includes("LIMIT")) {
+      if (!sql.toUpperCase().includes('LIMIT')) {
         sql += ` LIMIT ${maxRows}`
       }
 
@@ -223,20 +300,20 @@ export class DuckDBExecutor {
         rows: rows || [],
         rowCount: rows?.length || 0,
         columns,
-        executionTime,
+        executionTime
       }
     } catch (err) {
       const executionTime = Date.now() - startTime
-      const errorMsg = err instanceof Error ? err.message : "Unknown error"
+      const errorMsg = err instanceof Error ? err.message : 'Unknown error'
 
-      console.error("[duckdb] Query execution failed:", errorMsg)
+      console.error('[duckdb] Query execution failed:', errorMsg)
 
       return {
         rows: [],
         rowCount: 0,
         columns: [],
         executionTime,
-        error: errorMsg,
+        error: errorMsg
       }
     }
   }
@@ -247,20 +324,20 @@ export class DuckDBExecutor {
   close(): void {
     try {
       if (this.connection) {
-        (this.connection as any).close((err: any) => {
-          if (err) console.error("[duckdb] Connection close error:", err)
+        ;(this.connection as any).close((err: any) => {
+          if (err) console.error('[duckdb] Connection close error:', err)
         })
         this.connection = null
       }
-      
+
       this.db.close((err: any) => {
-        if (err) console.error("[duckdb] Database close error:", err)
-        else console.log("[duckdb] Database closed")
+        if (err) console.error('[duckdb] Database close error:', err)
+        else console.log('[duckdb] Database closed')
       })
-      
+
       this.isInitialized = false
     } catch (err) {
-      console.error("[duckdb] Close error:", err)
+      console.error('[duckdb] Close error:', err)
     }
   }
 }
