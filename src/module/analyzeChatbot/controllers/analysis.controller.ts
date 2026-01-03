@@ -224,7 +224,22 @@ export class AnalysisController {
         queryResultCount: response.data ? response.data.length : 0,
         executionTimeMs: response.executionTime,
         chartType: response.chart?.type,
-        chartData: response.chart
+        chartData: response.chart,
+
+        // Strategic analysis metadata
+        isStrategicAnalysis: response.metadata?.isStrategicAnalysis || false,
+        queryCount: response.metadata?.queryCount,
+        chartsGenerated: response.metadata?.chartsGenerated,
+        totalQueriesWithData: response.metadata?.totalQueriesWithData,
+        confidence: response.metadata?.confidence,
+        recommendations: response.metadata?.recommendations,
+
+        // Multiple charts support for strategic questions (no limit)
+        charts: response.metadata?.charts || [],
+        chartsCount: response.metadata?.charts?.length || 0,
+
+        // Additional metadata for extensibility
+        metadata: response.metadata
       }
 
       buildResponse(res, {
@@ -295,7 +310,22 @@ export class AnalysisController {
         queryResultCount: response.data ? response.data.length : 0,
         executionTimeMs: response.executionTime,
         chartType: response.chart?.type,
-        chartData: response.chart
+        chartData: response.chart,
+
+        // Strategic analysis metadata
+        isStrategicAnalysis: response.metadata?.isStrategicAnalysis || false,
+        queryCount: response.metadata?.queryCount,
+        chartsGenerated: response.metadata?.chartsGenerated,
+        totalQueriesWithData: response.metadata?.totalQueriesWithData,
+        confidence: response.metadata?.confidence,
+        recommendations: response.metadata?.recommendations,
+
+        // Multiple charts support for strategic questions (no limit)
+        charts: response.metadata?.charts || [],
+        chartsCount: response.metadata?.charts?.length || 0,
+
+        // Additional metadata for extensibility
+        metadata: response.metadata
       }
 
       buildResponse(res, {

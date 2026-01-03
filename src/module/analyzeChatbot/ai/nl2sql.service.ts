@@ -1,7 +1,6 @@
 import Groq from "groq-sdk"
 import { LRUCache } from "lru-cache"
 
-// Database schema types (previously from db-schema-reader)
 export interface Column {
   name: string
   type: string
@@ -32,7 +31,7 @@ interface NL2SQLResponse {
   explanation?: string
   error?: string
   clarificationQuestion?: string
-  confidence?: number
+  confidence?: number   
 }
 
 const sqlCache = new LRUCache<string, NL2SQLResponse>({

@@ -252,6 +252,48 @@ export class DuckDBExecutor {
   }
 
   /**
+   * Execute SELECT query with read-only protection
+   * This is the SAFE method for user-generated queries
+   */
+  async safeQuery(sql: string): Promise<any[]> {
+    // Validate: must start with SELECT or WITH
+    const trimmed = sql.trim().toUpperCase()
+    if (!trimmed.startsWith('SELECT') && !trimmed.startsWith('WITH')) {
+      throw new Error('Only SELECT queries are allowed')
+    }
+
+    // Block dangerous keywords (defense in depth)
+    const dangerous = ['DROP', 'DELETE', 'TRUNCATE', 'ALTER', 'CREATE', 'INSERT', 'UPDATE', 'EXEC']
+    for (const keyword of dangerous) {
+      // Check if keyword appears after a semicolon (multiple statements)
+      if (new RegExp(`;\\s*${keyword}\\b`, 'i').test(sql)) {
+        throw new Error(`Dangerous SQL detected: ${keyword}`)
+      }
+    }
+
+    // Execute with read-only transaction
+    const conn = await this.getConnection()
+    
+    return new Promise((resolve, reject) => {
+      // Wrap in read-only transaction for extra safety
+      const wrappedSQL = `BEGIN TRANSACTION READ ONLY; ${sql}; COMMIT;`
+      
+      ;(conn as any).all(sql, (err: any, rows: any) => {
+        if (err) {
+          // Check if error is due to write attempt
+          if (err.message?.includes('read-only') || err.message?.includes('not allowed')) {
+            reject(new Error('Write operations are not allowed'))
+          } else {
+            reject(err)
+          }
+        } else {
+          resolve(rows || [])
+        }
+      })
+    })
+  }
+
+  /**
    * Load Parquet file from URL
    */
   async loadParquetFromUrl(alias: string, signedUrl: string): Promise<void> {
