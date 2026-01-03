@@ -1,5 +1,8 @@
+import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { OrderEntity } from '@/models/entity/order.entity'
 import { PaymentTransactionEntity } from '@/models/entity/paymentTransaction.entity'
+import { UserEntity } from '@/models/entity/user.entity'
+import { UserService } from '@/module/auth/services/user.service'
 import { PayOSClientService } from '@/module/payos/services/payos-client.service'
 import { WalletService } from '@/module/wallet/services/wallet.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
@@ -10,6 +13,7 @@ import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
 import {
   ICreateOrderRequest,
+  ICreateOrderResponse,
   IDateRangeFilter,
   IOrderFilter,
   ISellerOrderItem,
@@ -20,29 +24,34 @@ import {
 export class OrderService {
   constructor(
     @inject(PayOSClientService) private payosClient: PayOSClientService,
-    @inject(WalletService) private walletService: WalletService
+    @inject(WalletService) private walletService: WalletService,
+    @inject(UserService) private userService: UserService
   ) {}
 
-  /**
-   * Create order + PaymentTransaction + PayOS payment link
-   * Tạo đơn hàng và phiên thanh toán ngay lập tức
-   */
-  public async createOrder(request: ICreateOrderRequest): Promise<{
-    order: OrderEntity
-    paymentTransaction: PaymentTransactionEntity
-    paymentLink: string
-    qrContent: string
-  }> {
+  public async getDatasetById(datasetId: number): Promise<DatasetEntity | null> {
+    return await datasetRepository
+      .createQueryBuilder('dataset')
+      .leftJoinAndSelect('dataset.user', 'user')
+      .where('dataset.id = :datasetId', { datasetId })
+      .getOne()
+  }
+  public async getOrder(dataset: DatasetEntity, buyer: UserEntity): Promise<OrderEntity | null> {
+    return await orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.dataset', 'dataset')
+      .leftJoin('order.buyer', 'user')
+      .where('dataset.id = :datasetId', { datasetId: dataset.id })
+      .andWhere('order.buyer = :buyerId', { buyerId: buyer.id })
+      .andWhere('order.status = :status', { status: 'PAID' })
+      .getOne()
+  }
+  public async createOrder(request: ICreateOrderRequest): Promise<ICreateOrderResponse> {
     const user = request.user
     if (!user || !user.id) {
       throw new Error('User is required to create an order')
     }
 
-    // Get dataset
-    const dataset = await datasetRepository.findOne({
-      where: { id: request.datasetId },
-      relations: ['user']
-    })
+    const dataset = await this.getDatasetById(request.datasetId)
 
     if (!dataset) {
       throw new Error('Dataset not found')
@@ -55,30 +64,22 @@ export class OrderService {
     if (dataset.visibility !== 'public') {
       throw new Error('Dataset is not available for purchase')
     }
+    if (!dataset.price || dataset.price <= 0) {
+      throw new Error('Dataset price is invalid')
+    }
 
-    // Check existing PAID order
-    const existingOrder = await orderRepository.findOne({
-      where: {
-        buyer: { id: user.id },
-        dataset: { id: request.datasetId },
-        status: 'PAID'
-      }
-    })
+    // Order ton tai
+    const buyer = await this.userService.getUserOrThrow(user.id)
+    const existingOrder = await this.getOrder(dataset, buyer)
 
     if (existingOrder) {
       throw new Error('You already have a paid order for this dataset')
     }
 
-    if (!dataset.price || dataset.price <= 0) {
-      throw new Error('Dataset price is invalid')
-    }
-
-    // Generate order code for PayOS
     const orderCode = this.generateOrderCode()
     const amount = Math.round(dataset.price)
     const description = `Mua dataset #${dataset.id}`.substring(0, 25)
 
-    // Create PayOS payment link
     let paymentLink = ''
     let qrContent = ''
 
@@ -87,10 +88,10 @@ export class OrderService {
         orderCode,
         amount,
         description,
-        buyerName: user.displayName || user.email || 'Customer',
+        buyerName: user.displayName || user.email,
         buyerEmail: user.email || undefined,
-        returnUrl: process.env.PAYOS_RETURN_URL || 'https://yourdomain.com/payment/success',
-        cancelUrl: process.env.PAYOS_CANCEL_URL || 'https://yourdomain.com/payment/cancel',
+        returnUrl: process.env.PAYOS_RETURN_URL,
+        cancelUrl: process.env.PAYOS_CANCEL_URL,
         items: [
           {
             name: dataset.name.substring(0, 50),
@@ -103,20 +104,16 @@ export class OrderService {
       paymentLink = paymentResponse.data.checkoutUrl
       qrContent = paymentResponse.data.qrCode
     } catch (error) {
-      console.error('[OrderService] PayOS payment link creation failed:', error)
       throw new Error('Failed to create payment link. Please try again later.')
     }
 
-    // Create Order with relations
     const newOrder = orderRepository.create({
-      buyer: { id: user.id },
-      seller: { id: dataset.user.id },
-      dataset: { id: request.datasetId },
+      buyer: buyer,
+      dataset: dataset,
       status: 'PENDING_PAYMENT'
     })
     const savedOrder = await orderRepository.save(newOrder)
 
-    // Create PaymentTransaction
     const expiredAt = new Date(Date.now() + 15 * 60 * 1000) // 15 minutes
     const transaction = paymentTransactionRepository.create({
       order_id: savedOrder.id,
@@ -131,17 +128,9 @@ export class OrderService {
     })
     const savedTransaction = await paymentTransactionRepository.save(transaction)
 
-    // Reload order with relations
-    const order = await orderRepository.findOne({
-      where: { id: savedOrder.id },
-      relations: ['buyer', 'seller', 'dataset', 'payment_transactions']
-    })
-
     return {
-      order: order!,
-      paymentTransaction: savedTransaction,
-      paymentLink,
-      qrContent
+      order: savedOrder,
+      paymentTransaction: savedTransaction
     }
   }
 

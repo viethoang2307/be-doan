@@ -1,3 +1,6 @@
+import { OrderEntity } from '@/models/entity/order.entity'
+import { PaymentTransactionEntity } from '@/models/entity/paymentTransaction.entity'
+
 /**
  * Create order request interface
  */
@@ -5,7 +8,10 @@ export interface ICreateOrderRequest {
   datasetId: number
   user: any // Authenticated user (buyer)
 }
-
+export interface ICreateOrderResponse {
+  order: OrderEntity
+  paymentTransaction: PaymentTransactionEntity
+}
 /**
  * Update order request interface
  */
