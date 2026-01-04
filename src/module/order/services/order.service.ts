@@ -1,8 +1,8 @@
 import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { OrderEntity } from '@/models/entity/order.entity'
-import { PaymentTransactionEntity } from '@/models/entity/paymentTransaction.entity'
 import { UserEntity } from '@/models/entity/user.entity'
 import { UserService } from '@/module/auth/services/user.service'
+import { IGetPaymentInfoResponse } from '@/module/payos/interfaces'
 import { PayOSClientService } from '@/module/payos/services/payos-client.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { orderRepository } from '@/repository/orderRepo/order.repository'
@@ -11,6 +11,7 @@ import { paymentTransactionRepository } from '@/repository/paymentTransactionRep
 import { FILTER } from '@/utils/constants/Constant'
 import { inject, injectable } from 'tsyringe'
 import {
+  ICheckPaymentResponse,
   ICreateOrderRequest,
   ICreateOrderResponse,
   IDateRangeFilter,
@@ -132,86 +133,89 @@ export class OrderService {
     }
   }
 
-  /**
-   * Check payment status from PayOS and update
-   */
-  public async checkPaymentStatus(
-    orderId: number,
-    userId: number
-  ): Promise<{
-    orderId: number
-    status: string
-    isPaid: boolean
-    paidAt?: Date
-    transactionId?: number
-  }> {
-    const order = await orderRepository.findOne({
-      where: { id: orderId },
-      relations: ['buyer', 'seller', 'dataset', 'payment_transactions']
-    })
+  // check payment
+  public async checkPaymentStatus(orderId: number, userId: number): Promise<ICheckPaymentResponse> {
+    const user = await this.userService.getUserOrThrow({ id: userId })
+    const order = await orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.buyer', 'buyer')
+      .where('order.id = :orderId', { orderId })
+      .getOne()
 
     if (!order) {
       throw new Error('Order not found')
     }
 
-    if (order.buyer.id !== userId && order.seller.id !== userId) {
+    if (order.buyer.id !== user.id) {
       throw new Error('You do not have permission to check this order')
     }
 
     if (order.status === 'PAID') {
-      // Get paid_at from latest PAID transaction
-      const paidTransaction = order.payment_transactions?.find((t) => t.status === 'PAID')
       return {
-        orderId: order.id,
-        status: order.status,
-        isPaid: true,
-        paidAt: paidTransaction?.paid_at
+        order
       }
     }
-
-    // Find latest PENDING transaction
-    const pendingTransaction = await paymentTransactionRepository.findOne({
-      where: { order_id: orderId, status: 'PENDING' },
-      order: { createdAt: 'DESC' }
-    })
-
+    const pendingTransaction = await paymentTransactionRepository
+      .createQueryBuilder('payment_transactions')
+      .leftJoinAndSelect('payment_transactions.order', 'order')
+      .where('payment_transactions.order_id = :orderId', { orderId })
+      .andWhere('payment_transactions.status = :status', { status: 'PENDING' })
+      .orderBy('payment_transactions.createdAt', 'DESC')
+      .getOne()
     if (!pendingTransaction) {
-      return {
-        orderId: order.id,
-        status: order.status,
-        isPaid: false
-      }
+      throw new Error('No pending payment transaction found for this order')
     }
-
     // Check with PayOS
     try {
-      const paymentInfo = await this.payosClient.getPaymentInfo({
+      const paymentInfo: IGetPaymentInfoResponse = await this.payosClient.getPaymentInfo({
         orderCode: pendingTransaction.order_code
       })
 
-      console.log('[OrderService] PayOS status:', paymentInfo.data.status)
-
       if (paymentInfo.data.status === 'PAID') {
-        return await this.processSuccessfulPayment(order, pendingTransaction, paymentInfo.data, 'API_CHECK')
-      }
+        const now = new Date()
 
-      if (paymentInfo.data.status === 'CANCELLED' || paymentInfo.data.status === 'EXPIRED') {
-        pendingTransaction.status = paymentInfo.data.status
+        // Update transaction
+        pendingTransaction.status = 'PAID'
+        pendingTransaction.paid_at = now
         await paymentTransactionRepository.save(pendingTransaction)
 
-        return {
-          orderId: order.id,
-          status: order.status,
-          isPaid: false,
-          transactionId: pendingTransaction.id
+        order.status = 'PAID'
+        await orderRepository.save(order)
+
+        // Create payment log
+        if (paymentInfo.data.transactions && paymentInfo.data.transactions.length > 0) {
+          const txn = paymentInfo.data.transactions[0]
+
+          const existingLog = await paymentLogRepository.findOne({
+            where: { transaction_id: txn.reference }
+          })
+
+          if (!existingLog) {
+            const paymentLog = paymentLogRepository.create({
+              order: order,
+              status: 'PAID',
+              transaction_id: txn.reference,
+              bank_code: txn.counterAccountBankId || 'UNKNOWN',
+              bank_account_number: txn.counterAccountNumber,
+              bank_account_name: txn.counterAccountName,
+              amount: txn.amount,
+              sender_amount: txn.amount,
+              description: txn.description,
+              callback_type: 'API_CHECK',
+              raw_payload: JSON.stringify(paymentInfo)
+            })
+            await paymentLogRepository.save(paymentLog)
+          }
         }
       }
-
+      if (paymentInfo.data.status === 'CANCELLED' || paymentInfo.data.status === 'EXPIRED') {
+        pendingTransaction.status = paymentInfo.data.status
+        order.status = 'CANCELLED'
+        await orderRepository.save(order)
+        await paymentTransactionRepository.save(pendingTransaction)
+      }
       return {
-        orderId: order.id,
-        status: order.status,
-        isPaid: false,
-        transactionId: pendingTransaction.id
+        order
       }
     } catch (error) {
       console.error('[OrderService] Error checking payment:', error)
@@ -219,109 +223,6 @@ export class OrderService {
     }
   }
 
-  /**
-   * Process successful payment
-   */
-  private async processSuccessfulPayment(
-    order: OrderEntity,
-    transaction: PaymentTransactionEntity,
-    paymentData: any,
-    callbackType: 'WEBHOOK' | 'API_CHECK'
-  ): Promise<{
-    orderId: number
-    status: string
-    isPaid: boolean
-    paidAt: Date
-    transactionId: number
-  }> {
-    const now = new Date()
-
-    // Update transaction
-    transaction.status = 'PAID'
-    transaction.paid_at = now
-    await paymentTransactionRepository.save(transaction)
-
-    // Update order status
-    order.status = 'PAID'
-    await orderRepository.save(order)
-
-    // Create payment log
-    if (paymentData.transactions && paymentData.transactions.length > 0) {
-      const txn = paymentData.transactions[0]
-
-      const existingLog = await paymentLogRepository.findOne({
-        where: { transaction_id: txn.reference }
-      })
-
-      if (!existingLog) {
-        const paymentLog = paymentLogRepository.create({
-          order: { id: order.id },
-          status: 'PAID',
-          transaction_id: txn.reference,
-          bank_code: txn.counterAccountBankId || 'UNKNOWN',
-          bank_account_number: txn.counterAccountNumber,
-          bank_account_name: txn.counterAccountName,
-          amount: txn.amount,
-          sender_amount: txn.amount,
-          description: txn.description,
-          callback_type: callbackType,
-          raw_payload: JSON.stringify(paymentData)
-        })
-        await paymentLogRepository.save(paymentLog)
-      }
-    }
-
-    return {
-      orderId: order.id,
-      status: 'PAID',
-      isPaid: true,
-      paidAt: now,
-      transactionId: transaction.id
-    }
-  }
-
-  /**
-   * Process webhook from PayOS
-   */
-  public async processWebhook(webhookData: any): Promise<{ success: boolean; message: string }> {
-    const orderCode = String(webhookData.orderCode)
-    const status = webhookData.code === '00' ? 'PAID' : 'FAILED'
-
-    console.log('[OrderService] Processing webhook:', { orderCode, status })
-
-    const transaction = await paymentTransactionRepository.findOne({
-      where: { order_code: orderCode }
-    })
-
-    if (!transaction) {
-      console.log('[OrderService] Transaction not found for orderCode:', orderCode)
-      return { success: false, message: 'Transaction not found' }
-    }
-
-    if (transaction.status === 'PAID') {
-      return { success: true, message: 'Already processed' }
-    }
-
-    if (status === 'PAID') {
-      const order = await orderRepository.findOne({
-        where: { id: transaction.order_id },
-        relations: ['buyer', 'seller', 'dataset']
-      })
-
-      if (order) {
-        await this.processSuccessfulPayment(order, transaction, webhookData, 'WEBHOOK')
-      }
-    } else {
-      transaction.status = 'FAILED'
-      await paymentTransactionRepository.save(transaction)
-    }
-
-    return { success: true, message: 'Webhook processed' }
-  }
-
-  /**
-   * Cancel order and payment
-   */
   public async cancelOrder(
     orderId: number,
     userId: number,

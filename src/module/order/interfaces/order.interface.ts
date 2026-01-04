@@ -12,6 +12,9 @@ export interface ICreateOrderResponse {
   order: OrderEntity
   paymentTransaction: PaymentTransactionEntity
 }
+export interface ICheckPaymentResponse {
+  order: OrderEntity
+}
 /**
  * Update order request interface
  */
