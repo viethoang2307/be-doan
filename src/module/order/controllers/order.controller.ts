@@ -79,42 +79,11 @@ export class OrderController {
 
       buildResponse(res, {
         data: result,
-        message: result.isPaid ? 'Payment confirmed successfully' : 'Payment is still pending'
+        message: result.order.status === 'PAID' ? 'Payment confirmed successfully' : 'Payment is still pending'
       })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to check payment status'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
-
-  /**
-   * Handle PayOS webhook
-   */
-  public handlePaymentWebhook = async (req: Request, res: Response) => {
-    try {
-      console.log('[Webhook] Received PayOS webhook:', req.body)
-
-      // Verify webhook signature
-      const signature = (req.headers['x-payos-signature'] as string) || req.body.signature
-      const verifyResult = this.webhookVerifier.verifyWebhookSignature(req.body, signature)
-      if (!verifyResult.isValid) {
-        console.error('[Webhook] Invalid signature:', verifyResult.message)
-        return res.status(400).json({ success: false, message: verifyResult.message })
-      }
-
-      // Process webhook
-      const result = await this.orderService.processWebhook(req.body.data)
-
-      return res.status(200).json({
-        success: result.success,
-        message: result.message
-      })
-    } catch (error) {
-      console.error('[Webhook] Error:', error)
-      return res.status(500).json({
-        success: false,
-        message: 'Internal server error'
-      })
     }
   }
 
