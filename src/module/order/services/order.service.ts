@@ -4,7 +4,6 @@ import { PaymentTransactionEntity } from '@/models/entity/paymentTransaction.ent
 import { UserEntity } from '@/models/entity/user.entity'
 import { UserService } from '@/module/auth/services/user.service'
 import { PayOSClientService } from '@/module/payos/services/payos-client.service'
-import { WalletService } from '@/module/wallet/services/wallet.service'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { paymentLogRepository } from '@/repository/paymentLogRepo/paymentLog.repository'
@@ -24,7 +23,6 @@ import {
 export class OrderService {
   constructor(
     @inject(PayOSClientService) private payosClient: PayOSClientService,
-    @inject(WalletService) private walletService: WalletService,
     @inject(UserService) private userService: UserService
   ) {}
 
@@ -271,14 +269,6 @@ export class OrderService {
         })
         await paymentLogRepository.save(paymentLog)
       }
-    }
-
-    // Credit seller wallet - get amount from transaction
-    try {
-      await this.walletService.creditWallet(order.seller.id, transaction.amount, order.id)
-      console.log('[OrderService] Seller wallet credited:', order.seller.id, transaction.amount)
-    } catch (error) {
-      console.error('[OrderService] Error crediting wallet:', error)
     }
 
     return {
