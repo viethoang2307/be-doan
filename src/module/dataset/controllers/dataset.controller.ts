@@ -70,7 +70,6 @@ export class DatasetController {
 
   public getAllDatasets = async (req: Request, res: Response) => {
     try {
-      // Check if any filter parameters are provided
       const hasFilters =
         req.query.format ||
         req.query.time ||
@@ -83,11 +82,9 @@ export class DatasetController {
         req.query.tagIds
 
       if (hasFilters) {
-        // Use filter method
         return this.filterDatasets(req, res)
       }
 
-      // Use original method without filters
       const page = this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE)
       const limit = this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
 
@@ -113,13 +110,11 @@ export class DatasetController {
       const page = this.parsePositiveInteger(req.query.page as string, 'page', FILTER.FILTER.PAGE)
       const limit = this.parsePositiveInteger(req.query.limit as string, 'limit', FILTER.FILTER.LIMIT)
 
-      // Parse filter parameters
       const filter: IDatasetFilter = {
         page,
         limit
       }
 
-      // Parse format (can be array or single value)
       if (req.query.format) {
         if (Array.isArray(req.query.format)) {
           filter.format = req.query.format as string[]
@@ -195,12 +190,13 @@ export class DatasetController {
       }
 
       const { datasets, total } = await this.datasetService.filterDatasets(filter)
+
       buildResponse(res, {
         data: datasets,
         message: 'Lay danh sach dataset voi bo loc thanh cong',
         meta: createMetadata({
           totalItems: total,
-          itemCount: datasets.length,
+          itemCount: datasets?.length,
           itemsPerPage: limit,
           currentPage: page
         })
@@ -344,7 +340,7 @@ export class DatasetController {
         throw new Error('User authentication required')
       }
 
-      const downloadUrl = await this.datasetService.generateTestDownloadUrl(id)
+      const downloadUrl = await this.datasetService.generateTestDownloadUrl(id, user.id)
 
       buildResponse(res, {
         data: { downloadUrl },

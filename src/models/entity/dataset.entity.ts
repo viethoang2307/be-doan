@@ -1,6 +1,7 @@
 import { Column, Entity, JoinColumn, JoinTable, ManyToMany, ManyToOne, OneToMany } from 'typeorm'
 import { BaseEntity } from '../base.entity'
 import { DatasetTableEntity } from './datasetTable.entity'
+import { DownloadHistoryEntity } from './download-history.entity'
 import { OrderEntity } from './order.entity'
 import { ReviewEntity } from './review.entity'
 import { StorageObjectEntity } from './storageObject.entity'
@@ -58,6 +59,6 @@ export class DatasetEntity extends BaseEntity {
   @OneToMany(() => OrderEntity, (o) => o.dataset)
   orders: OrderEntity[]
 
-  @ManyToMany(() => UserEntity, (u) => u.dataset_downloads)
-  user_downloads: UserEntity[]
+  @OneToMany(() => DownloadHistoryEntity, (dh) => dh.dataset)
+  download_history: DownloadHistoryEntity[]
 }

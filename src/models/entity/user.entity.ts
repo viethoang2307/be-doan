@@ -2,6 +2,7 @@ import { BankAccountEntity } from '@/models/entity/bank-account.entity'
 import { Column, Entity, JoinTable, ManyToMany, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm'
 import { BaseEntity } from '../base.entity'
 import { DatasetEntity } from './dataset.entity'
+import { DownloadHistoryEntity } from './download-history.entity'
 import { FollowerEntity } from './follower.entity'
 import { NotificationEntity } from './notification.entity'
 import { OrderEntity } from './order.entity'
@@ -18,9 +19,6 @@ export class UserEntity extends BaseEntity {
 
   @Column({ type: 'varchar', length: 120, nullable: true })
   displayName?: string | null
-
-  @Column({ nullable: true })
-  passwordHash: string
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   avatar?: string | null
@@ -49,11 +47,8 @@ export class UserEntity extends BaseEntity {
   @OneToMany(() => OrderEntity, (o) => o.seller)
   sales: OrderEntity[]
 
-  @ManyToMany(() => DatasetEntity, (dataset) => dataset.user_downloads)
-  @JoinTable({
-    name: 'download_history'
-  })
-  dataset_downloads: DatasetEntity[]
+  @OneToMany(() => DownloadHistoryEntity, (dh) => dh.user)
+  download_history: DownloadHistoryEntity[]
 
   @OneToMany(() => FollowerEntity, (f) => f.user)
   followers: FollowerEntity[]

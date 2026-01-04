@@ -38,13 +38,4 @@ export class StorageObjectEntity extends BaseEntity {
     default: 'dataset'
   })
   fileType: 'dataset' | 'test_dataset' | 'thumbnail'
-
-  @Column({ type: 'bigint', nullable: true })
-  byteSize?: number
-
-  @Column({ type: 'bigint', nullable: true })
-  rowCount?: number
-
-  @Column({ type: 'varchar', length: 128, nullable: true })
-  etag?: string
 }

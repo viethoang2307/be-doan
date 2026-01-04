@@ -1,4 +1,4 @@
-import type { SessionState } from "../interfaces/chatbot.interface"
+import type { SessionState } from '../../module/analyzeChatbot/interfaces/chatbot.interface'
 
 export class SessionModel {
   private static sessions = new Map<string, SessionState>()
@@ -7,7 +7,7 @@ export class SessionModel {
     this.sessions.set(datasetId, session)
   }
 
-  static get(datasetId: string = "default"): SessionState {
+  static get(datasetId: string = 'default'): SessionState {
     const session = this.sessions.get(datasetId)
     if (!session) {
       throw new Error(`Session not found for dataset: ${datasetId}`)

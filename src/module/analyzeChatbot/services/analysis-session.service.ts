@@ -1,16 +1,16 @@
+import { gcsConfig } from '@/config/gcs.config'
 import { AnalysisSessionEntity } from '@/models/entity/analysisSession.entity'
 import { SessionColumnEntity } from '@/models/entity/sessionColumn.entity'
 import { analysisSessionRepository } from '@/repository/analysisRepo/analysisSession.repository'
 import { sessionColumnRepository } from '@/repository/analysisRepo/sessionColumn.repository'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
-import { injectable } from 'tsyringe'
-import { DuckDBExecutor } from '../database/duckdb-executor'
-import { gcsConfig } from '@/config/gcs.config'
 import * as fs from 'fs'
-import * as path from 'path'
 import * as os from 'os'
-import { DataCleaner, CleaningOptions } from '../cleaning/data-cleaner'
+import * as path from 'path'
+import { injectable } from 'tsyringe'
+import { CleaningOptions, DataCleaner } from '../cleaning/data-cleaner'
+import { DuckDBExecutor } from '../database/duckdb-executor'
 
 export interface CreateSessionRequest {
   userId: number
@@ -34,14 +34,34 @@ export interface SessionOverview {
 export class AnalysisSessionService {
   private duckdbExecutor: DuckDBExecutor
   private dataCleaner: DataCleaner
+  private initPromise: Promise<void> | null = null
 
   constructor() {
     // Use shared DuckDB instance
-    const { getSharedDuckDB } = require('@/module/analyzeChatbot/database/duckdb-shared')
+    const { getSharedDuckDB, initializeSharedDuckDB } = require('@/module/analyzeChatbot/database/duckdb-shared')
     this.duckdbExecutor = getSharedDuckDB()
     this.dataCleaner = new DataCleaner(this.duckdbExecutor)
+
+    // Initialize DuckDB in background
+    this.initPromise = initializeSharedDuckDB().catch((err: any) => {
+      console.error('[AnalysisSessionService] Failed to initialize DuckDB:', err)
+      this.initPromise = null
+    })
   }
+
+  /**
+   * Ensure DuckDB is initialized before operations
+   */
+  private async ensureInitialized(): Promise<void> {
+    if (this.initPromise) {
+      await this.initPromise
+    }
+  }
+
   async createSession(request: CreateSessionRequest): Promise<AnalysisSessionEntity> {
+    // Ensure DuckDB is initialized
+    await this.ensureInitialized()
+
     // Validate user
     const user = await userRepository.findOne({ where: { id: request.userId } })
     if (!user) {
@@ -637,8 +657,7 @@ export class AnalysisSessionService {
     let score = 100
 
     // Deduct points for high null percentages
-    const avgNullPercentage =
-      columns.reduce((sum, col) => sum + (col.nullPercentage || 0), 0) / columns.length
+    const avgNullPercentage = columns.reduce((sum, col) => sum + (col.nullPercentage || 0), 0) / columns.length
     score -= avgNullPercentage * 0.5
 
     // Deduct points for low unique counts (potential duplicates)

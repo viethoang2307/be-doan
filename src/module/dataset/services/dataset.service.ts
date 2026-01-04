@@ -1,10 +1,13 @@
 import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { StorageObjectEntity } from '@/models/entity/storageObject.entity'
 import { TagEntity } from '@/models/entity/tag.entity'
+import { UserEntity } from '@/models/entity/user.entity'
+import { UserService } from '@/module/auth/services/user.service'
+import { OrderService } from '@/module/order/services/order.service'
 import { AppDataSource } from '@/repository/data-source'
 import { datasetRepository } from '@/repository/datasetRepo/dataset.repository'
+import { datasetDownloadHistoryRepository } from '@/repository/datasetRepo/datasetDownloadHistory'
 import { followerRepository } from '@/repository/followerRepo/follower.repository'
-import { orderRepository } from '@/repository/orderRepo/order.repository'
 import { tagRepository } from '@/repository/tagRepo/tag.repository'
 import { userRepository } from '@/repository/userRepo/user.repository'
 import { IUpdateDataset } from '@/types/index'
@@ -13,14 +16,15 @@ import { inject, injectable } from 'tsyringe'
 import { IsNull } from 'typeorm'
 import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
 import { GCSSignedUrlService } from './gcs-signed-url.service'
-
 export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 
 @injectable()
 export class DatasetService {
   constructor(
     @inject(GCSSignedUrlService)
-    private readonly gcsSignedUrlService: GCSSignedUrlService
+    private readonly gcsSignedUrlService: GCSSignedUrlService,
+    @inject(UserService) private userService: UserService,
+    @inject(OrderService) private orderService: OrderService
   ) {}
   /**
    * Create dataset with file upload (Transaction pattern)
@@ -243,14 +247,32 @@ export class DatasetService {
 
     const [datasets, total] = await datasetRepository.findAndCount({
       where: { deletedAt: IsNull(), visibility: 'public' },
-      relations: ['user', 'tags', 'storageObjects', 'reviews'],
+      relations: ['user', 'tags', 'storageObjects'],
       order: { createdAt: 'DESC' },
       take: limit,
-      skip,
-      withDeleted: false
+      skip
     })
 
-    return { datasets, total }
+    // Add review count and average rating for each dataset
+    const datasetsWithCounts = await Promise.all(
+      datasets.map(async (dataset) => {
+        const reviewStats = await datasetRepository
+          .createQueryBuilder('dataset')
+          .select('COUNT(reviews.id)', 'reviewCount')
+          .addSelect('COALESCE(AVG(reviews.rating), 0)', 'avgRating')
+          .leftJoin('reviews', 'reviews', 'reviews.dataset_id = dataset.id')
+          .where('dataset.id = :id', { id: dataset.id })
+          .getRawOne()
+
+        // Add computed properties
+        ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
+        ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
+
+        return dataset
+      })
+    )
+
+    return { datasets: datasetsWithCounts, total }
   }
 
   public async getDatasetById(id: number, currentUserId?: number): Promise<DatasetEntity | null> {
@@ -308,28 +330,22 @@ export class DatasetService {
       throw new Error('Dataset not found')
     }
 
-    // Update metadata
     if (updateData.name !== undefined) dataset.name = updateData.name
     if (updateData.description !== undefined) dataset.description = updateData.description
     if (updateData.price !== undefined) dataset.price = updateData.price
     if (updateData.content !== undefined) dataset.content = updateData.content
     if (updateData.visibility !== undefined) dataset.visibility = updateData.visibility
 
-    // Save dataset first
     const savedDataset = await datasetRepository.save(dataset)
 
-    // Handle file updates
     const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
 
-    // Update dataset file if provided
     if (updateData.datasetFile) {
-      // Find and delete old dataset file
       const oldDatasetFile = dataset.storageObjects?.find((obj) => obj.fileType === 'dataset')
       if (oldDatasetFile) {
         await storageRepository.remove(oldDatasetFile)
       }
 
-      // Create new dataset file storage object
       const datasetFileUrl = (updateData.datasetFile as any).gcsUri || (updateData.datasetFile as any).path
       if (!datasetFileUrl) {
         throw new Error('Dataset file upload failed - no URL returned')
@@ -349,15 +365,12 @@ export class DatasetService {
       await storageRepository.save(newDatasetFile)
     }
 
-    // Update test dataset file if provided
     if (updateData.testDatasetFile) {
-      // Find and delete old test dataset file
       const oldTestFile = dataset.storageObjects?.find((obj) => obj.fileType === 'test_dataset')
       if (oldTestFile) {
         await storageRepository.remove(oldTestFile)
       }
 
-      // Create new test dataset file storage object
       const testFileUrl = (updateData.testDatasetFile as any).gcsUri || (updateData.testDatasetFile as any).path
       if (!testFileUrl) {
         throw new Error('Test dataset file upload failed - no URL returned')
@@ -377,15 +390,12 @@ export class DatasetService {
       await storageRepository.save(newTestFile)
     }
 
-    // Update thumbnail if provided
     if (updateData.thumbnailFile) {
-      // Find and delete old thumbnail
       const oldThumbnail = dataset.storageObjects?.find((obj) => obj.fileType === 'thumbnail')
       if (oldThumbnail) {
         await storageRepository.remove(oldThumbnail)
       }
 
-      // Create new thumbnail storage object
       const thumbnailUrl = (updateData.thumbnailFile as any).gcsUri || (updateData.thumbnailFile as any).path
       if (!thumbnailUrl) {
         throw new Error('Thumbnail upload failed - no URL returned')
@@ -426,12 +436,9 @@ export class DatasetService {
     const limit = filter.limit || FILTER.FILTER.LIMIT
     const skip = (page - 1) * limit
 
-    // Build base query
     const queryBuilder = datasetRepository
       .createQueryBuilder('dataset')
       .leftJoinAndSelect('dataset.user', 'user')
-      .leftJoinAndSelect('dataset.org', 'org')
-      .leftJoinAndSelect('dataset.dataSource', 'dataSource')
       .leftJoinAndSelect('dataset.tags', 'tags')
       .leftJoinAndSelect('dataset.storageObjects', 'storageObjects')
       .where('dataset.deletedAt IS NULL')
@@ -516,7 +523,7 @@ export class DatasetService {
 
       if (filter.maxSize !== undefined) {
         queryBuilder.andWhere(
-          `(SELECT COALESCE(SUM(COALESCE(so3.size, so3."byteSize", 0)), 0) / 1048576.0 
+          `(SELECT COALESCE(SUM(COALESCE(so3.size, 0)), 0) / 1048576.0 
             FROM storage_objects so3 
             WHERE so3.dataset_id = dataset.id 
             AND so3."mimeType" NOT LIKE 'image/%') <= :maxSizeMB`,
@@ -541,9 +548,37 @@ export class DatasetService {
     const total = await queryBuilder.getCount()
 
     // Apply pagination and ordering
-    const datasets = await queryBuilder.orderBy('dataset.createdAt', 'DESC').skip(skip).take(limit).getMany()
+    const datasets = await queryBuilder
+      .addSelect(`(SELECT COUNT(*) FROM reviews r WHERE r.dataset_id = dataset.id)`, 'dataset_reviewCount')
+      .addSelect(
+        `(SELECT COALESCE(AVG(r2.rating), 0) FROM reviews r2 WHERE r2.dataset_id = dataset.id)`,
+        'dataset_avgRating'
+      )
+      .orderBy('dataset.createdAt', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getMany()
 
-    return { datasets, total }
+    // Map the calculated values to the entities
+    const datasetsWithCounts = await Promise.all(
+      datasets.map(async (dataset) => {
+        const reviewStats = await datasetRepository
+          .createQueryBuilder('dataset')
+          .select('COUNT(reviews.id)', 'reviewCount')
+          .addSelect('COALESCE(AVG(reviews.rating), 0)', 'avgRating')
+          .leftJoin('reviews', 'reviews', 'reviews.dataset_id = dataset.id')
+          .where('dataset.id = :id', { id: dataset.id })
+          .getRawOne()
+
+        // Add computed properties
+        ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
+        ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
+
+        return dataset
+      })
+    )
+
+    return { datasets: datasetsWithCounts, total }
   }
 
   /**
@@ -552,17 +587,16 @@ export class DatasetService {
    * @param datasetId - The dataset ID
    * @returns true if user has a PAID order for this dataset
    */
-  private async checkUserPurchase(userId: number, datasetId: number): Promise<boolean> {
-    const paidOrder = await orderRepository.findOne({
-      where: {
-        buyer_id: userId,
-        dataset_id: datasetId,
-        status: 'PAID'
-      }
-    })
-    return !!paidOrder
+  private async checkUserPurchase(dataset: DatasetEntity, user: UserEntity): Promise<boolean> {
+    const paidOrder = await this.orderService.getOrder(dataset, user)
+    if (paidOrder?.status === 'PAID') {
+      return true
+    }
+    return false
   }
-
+  private getFileStorageObject(dataset: DatasetEntity, fileType: string): StorageObjectEntity | undefined {
+    return dataset.storageObjects?.find((obj) => obj.fileType === fileType)
+  }
   /**
    * Generate download URL for a dataset file
    * This should be called after verifying user has purchased/owns the dataset
@@ -571,38 +605,36 @@ export class DatasetService {
    * @returns Signed URL for downloading the file (valid for 24 hours)
    */
   public async generateDownloadUrl(datasetId: number, userId: number): Promise<string> {
-    // Get dataset with storage objects
-    const dataset = await datasetRepository.findOne({
-      where: { id: datasetId },
-      relations: ['storageObjects', 'user']
-    })
-
+    const dataset = await datasetRepository
+      .createQueryBuilder('dataset')
+      .leftJoinAndSelect('dataset.storageObjects', 'storageObjects')
+      .leftJoinAndSelect('dataset.user', 'user')
+      .where('dataset.id = :datasetId', { datasetId })
+      .getOne()
+    const user = await this.userService.getUserOrThrow({ id: userId })
     if (!dataset) {
       throw new Error('Dataset not found')
     }
-
-    // Check access permission
     const isFree = dataset.price === 0
-    const isOwner = dataset.user?.id === userId
+    const isOwner = dataset.user?.id === user.id
 
-    // If not free and not owner, check if user has purchased
     if (!isFree && !isOwner) {
-      const hasPurchased = await this.checkUserPurchase(userId, datasetId)
+      const hasPurchased = await this.checkUserPurchase(dataset, user)
       if (!hasPurchased) {
         throw new Error('You must purchase this dataset before downloading')
       }
     }
-
-    // Find the dataset file (not thumbnail)
-    const datasetFile = dataset.storageObjects?.find((obj) => obj.fileType === 'dataset')
+    const datasetFile = this.getFileStorageObject(dataset, 'dataset')
 
     if (!datasetFile || !datasetFile.uri) {
       throw new Error('Dataset file not found')
     }
 
-    // Use original filename for download
     const filename = datasetFile.originalName || datasetFile.filename || 'dataset-file'
-
+    await datasetDownloadHistoryRepository.save({
+      user: user,
+      dataset: dataset
+    })
     // Generate signed URL with 24 hour expiration
     const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(datasetFile.uri, filename, 1440)
 
@@ -615,28 +647,31 @@ export class DatasetService {
    * @param datasetId - The dataset ID
    * @returns Signed URL for downloading the test file (valid for 24 hours)
    */
-  public async generateTestDownloadUrl(datasetId: number): Promise<string> {
-    // Get dataset with storage objects
-    const dataset = await datasetRepository.findOne({
-      where: { id: datasetId },
-      relations: ['storageObjects']
-    })
-
+  public async generateTestDownloadUrl(datasetId: number, userId: number): Promise<string> {
+    const dataset = await datasetRepository
+      .createQueryBuilder('dataset')
+      .leftJoinAndSelect('dataset.storageObjects', 'storageObjects')
+      .leftJoinAndSelect('dataset.user', 'user')
+      .where('dataset.id = :datasetId', { datasetId })
+      .getOne()
+    const user = await this.userService.getUserOrThrow({ id: userId })
     if (!dataset) {
       throw new Error('Dataset not found')
     }
 
-    // Find the test dataset file
-    const testDatasetFile = dataset.storageObjects?.find((obj) => obj.fileType === 'test_dataset')
+    const testDatasetFile = this.getFileStorageObject(dataset, 'test_dataset')
 
     if (!testDatasetFile || !testDatasetFile.uri) {
       throw new Error('Test dataset file not found')
     }
 
-    // Use original filename for download
     const filename = testDatasetFile.originalName || testDatasetFile.filename || 'test-dataset-file'
 
-    // Generate signed URL with 24 hour expiration
+    // await datasetDownloadHistoryRepository.save({
+    //   user: user,
+    //   dataset: dataset
+    // })
+
     const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(testDatasetFile.uri, filename, 1440)
 
     return signedUrl
