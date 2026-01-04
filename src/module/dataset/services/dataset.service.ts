@@ -267,7 +267,7 @@ export class DatasetService {
         // Add computed properties
         ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
         ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
-        
+
         return dataset
       })
     )
@@ -549,10 +549,7 @@ export class DatasetService {
 
     // Apply pagination and ordering
     const datasets = await queryBuilder
-      .addSelect(
-        `(SELECT COUNT(*) FROM reviews r WHERE r.dataset_id = dataset.id)`,
-        'dataset_reviewCount'
-      )
+      .addSelect(`(SELECT COUNT(*) FROM reviews r WHERE r.dataset_id = dataset.id)`, 'dataset_reviewCount')
       .addSelect(
         `(SELECT COALESCE(AVG(r2.rating), 0) FROM reviews r2 WHERE r2.dataset_id = dataset.id)`,
         'dataset_avgRating'
@@ -576,7 +573,7 @@ export class DatasetService {
         // Add computed properties
         ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
         ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
-        
+
         return dataset
       })
     )
@@ -669,10 +666,11 @@ export class DatasetService {
     }
 
     const filename = testDatasetFile.originalName || testDatasetFile.filename || 'test-dataset-file'
-    await datasetDownloadHistoryRepository.save({
-      user: user,
-      dataset: dataset
-    })
+
+    // await datasetDownloadHistoryRepository.save({
+    //   user: user,
+    //   dataset: dataset
+    // })
 
     const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(testDatasetFile.uri, filename, 1440)
 
