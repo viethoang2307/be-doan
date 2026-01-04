@@ -232,17 +232,16 @@ export class OrderService {
     cancelled: boolean
     message: string
   }> {
-    const order = await orderRepository.findOne({
-      where: { id: orderId },
-      relations: ['buyer']
-    })
+    const user = await this.userService.getUserOrThrow({ id: userId })
+    const order = await orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.buyer', 'buyer')
+      .where('buyer.id = :userId', { userId: user.id })
+      .where('order.id = :orderId', { orderId })
+      .getOne()
 
     if (!order) {
       throw new Error('Order not found')
-    }
-
-    if (order.buyer.id !== userId) {
-      throw new Error('You can only cancel your own orders')
     }
 
     if (order.status === 'PAID') {
@@ -253,10 +252,13 @@ export class OrderService {
       throw new Error('Order is already cancelled')
     }
 
-    // Find pending transaction and cancel on PayOS
-    const transaction = await paymentTransactionRepository.findOne({
-      where: { order_id: orderId, status: 'PENDING' }
-    })
+    const transaction = await paymentTransactionRepository
+      .createQueryBuilder('payment_transactions')
+      .leftJoinAndSelect('payment_transactions.order', 'order')
+      .where('payment_transactions.order_id = :orderId', { orderId })
+      .andWhere('payment_transactions.status = :status', { status: 'PENDING' })
+      .orderBy('payment_transactions.createdAt', 'DESC')
+      .getOne()
 
     if (transaction) {
       try {
@@ -283,9 +285,6 @@ export class OrderService {
     }
   }
 
-  /**
-   * Generate unique order code
-   */
   private generateOrderCode(): string {
     const timestamp = Date.now()
     const random = Math.floor(Math.random() * 1000)
