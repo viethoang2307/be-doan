@@ -6,21 +6,20 @@ import "reflect-metadata";
 
 import { gcsConfig } from '@/config/gcs.config'
 import { swaggerSpec, swaggerUi } from '@/config/swagger'
+import analysisRoutes from '@/module/analyzeChatbot/routes/analysis.route'
 import authRoutes from '@/module/auth/routes/auth.route'
 import challengeRoutes from '@/module/challenges/routes/challengeRoutes'
 import itemRoutes from '@/module/challenges/routes/itemRoutes'
+import { ChallengeCronService } from '@/module/challenges/services/ChallengeCronService'
 import datasetRoutes from '@/module/dataset/routes/dataset.route'
 import orderRoutes from '@/module/order/routes/order.route'
 import reviewRoutes from '@/module/review/routes/review.route'
 import tagRoutes from '@/module/tag/routes/tag.route'
 import userRoutes from '@/module/users/routes/userRoutes'
-import walletRoutes from '@/module/wallet/routes/wallet.route'
 import wishlistRoutes from '@/module/wishlist/routes/wishlist.route'
-import analysisRoutes from '@/module/analyzeChatbot/routes/analysis.route'
 import { connectDB } from '@/repository/db'
 import cors from 'cors'
 import express from 'express'
-import { ChallengeCronService } from '@/module/challenges/services/ChallengeCronService'
 
 const app = express()
 const port = process.env.PORT || 8080
@@ -47,7 +46,6 @@ app.use('', orderRoutes)
 app.use('', reviewRoutes)
 app.use('', wishlistRoutes)
 app.use('', tagRoutes)
-app.use('', walletRoutes)
 app.use('', analysisRoutes)
 app.use('/api/v1/challenges', challengeRoutes)
 app.use('/items', itemRoutes)
@@ -113,7 +111,10 @@ try {
     await initializeEmbeddings()
     console.log('✅ Embedding Intent Classifier initialized successfully')
   } catch (error) {
-    console.error('⚠️  Failed to initialize Embedding Classifier:', error instanceof Error ? error.message : 'Unknown error')
+    console.error(
+      '⚠️  Failed to initialize Embedding Classifier:',
+      error instanceof Error ? error.message : 'Unknown error'
+    )
     console.warn('Application will continue but intent classification may be slower')
   }
 })()
@@ -126,10 +127,11 @@ connectDB()
   .then(() => {
     // Start cronjob
     challengeCronService.start()
-    
+
     // Process any ended challenges on startup
-    challengeCronService.processEndedChallengesNow()
-      .catch(err => console.error('Error processing ended challenges on startup:', err))
+    challengeCronService
+      .processEndedChallengesNow()
+      .catch((err) => console.error('Error processing ended challenges on startup:', err))
 
     app.listen(port, () => {
       console.log(`Server running on port ${port}`)

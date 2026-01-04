@@ -1,5 +1,4 @@
-import { BankAccountEntity } from '@/models/entity/bank-account.entity'
-import { Column, Entity, JoinTable, ManyToMany, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm'
+import { Column, Entity, JoinTable, ManyToMany, OneToMany, PrimaryGeneratedColumn } from 'typeorm'
 import { BaseEntity } from '../base.entity'
 import { DatasetEntity } from './dataset.entity'
 import { DownloadHistoryEntity } from './download-history.entity'
@@ -7,8 +6,6 @@ import { FollowerEntity } from './follower.entity'
 import { NotificationEntity } from './notification.entity'
 import { OrderEntity } from './order.entity'
 import { ReviewEntity } from './review.entity'
-import { WalletEntity } from './wallet.entity'
-import { WithdrawalEntity } from './withdrawal.entity'
 @Entity('users')
 export class UserEntity extends BaseEntity {
   @PrimaryGeneratedColumn()
@@ -55,13 +52,4 @@ export class UserEntity extends BaseEntity {
 
   @OneToMany(() => FollowerEntity, (f) => f.follower)
   following: FollowerEntity[]
-
-  @OneToOne(() => WalletEntity, (wallet) => wallet.user)
-  wallet: WalletEntity
-
-  @OneToMany(() => WithdrawalEntity, (withdrawal) => withdrawal.user)
-  withdrawals: WithdrawalEntity[]
-
-  @OneToMany(() => BankAccountEntity, (bankAccount) => bankAccount.user)
-  bankAccounts: BankAccountEntity[]
 }
