@@ -1,5 +1,6 @@
 import { buildResponse, createMetadata } from '@/exceptions/api'
 import { except } from '@/exceptions/index'
+import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { IDatasetFilter } from '@/module/dataset/interfaces/dataset.interface'
 import { DatasetService, ICreateDatasetRequest } from '@/module/dataset/services/dataset.service'
 import { IUpdateDataset } from '@/types/index'

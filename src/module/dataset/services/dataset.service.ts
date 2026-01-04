@@ -236,7 +236,15 @@ export class DatasetService {
       .where('datasets.user.id = :userId', { userId })
       .orderBy('datasets.createdAt', 'DESC')
       .getMany()
-    return datasets
+
+    return Promise.all(
+      datasets.map(async (dataset) => {
+        dataset.total_downloads = await datasetDownloadHistoryRepository.count({
+          where: { dataset: { id: dataset.id } }
+        })
+        return dataset
+      })
+    )
   }
 
   public async getActiveDatasets(
@@ -267,6 +275,9 @@ export class DatasetService {
         // Add computed properties
         ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
         ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
+        dataset.total_downloads = await datasetDownloadHistoryRepository.count({
+          where: { dataset: { id: dataset.id } }
+        })
 
         return dataset
       })
@@ -317,6 +328,9 @@ export class DatasetService {
     ;(dataset.user as any).followersCount = followersCount
     ;(dataset.user as any).datasetsCount = datasetsCount
     ;(dataset.user as any).isFollowing = isFollowing
+    dataset.total_downloads = await datasetDownloadHistoryRepository.count({
+      where: { dataset: { id: dataset.id } }
+    })
 
     return dataset
   }
@@ -574,6 +588,9 @@ export class DatasetService {
         ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
         ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
 
+        dataset.total_downloads = await datasetDownloadHistoryRepository.count({
+          where: { dataset: { id: dataset.id } }
+        })
         return dataset
       })
     )
