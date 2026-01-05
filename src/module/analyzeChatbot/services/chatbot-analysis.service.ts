@@ -408,7 +408,7 @@ export class ChatbotAnalysisService {
 
       // Create charts for ALL meaningful results (no limit)
       // Frontend can decide how many to display
-      const charts: IChartData[] = []
+      const charts: (IChartData & { data?: any[] })[] = []
       const meaningfulResults = queryResults.filter(qr => qr.data.length > 0)
       
       for (const qr of meaningfulResults) {
@@ -425,7 +425,11 @@ export class ChatbotAnalysisService {
             if (!chartData.subtitle) {
               chartData.subtitle = qr.purpose
             }
-            charts.push(chartData)
+            // Attach data directly to chart for FE rendering
+            charts.push({
+              ...chartData,
+              data: this.sanitizeBigIntValues(qr.data)
+            })
           }
         } catch (error) {
           console.error(`[Strategic] Failed to create chart for: ${qr.purpose}`, error)
