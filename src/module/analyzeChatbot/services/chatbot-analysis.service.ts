@@ -15,6 +15,7 @@ import {
 } from '../ai/strategic-reasoning.service'
 import { classifyIntent, IntentType } from '../ai/embedding-intent-classifier.service'
 import { generateConversationalResponse } from '../ai/conversational-response.service'
+import { validateSQL } from '../ai/sql-guard.service'
 
 export interface SendMessageRequest {
   sessionId: number
@@ -405,9 +406,10 @@ export class ChatbotAnalysisService {
 
       const executionTimeMs = Date.now() - startTime
 
-      // Create charts for each meaningful result (up to 3 charts)
-      const charts: IChartData[] = []
-      const meaningfulResults = queryResults.filter(qr => qr.data.length > 0).slice(0, 3)
+      // Create charts for ALL meaningful results (no limit)
+      // Frontend can decide how many to display
+      const charts: (IChartData & { data?: any[] })[] = []
+      const meaningfulResults = queryResults.filter(qr => qr.data.length > 0)
       
       for (const qr of meaningfulResults) {
         try {
@@ -423,12 +425,18 @@ export class ChatbotAnalysisService {
             if (!chartData.subtitle) {
               chartData.subtitle = qr.purpose
             }
-            charts.push(chartData)
+            // Attach data directly to chart for FE rendering
+            charts.push({
+              ...chartData,
+              data: this.sanitizeBigIntValues(qr.data)
+            })
           }
         } catch (error) {
           console.error(`[Strategic] Failed to create chart for: ${qr.purpose}`, error)
         }
       }
+
+      console.log(`[Strategic] Generated ${charts.length} charts from ${meaningfulResults.length} queries`)
 
       // Use first chart as primary, store all in metadata
       const primaryChart = charts.length > 0 ? charts[0] : null
@@ -451,9 +459,11 @@ export class ChatbotAnalysisService {
       assistantMessage.metadata = {
         isStrategicAnalysis: true,
         queryCount: decomposed.subQueries.length,
+        chartsGenerated: charts.length,
+        totalQueriesWithData: meaningfulResults.length,
         confidence: analysis.confidence,
         recommendations: analysis.recommendations,
-        charts: charts // Store all charts for FE to render multiple
+        charts: charts // Store ALL charts for FE to render
       }
 
       await chatMessageRepository.save(assistantMessage)
@@ -751,11 +761,26 @@ export class ChatbotAnalysisService {
   private async executeQueryInternal(sessionId: number, sqlQuery: string): Promise<IQueryResult> {
     const startTime = Date.now()
 
+    // Get session to know allowed table
+    const session = await analysisSessionRepository.findOne({ where: { id: sessionId } })
+    const allowedTables = session
+      ? [session.duckdbTableName, session.duckdbCleanedTable].filter(Boolean) as string[]
+      : []
+
+    // Validate SQL before execution
+    const validation = validateSQL(sqlQuery, allowedTables)
+    if (!validation.isValid) {
+      throw new Error(`SQL validation failed: ${validation.error}`)
+    }
+
+    // Use sanitized SQL
+    const safeSql = validation.sanitizedSQL || sqlQuery
+
     // Get DuckDB executor
     const executor = this.sessionService.getDuckDBExecutor()
 
-    // Execute query
-    const rows = await executor.all(sqlQuery)
+    // Execute query using safeQuery (read-only protection)
+    const rows = await executor.safeQuery(safeSql)
 
     const executionTimeMs = Date.now() - startTime
 

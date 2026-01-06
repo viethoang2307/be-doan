@@ -4,7 +4,6 @@ import { Request, Response } from 'express'
 import { inject, injectable } from 'tsyringe'
 import { AnalysisSessionService } from '../services/analysis-session.service'
 import { ChatbotAnalysisService } from '../services/chatbot-analysis.service'
-import { InsightGeneratorService } from '../services/insight-generator.service'
 import { ReportGeneratorService } from '../services/report-generator.service'
 import { ICreateSessionRequest } from '../interfaces/analysis.interface'
 
@@ -15,8 +14,6 @@ export class AnalysisController {
     private readonly analysisSessionService: AnalysisSessionService,
     @inject(ChatbotAnalysisService)
     private readonly chatbotService: ChatbotAnalysisService,
-    @inject(InsightGeneratorService)
-    private readonly insightService: InsightGeneratorService,
     @inject(ReportGeneratorService)
     private readonly reportService: ReportGeneratorService
   ) {}
@@ -36,9 +33,7 @@ export class AnalysisController {
       const request: ICreateSessionRequest = {
         userId: user.id,
         datasetId: Number(body.datasetId),
-        sessionName: body.sessionName,
-        autoClean: body.autoClean === true || body.autoClean === 'true',
-        cleaningOptions: body.cleaningOptions
+        sessionName: body.sessionName
       }
 
       const session = await this.analysisSessionService.createSession(request)
@@ -130,7 +125,6 @@ export class AnalysisController {
       }
 
       const columnName = req.query.columnName as string | undefined
-
       const columns = await this.analysisSessionService.getColumnDetails(sessionId, columnName)
       buildResponse(res, {
         data: columns,
@@ -138,32 +132,6 @@ export class AnalysisController {
       })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve column details'
-      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
-
-  /**
-   * Apply data cleaning
-   */
-  public applyDataCleaning = async (req: Request, res: Response) => {
-    try {
-      const sessionId = Number(req.params.id)
-      if (!sessionId || isNaN(sessionId)) {
-        throw new Error('Invalid session ID')
-      }
-
-      const cleaningOptions = req.body.cleaningOptions
-      if (!cleaningOptions) {
-        throw new Error('Cleaning options are required')
-      }
-
-      await this.analysisSessionService.applyDataCleaning(sessionId, cleaningOptions)
-      buildResponse(res, {
-        data: null,
-        message: 'Data cleaning applied successfully'
-      })
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to apply data cleaning'
       new except.BadRequestException(res, { message: errorMessage }).sendResponse()
     }
   }
@@ -215,16 +183,29 @@ export class AnalysisController {
         userId: user.id
       })
 
-      // Transform to FE-compatible format
+      const isStrategic = response.metadata?.isStrategicAnalysis || false
+      const CHART_DATA_LIMIT = 20
+
       const formattedResponse = {
         role: response.role,
         content: response.answer || response.content,
         sqlQuery: response.sql,
+        executionTimeMs: response.executionTime,
         queryResultPreview: response.data ? response.data.slice(0, 10) : [],
         queryResultCount: response.data ? response.data.length : 0,
-        executionTimeMs: response.executionTime,
-        chartType: response.chart?.type,
-        chartData: response.chart
+        chart: isStrategic
+          ? null
+          : response.chart
+            ? { ...response.chart, data: (response.data || []).slice(0, CHART_DATA_LIMIT) }
+            : null,
+        charts: (response.metadata?.charts || []).map((c: any) => ({
+          ...c,
+          data: (c.data || []).slice(0, CHART_DATA_LIMIT)
+        })),
+        chartsCount: response.metadata?.charts?.length || 0,
+        isStrategicAnalysis: isStrategic,
+        confidence: response.metadata?.confidence,
+        recommendations: response.metadata?.recommendations
       }
 
       buildResponse(res, {
@@ -248,7 +229,6 @@ export class AnalysisController {
       }
 
       const limit = req.query.limit ? Number(req.query.limit) : 50
-
       const messages = await this.chatbotService.getChatHistory(sessionId, limit)
       buildResponse(res, {
         data: messages,
@@ -261,55 +241,7 @@ export class AnalysisController {
   }
 
   /**
-   * Execute SQL query directly
-   */
-  public executeQuery = async (req: Request, res: Response) => {
-    try {
-      const user = (req as any).user
-      if (!user) {
-        throw new Error('User authentication required')
-      }
-
-      const sessionId = Number(req.params.id)
-      if (!sessionId || isNaN(sessionId)) {
-        throw new Error('Invalid session ID')
-      }
-
-      const { sqlQuery } = req.body
-      if (!sqlQuery || typeof sqlQuery !== 'string') {
-        throw new Error('SQL query is required')
-      }
-
-      const response = await this.chatbotService.executeQuery({
-        sessionId,
-        sqlQuery,
-        userId: user.id
-      })
-
-      // Transform to FE-compatible format
-      const formattedResponse = {
-        role: response.role,
-        content: response.answer || response.content,
-        sqlQuery: response.sql,
-        queryResultPreview: response.data ? response.data.slice(0, 10) : [],
-        queryResultCount: response.data ? response.data.length : 0,
-        executionTimeMs: response.executionTime,
-        chartType: response.chart?.type,
-        chartData: response.chart
-      }
-
-      buildResponse(res, {
-        data: formattedResponse,
-        message: 'Query executed successfully'
-      })
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to execute query'
-      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
-
-  /**
-   * Get query suggestions with difficulty levels
+   * Get query suggestions
    */
   public getSuggestions = async (req: Request, res: Response) => {
     try {
@@ -319,7 +251,6 @@ export class AnalysisController {
       }
 
       const difficulty = req.query.difficulty as string | undefined
-
       const suggestions = await this.chatbotService.suggestQueries(sessionId, difficulty)
       buildResponse(res, {
         data: suggestions,
@@ -331,56 +262,9 @@ export class AnalysisController {
     }
   }
 
-  /**
-   * Generate insights
-   */
-  public generateInsights = async (req: Request, res: Response) => {
-    try {
-      const sessionId = Number(req.params.id)
-      if (!sessionId || isNaN(sessionId)) {
-        throw new Error('Invalid session ID')
-      }
-
-      const insights = await this.insightService.generateAllInsights(sessionId)
-      buildResponse(res, {
-        data: insights,
-        message: 'Insights generated successfully'
-      })
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to generate insights'
-      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
 
   /**
-   * Get insights
-   */
-  public getInsights = async (req: Request, res: Response) => {
-    try {
-      const sessionId = Number(req.params.id)
-      if (!sessionId || isNaN(sessionId)) {
-        throw new Error('Invalid session ID')
-      }
-
-      const filters = {
-        category: req.query.category as string | undefined,
-        severity: req.query.severity as string | undefined,
-        insightType: req.query.insightType as string | undefined
-      }
-
-      const insights = await this.insightService.getInsights(sessionId, filters)
-      buildResponse(res, {
-        data: insights,
-        message: 'Insights retrieved successfully'
-      })
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to retrieve insights'
-      new except.BadRequestException(res, { message: errorMessage }).sendResponse()
-    }
-  }
-
-  /**
-   * Generate report with AI
+   * Generate report
    */
   public generateReport = async (req: Request, res: Response) => {
     try {
@@ -393,10 +277,8 @@ export class AnalysisController {
 
       let report
       if (reportType === 'custom' && title && sections) {
-        // Custom report with specific sections
         report = await this.reportService.generateCustomReport(sessionId, title, sections)
       } else {
-        // AI-powered report (summary, detailed, or executive)
         report = await this.reportService.generateReport(sessionId, reportType)
       }
 
