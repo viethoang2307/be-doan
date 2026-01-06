@@ -22,15 +22,13 @@ export class DatasetEntity extends BaseEntity {
   @Column({ type: 'text', default: '' })
   content: string
 
-  @Column({ type: 'float' })
   avg_rating: number
 
-  @Column({ type: 'int' })
   total_downloads: number
 
   @Column({
     type: 'enum',
-    enum: ['private', 'org', 'public']
+    enum: ['private', 'public']
   })
   visibility: string
 
