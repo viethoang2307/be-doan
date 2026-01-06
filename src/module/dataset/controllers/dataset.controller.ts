@@ -1,5 +1,6 @@
 import { buildResponse, createMetadata } from '@/exceptions/api'
 import { except } from '@/exceptions/index'
+import { DatasetEntity } from '@/models/entity/dataset.entity'
 import { IDatasetFilter } from '@/module/dataset/interfaces/dataset.interface'
 import { DatasetService, ICreateDatasetRequest } from '@/module/dataset/services/dataset.service'
 import { IUpdateDataset } from '@/types/index'
@@ -26,18 +27,15 @@ export class DatasetController {
       const body = req.body as Record<string, any>
       const user = (req as any).user
 
-      // Validate authentication
       if (!user) {
         throw new Error('User authentication required')
       }
 
-      // Parse tags - support both array and comma-separated string
       let tags: string[] | undefined
       if (body.tags) {
         if (Array.isArray(body.tags)) {
           tags = body.tags
         } else if (typeof body.tags === 'string') {
-          // Support comma-separated string
           tags = body.tags
             .split(',')
             .map((tag: string) => tag.trim())
@@ -45,7 +43,6 @@ export class DatasetController {
         }
       }
 
-      // Build request for service
       const createRequest: ICreateDatasetRequest = {
         name: body.name,
         description: body.description,
@@ -59,7 +56,6 @@ export class DatasetController {
         content: body.content
       }
 
-      // Service handles all logic: validation, upload, transaction
       const dataset = await this.datasetService.createDataset(createRequest)
       buildResponse(res, { data: dataset, message: 'Tao dataset thanh cong' })
     } catch (error) {
@@ -123,7 +119,6 @@ export class DatasetController {
         }
       }
 
-      // Parse time filter
       if (req.query.time) {
         const timeValue = req.query.time as string
         if (['all', 'today', 'this_week', 'this_month', 'this_year'].includes(timeValue)) {
@@ -131,7 +126,6 @@ export class DatasetController {
         }
       }
 
-      // Parse price range
       if (req.query.minPrice) {
         const minPrice = Number.parseFloat(req.query.minPrice as string)
         if (!Number.isNaN(minPrice)) {
@@ -145,7 +139,6 @@ export class DatasetController {
         }
       }
 
-      // Parse minimum rating
       if (req.query.minRating) {
         const minRating = Number.parseFloat(req.query.minRating as string)
         if (!Number.isNaN(minRating)) {
@@ -153,7 +146,6 @@ export class DatasetController {
         }
       }
 
-      // Parse size range (in MB)
       if (req.query.minSize) {
         const minSize = Number.parseFloat(req.query.minSize as string)
         if (!Number.isNaN(minSize)) {
