@@ -116,9 +116,6 @@ export class OrderController {
     }
   }
 
-  /**
-   * Get order by ID
-   */
   public getOrderById = async (req: Request, res: Response) => {
     try {
       const id = Number.parseInt(req.params.id, 10)
@@ -139,7 +136,6 @@ export class OrderController {
         return
       }
 
-      // Get latest payment transaction info
       const latestTransaction = order.payment_transactions?.[0]
 
       buildResponse(res, {
@@ -157,9 +153,6 @@ export class OrderController {
     }
   }
 
-  /**
-   * Get orders list
-   */
   public getOrders = async (req: Request, res: Response) => {
     try {
       const page = this.parsePositiveInteger(req.query.page as string, FILTER.FILTER.PAGE)

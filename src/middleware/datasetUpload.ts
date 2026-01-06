@@ -6,14 +6,12 @@ import { Request } from 'express'
 import multer, { StorageEngine } from 'multer'
 import { CloudinaryStorage } from 'multer-storage-cloudinary'
 
-// Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET
 })
 
-// Cloudinary storage for thumbnails
 const cloudinaryStorage = new CloudinaryStorage({
   cloudinary,
   params: async (_req, file) => ({
@@ -24,7 +22,6 @@ const cloudinaryStorage = new CloudinaryStorage({
   })
 })
 
-// GCS storage for dataset files (lazy initialization)
 let gcsStorage: StorageEngine | null = null
 
 const getGCSStorage = () => {
@@ -48,7 +45,6 @@ const getGCSStorage = () => {
   return gcsStorage
 }
 
-// GCS storage for test dataset files (lazy initialization)
 let gcsTestStorage: StorageEngine | null = null
 
 const getGCSTestStorage = () => {
@@ -72,9 +68,6 @@ const getGCSTestStorage = () => {
   return gcsTestStorage
 }
 
-/**
- * Dual storage engine that routes files to different storages based on field name
- */
 class DualStorageEngine implements StorageEngine {
   _handleFile(
     req: Request,
@@ -82,17 +75,13 @@ class DualStorageEngine implements StorageEngine {
     callback: (error?: any, info?: Partial<Express.Multer.File>) => void
   ): void {
     try {
-      // Route to appropriate storage based on field name
       if (file.fieldname === 'datasetFile') {
-        // Use GCS storage for dataset files
         const storage = getGCSStorage()
         storage._handleFile(req, file, callback)
       } else if (file.fieldname === 'testDatasetFile') {
-        // Use GCS storage for test dataset files
         const storage = getGCSTestStorage()
         storage._handleFile(req, file, callback)
       } else if (file.fieldname === 'thumbnail') {
-        // Use Cloudinary storage for thumbnails
         cloudinaryStorage._handleFile(req, file, callback)
       } else {
         callback(new Error(`Unexpected field: ${file.fieldname}`))
@@ -104,7 +93,6 @@ class DualStorageEngine implements StorageEngine {
 
   _removeFile(req: Request, file: Express.Multer.File, callback: (error: Error | null) => void): void {
     try {
-      // Route to appropriate storage based on field name
       if (file.fieldname === 'datasetFile') {
         const storage = getGCSStorage()
         storage._removeFile(req, file, callback)
@@ -122,14 +110,10 @@ class DualStorageEngine implements StorageEngine {
   }
 }
 
-/**
- * Combined file filter for dataset, test dataset, and thumbnail
- */
 const combinedFileFilter = (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   if (file.fieldname === 'datasetFile') {
     datasetFileFilter(req, file, cb)
   } else if (file.fieldname === 'testDatasetFile') {
-    // Test dataset file has stricter size limit (10MB)
     if (file.size && file.size > 10 * 1024 * 1024) {
       const error = new Error('Test dataset file must not exceed 10MB')
       return cb(error)
@@ -144,15 +128,12 @@ const combinedFileFilter = (req: Request, file: Express.Multer.File, cb: multer.
   }
 }
 
-/**
- * Single multer instance with dual storage
- */
 const datasetUpload = multer({
   storage: new DualStorageEngine(),
   fileFilter: combinedFileFilter,
   limits: {
-    fileSize: 150 * 1024 * 1024, // 150MB max (for main dataset files)
-    files: 3 // Max 3 files (datasetFile + testDatasetFile + thumbnail)
+    fileSize: 100 * 1024 * 1024, //max size
+    files: 3 // 3 loai file duoc up
   }
 })
 

@@ -291,9 +291,6 @@ export class OrderService {
     return `${timestamp}${random}`.slice(-12)
   }
 
-  /**
-   * Get order by ID
-   */
   public async getOrderById(id: number, userId?: number): Promise<OrderEntity | null> {
     const order = await orderRepository.findOne({
       where: { id },
@@ -309,9 +306,6 @@ export class OrderService {
     return order
   }
 
-  /**
-   * Get orders with filters
-   */
   public async getOrders(filter: IOrderFilter, userId?: number): Promise<{ orders: OrderEntity[]; total: number }> {
     const page = filter.page || FILTER.FILTER.PAGE
     const limit = filter.limit || FILTER.FILTER.LIMIT
