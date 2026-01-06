@@ -208,7 +208,6 @@ export class DatasetService {
       skip
     })
 
-    // Add review count and average rating for each dataset
     const datasetsWithCounts = await Promise.all(
       datasets.map(async (dataset) => {
         const reviewStats = await datasetRepository
@@ -219,7 +218,6 @@ export class DatasetService {
           .where('dataset.id = :id', { id: dataset.id })
           .getRawOne()
 
-        // Add computed properties
         ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
         ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
         dataset.total_downloads = await datasetDownloadHistoryRepository.count({
@@ -241,6 +239,20 @@ export class DatasetService {
       .leftJoinAndSelect('datasets.user', 'user')
       .where('datasets.id = :id', { id })
       .getOne()
+
+    const reviewStats = await datasetRepository
+      .createQueryBuilder('dataset')
+      .select('COUNT(reviews.id)', 'reviewCount')
+      .addSelect('COALESCE(AVG(reviews.rating), 0)', 'avgRating')
+      .leftJoin('reviews', 'reviews', 'reviews.dataset_id = dataset.id')
+      .where('dataset.id = :id', { id })
+      .getRawOne()
+
+    ;(dataset as any).reviewCount = parseInt(reviewStats.reviewCount) || 0
+    ;(dataset as any).avg_rating = parseFloat(reviewStats.avgRating) || 0
+    ;(dataset as any).total_downloads = await datasetDownloadHistoryRepository.count({
+      where: { dataset: { id } }
+    })
 
     if (!dataset || !dataset.user) {
       return dataset
