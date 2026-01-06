@@ -13,13 +13,13 @@ export class ChallengeDataService {
       return null
     }
 
-    // Load files from challenge_data_file table
+    
     const dataFiles = await dataFileRepository.find({ 
       where: { challengeId },
       order: { createdAt: 'ASC' }
     })
 
-    // Group files by category (filter out null categories)
+    
     const trainingFiles = dataFiles
       .filter(f => f.category === ChallengeDataFileType.TRAINING)
       .map(f => ({
@@ -31,10 +31,10 @@ export class ChallengeDataService {
     const testFile = dataFiles.find(f => f.category === ChallengeDataFileType.TEST)
     const exampleSubmissionFile = dataFiles.find(f => f.category === ChallengeDataFileType.EXAMPLE_SUBMISSION)
 
-    // Exclude scoringRowIndices from response (internal use only for scoring)
+    
     const { scoringRowIndices, ...dataWithoutInternalFields } = challengeData
 
-    // Return data with files formatted
+    
     return {
       ...dataWithoutInternalFields,
       trainingFiles: trainingFiles.length > 0 ? trainingFiles : undefined,
@@ -48,7 +48,7 @@ export class ChallengeDataService {
         filePath: exampleSubmissionFile.filePath,
         description: exampleSubmissionFile.description || undefined
       } : undefined
-      // Note: expectedOutputFiles and scoringRowIndices are excluded from API response
+      
     }
   }
 }

@@ -98,7 +98,7 @@ export class ChallengeDiscussionService {
         return this.getFallbackTopics(challengeId, filters)
       }
 
-      // Map authorUser to author interface for each topic
+      
       topics.forEach(topic => {
         if (topic.authorUser) {
           topic.author = {
@@ -107,14 +107,14 @@ export class ChallengeDiscussionService {
             avatarUrl: topic.authorUser.avatar || undefined
           }
         } else if (topic.createdBy) {
-          // Fallback if user not found
+          
           topic.author = {
             id: topic.createdBy,
             name: 'Unknown',
             avatarUrl: undefined
           }
         } else {
-          // No author set
+          
           topic.author = {
             name: 'Unknown',
             avatarUrl: undefined
@@ -122,7 +122,7 @@ export class ChallengeDiscussionService {
         }
       })
 
-      // Set owned property based on current user ID
+      
       if (filters.currentUserId !== undefined) {
         topics.forEach(topic => {
           topic.owned = topic.createdBy === filters.currentUserId
@@ -148,7 +148,7 @@ export class ChallengeDiscussionService {
         relations: ['authorUser']
       })
       if (topic) {
-        // Map authorUser to author interface
+        
         if (topic.authorUser) {
           topic.author = {
             id: topic.authorUser.id,
@@ -168,24 +168,24 @@ export class ChallengeDiscussionService {
           }
         }
 
-        // Set owned property based on current user ID
+        
         if (currentUserId !== undefined) {
           topic.owned = topic.createdBy === currentUserId
         }
 
-        // Load comments from the separate table
+        
         const comments = await commentRepository.find({
           where: { topicId },
           order: { createdAt: 'ASC' }
         })
         
-        // Convert to interface format and build reply structure
+        
         const commentsMap = new Map<number, ChallengeDiscussionCommentData>()
         const rootComments: ChallengeDiscussionCommentData[] = []
         
-        // First pass: create all comment objects
+        
         for (const comment of comments) {
-          // Ensure author.id is set from createdBy if available
+          
           const authorId = comment.createdBy !== null && comment.createdBy !== undefined 
             ? comment.createdBy 
             : (comment.author?.id !== undefined && comment.author?.id !== null ? comment.author.id : undefined)
@@ -206,7 +206,7 @@ export class ChallengeDiscussionService {
           commentsMap.set(comment.id, commentInterface)
         }
         
-        // Second pass: build parent-child relationships
+        
         for (const comment of comments) {
           const commentInterface = commentsMap.get(comment.id)!
           if (comment.parentCommentId) {
@@ -222,7 +222,7 @@ export class ChallengeDiscussionService {
           }
         }
         
-        // Update comment count and assign comments as runtime property
+        
         topic.commentCount = comments.length
         topic.comments = rootComments
         
@@ -339,7 +339,7 @@ export class ChallengeDiscussionService {
   ): Promise<ChallengeDiscussionTopic> {
     const repository = getChallengeDiscussionRepository()
     
-    // Generate unique topic ID
+    
     const timestamp = Date.now()
     const topicId = `topic-${challengeId}-${timestamp}`
     
@@ -371,15 +371,15 @@ export class ChallengeDiscussionService {
         throw new Error('Bạn cần đăng nhập để upvote')
       }
 
-      // Initialize upvotedBy if it doesn't exist
+      
       const upvotedBy: number[] = Array.isArray(topic.upvotedBy) ? topic.upvotedBy : []
       
-      // Check if user has already upvoted
+      
       if (upvotedBy.includes(userId)) {
         throw new Error('Bạn đã upvote chủ đề này rồi')
       }
       
-      // Add user ID to upvotedBy array and increment votes
+      
       upvotedBy.push(userId)
       topic.upvotedBy = upvotedBy
       topic.votes = (topic.votes || 0) + 1
@@ -388,7 +388,7 @@ export class ChallengeDiscussionService {
       return topic
     } catch (error) {
       if (this.shouldFallback(error)) {
-        // For fallback data, just return the topic with incremented votes
+        
         const fallbackTopic = this.getFallbackTopic(challengeId, topicId)
         if (fallbackTopic) {
           fallbackTopic.votes = (fallbackTopic.votes || 0) + 1
@@ -419,7 +419,7 @@ export class ChallengeDiscussionService {
         return null
       }
       
-      // Create new comment in the database
+      
       const newComment = commentRepository.create({
         topicId,
         challengeId,
@@ -436,16 +436,16 @@ export class ChallengeDiscussionService {
       
       await commentRepository.save(newComment)
       
-      // Recalculate comment count from database
+      
       const commentCount = await commentRepository.count({ where: { topicId } })
       topic.commentCount = commentCount
       await repository.save(topic)
       
-      // Return updated topic with comments loaded (pass userId to ensure author.id is set)
+      
       return this.getDiscussionTopicById(challengeId, topicId, userId)
     } catch (error) {
       if (this.shouldFallback(error)) {
-        // For fallback data, add comment to the fallback topic
+        
         const fallbackTopic = this.getFallbackTopic(challengeId, topicId)
         if (fallbackTopic) {
           const commentId = `comment-${topicId}-${Date.now()}`
@@ -488,15 +488,15 @@ export class ChallengeDiscussionService {
         throw new Error('Bạn cần đăng nhập để upvote')
       }
 
-      // Initialize upvotedBy if it doesn't exist
+      
       const upvotedBy: number[] = Array.isArray(comment.upvotedBy) ? comment.upvotedBy : []
       
-      // Check if user has already upvoted
+      
       if (upvotedBy.includes(userId)) {
         throw new Error('Bạn đã upvote bình luận này rồi')
       }
       
-      // Add user ID to upvotedBy array and increment likes
+      
       upvotedBy.push(userId)
       comment.upvotedBy = upvotedBy
       comment.likes = (comment.likes || 0) + 1
@@ -525,14 +525,14 @@ export class ChallengeDiscussionService {
         throw new Error('Bạn cần đăng nhập để thực hiện thao tác này')
       }
 
-      // Check if user is the challenge owner
+      
       const challenge = await challengeRepository.findOne({ where: { id: challengeId } })
       const isChallengeOwner = challenge?.createdBy !== null && challenge?.createdBy !== undefined && Number(challenge.createdBy) === userId
 
-      // Check if user is the topic author
+      
       const isTopicOwner = topic.createdBy !== null && topic.createdBy !== undefined && topic.createdBy === userId
 
-      // Allow deletion if user is either the challenge owner or the topic owner
+      
       if (!isChallengeOwner && !isTopicOwner) {
         throw new Error('Bạn không có quyền xóa chủ đề thảo luận này')
       }
@@ -567,22 +567,22 @@ export class ChallengeDiscussionService {
         throw new Error('Bạn cần đăng nhập để thực hiện thao tác này')
       }
 
-      // Check if user is the challenge owner
+      
       const challenge = await challengeRepository.findOne({ where: { id: challengeId } })
       const isChallengeOwner = challenge?.createdBy !== null && challenge?.createdBy !== undefined && Number(challenge.createdBy) === userId
 
-      // Check if user is the comment author
+      
       const isCommentOwner = comment.createdBy !== null && comment.createdBy !== undefined && comment.createdBy === userId
 
-      // Allow deletion if user is either the challenge owner or the comment owner
+      
       if (!isChallengeOwner && !isCommentOwner) {
         throw new Error('Bạn không có quyền xóa bình luận này')
       }
 
-      // Delete the comment (cascade will handle replies)
+      
       await commentRepository.remove(comment)
       
-      // Update comment count on topic
+      
       const topic = await repository.findOne({ where: { challengeId, id: topicId } })
       if (topic) {
         const commentCount = await commentRepository.count({ where: { topicId } })

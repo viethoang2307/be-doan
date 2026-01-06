@@ -6,10 +6,7 @@ import { Request, Response } from 'express'
 export class ChallengeParticipantController {
   private readonly participantService = new ChallengeParticipantService()
 
-  /**
-   * Join a challenge
-   * POST /api/v1/challenges/:id/join
-   */
+  
   public joinChallenge = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id: challengeId } = req.params
@@ -49,10 +46,7 @@ export class ChallengeParticipantController {
     }
   }
 
-  /**
-   * Leave a challenge
-   * POST /api/v1/challenges/:id/leave
-   */
+  
   public leaveChallenge = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id: challengeId } = req.params
@@ -93,10 +87,7 @@ export class ChallengeParticipantController {
     }
   }
 
-  /**
-   * Check if user has joined a challenge
-   * GET /api/v1/challenges/:id/participation
-   */
+  
   public getParticipationStatus = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id: challengeId } = req.params
@@ -130,10 +121,7 @@ export class ChallengeParticipantController {
     }
   }
 
-  /**
-   * Get all participants for a challenge
-   * GET /api/v1/challenges/:id/participants
-   */
+  
   public getChallengeParticipants = async (req: Request, res: Response): Promise<void> => {
     try {
       const { id: challengeId } = req.params
@@ -155,10 +143,7 @@ export class ChallengeParticipantController {
     }
   }
 
-  /**
-   * Get all challenges a user has joined
-   * GET /api/v1/users/me/challenges
-   */
+  
   public getUserChallenges = async (req: Request, res: Response): Promise<void> => {
     try {
       const userId = (req as any).user?.id

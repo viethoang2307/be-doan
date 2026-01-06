@@ -21,7 +21,7 @@ export class ItemController {
 
   public listItems = async (req: Request, res: Response): Promise<void> => {
     try {
-      // Get pagination parameters from query
+      
       const page = parseInt(req.query.page as string) || 1
       const limit = parseInt(req.query.limit as string) || 12
 
@@ -67,10 +67,10 @@ export class ItemController {
     try {
       const { id } = req.params
       
-      // Extract numeric ID from 'item-123' format
+      
       const numericId = id.replace('item-', '')
       
-      // Try to find challenge by the numeric part of the ID (without pagination to search all)
+      
       const { challenges } = await this.challengeService.getAllChallengesWithParticipation(undefined)
       const challenge = challenges.find((c) => {
         const challengeNumericPart = c.id.replace(/\D/g, '')
