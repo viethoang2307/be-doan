@@ -1,5 +1,10 @@
 import { ChallengeLeaderboardEntry } from '@/models/entity/challengeLeaderboard.entity'
-import { getChallengeLeaderboardRepository, getChallengeSubmissionRepository, getChallengeParticipantRepository } from '@/repository/challengeRepo/challenge.repository'
+import {
+  getChallengeLeaderboardRepository,
+  getChallengeSubmissionRepository,
+  getChallengeParticipantRepository,
+  getChallengeRepository
+} from '@/repository/challengeRepo/challenge.repository'
 import { ChallengeSubmission } from '@/models/entity/challengeSubmission.entity'
 import { QueryFailedError, In } from 'typeorm'
 import { getUserRepository } from '@/repository/userRepo/user.repository'
@@ -210,12 +215,48 @@ export class ChallengeLeaderboardService {
     })
   }
 
+  private async isRegressionChallenge(challengeId: string): Promise<boolean> {
+    const challengeRepo = getChallengeRepository()
+    const challenge = await challengeRepo.findOne({
+      where: { id: challengeId },
+      select: ['id', 'problemType']
+    })
+    const problemType = challenge?.problemType ?? ''
+    return problemType.toLowerCase().includes('regression')
+  }
+
+  private parseScore(value?: string | null): number | null {
+    if (!value) {
+      return null
+    }
+    const parsed = Number.parseFloat(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+
+  private sortLeaderboardForRegression(entries: ChallengeLeaderboardEntry[]): ChallengeLeaderboardEntry[] {
+    const sorted = [...entries].sort((a, b) => {
+      const aScore = this.parseScore(a.score)
+      const bScore = this.parseScore(b.score)
+
+      if (aScore === null && bScore === null) return 0
+      if (aScore === null) return 1
+      if (bScore === null) return -1
+      return aScore - bScore
+    })
+
+    return sorted.map((entry, index) => ({
+      ...entry,
+      rank: index + 1
+    }))
+  }
+
   public async getLeaderboardForChallenge(
     challengeId: string,
     search?: string
   ): Promise<ChallengeLeaderboardEntry[]> {
     const repository = getChallengeLeaderboardRepository()
     const normalizedSearch = this.normalizeText(search?.trim() ?? '')
+    const isRegression = await this.isRegressionChallenge(challengeId)
 
     try {
       // Check if challenge has final scores
@@ -259,10 +300,11 @@ export class ChallengeLeaderboardService {
         : entries
 
       if (filteredEntries.length) {
-        return filteredEntries
+        return isRegression ? this.sortLeaderboardForRegression(filteredEntries) : filteredEntries
       }
 
-      return this.getFallback(challengeId, normalizedSearch)
+      const fallback = this.getFallback(challengeId, normalizedSearch)
+      return isRegression ? this.sortLeaderboardForRegression(fallback) : fallback
     } catch (error) {
       if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '42P01') {
         return this.getFallback(challengeId, normalizedSearch)
