@@ -26,12 +26,8 @@ export class DatasetService {
     @inject(UserService) private userService: UserService,
     @inject(OrderService) private orderService: OrderService
   ) {}
-  /**
-   * Create dataset with file upload (Transaction pattern)
-   * All steps must succeed or entire operation fails
-   */
+
   public async createDataset(request: ICreateDatasetRequest): Promise<DatasetEntity> {
-    // Step 1: Validate authentication and user
     const user = request.user
     if (!user || !user.id) {
       throw new Error('User is required to create a dataset')
@@ -42,10 +38,8 @@ export class DatasetService {
       throw new Error('User not found')
     }
 
-    // Step 2: Validate required fields
     this.validateCreateDatasetRequest(request)
 
-    // Step 3: Create and save dataset FIRST (without files)
     const newDataset: DatasetEntity = datasetRepository.create({
       name: request.name,
       description: request.description || null,
@@ -59,13 +53,10 @@ export class DatasetService {
 
     const savedDataset = await datasetRepository.save(newDataset)
 
-    // Step 4: Create StorageObjects with dataset reference
     const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
     const storageObjectsToCreate: StorageObjectEntity[] = []
 
-    // Create dataset file storage object
     if (request.datasetFile) {
-      // For GCS files, use gcsUri; for Cloudinary, use path
       const datasetFileUrl = (request.datasetFile as any).gcsUri || (request.datasetFile as any).path
       if (!datasetFileUrl) {
         throw new Error('Dataset file upload failed - no URL returned')
@@ -85,7 +76,6 @@ export class DatasetService {
       storageObjectsToCreate.push(datasetFileStorageObject)
     }
 
-    // Create test dataset file storage object (optional)
     if (request.testDatasetFile) {
       const testDatasetFileUrl = (request.testDatasetFile as any).gcsUri || (request.testDatasetFile as any).path
       if (!testDatasetFileUrl) {
@@ -106,9 +96,7 @@ export class DatasetService {
       storageObjectsToCreate.push(testDatasetFileStorageObject)
     }
 
-    // Create thumbnail storage object
     if (request.thumbnailFile) {
-      // Thumbnail always uses Cloudinary path
       const thumbnailUrl = (request.thumbnailFile as any).path
       if (!thumbnailUrl) {
         throw new Error('Thumbnail file upload failed - no URL returned')
@@ -128,31 +116,26 @@ export class DatasetService {
       storageObjectsToCreate.push(thumbnailStorageObject)
     }
 
-    // Validate that at least dataset file is provided
     if (storageObjectsToCreate.length === 0) {
       throw new Error('Dataset file is required')
     }
 
-    // Step 5: Save all StorageObjects
     if (storageObjectsToCreate.length > 0) {
       await storageRepository.save(storageObjectsToCreate)
     }
 
-    // Step 6: Process tags - check if exists, create if not, then link to dataset
     if (request.tags && request.tags.length > 0) {
       const tagEntities: TagEntity[] = []
 
       for (const tagName of request.tags) {
         if (!tagName || tagName.trim() === '') {
-          continue // Skip empty tag names
+          continue
         }
 
-        // Check if tag already exists
         let tag = await tagRepository.findOne({
           where: { name: tagName.trim() }
         })
 
-        // If tag doesn't exist, create a new one
         if (!tag) {
           tag = tagRepository.create({
             name: tagName.trim()
@@ -163,20 +146,17 @@ export class DatasetService {
         tagEntities.push(tag)
       }
 
-      // Link tags to dataset (TypeORM will handle the junction table dataset_tags)
       if (tagEntities.length > 0) {
         savedDataset.tags = tagEntities
         await datasetRepository.save(savedDataset)
       }
     }
 
-    // Reload dataset with all relations to return complete data
     const finalDataset = await datasetRepository.findOne({
       where: { id: savedDataset.id },
       relations: ['user', 'tags', 'storageObjects']
     })
 
-    // Generate and log signed URL for testing
     const datasetToReturn = finalDataset || savedDataset
     const datasetFile = datasetToReturn.storageObjects?.find((obj) => obj.fileType === 'dataset')
 
@@ -193,9 +173,6 @@ export class DatasetService {
     return datasetToReturn
   }
 
-  /**
-   * Validate create dataset request
-   */
   private validateCreateDatasetRequest(request: ICreateDatasetRequest): void {
     const requiredFields = ['name', 'content']
     for (const field of requiredFields) {
@@ -215,12 +192,6 @@ export class DatasetService {
     }
   }
 
-  /**
-   * Detect file format from URI (supports both GCS URI and HTTP URL)
-   * Examples:
-   * - gs://bucket/path/file.csv -> csv
-   * - https://cloudinary.com/path/file.jpg -> jpg
-   */
   private detectFormatFromUri(uri?: string): string | undefined {
     if (!uri) {
       return undefined
