@@ -16,6 +16,8 @@ import { inject, injectable } from 'tsyringe'
 import { IsNull } from 'typeorm'
 import { ICreateDatasetRequest, IDatasetFilter } from '../interfaces/dataset.interface'
 import { GCSSignedUrlService } from './gcs-signed-url.service'
+import datasetUpload from '@/middleware/datasetUpload'
+import { CloudinaryService } from '@/module/cloudinary/services/cloudinary.service'
 export { ICreateDatasetRequest } from '../interfaces/dataset.interface'
 
 @injectable()
@@ -24,14 +26,12 @@ export class DatasetService {
     @inject(GCSSignedUrlService)
     private readonly gcsSignedUrlService: GCSSignedUrlService,
     @inject(UserService) private userService: UserService,
-    @inject(OrderService) private orderService: OrderService
+    @inject(OrderService) private orderService: OrderService,
+    @inject(CloudinaryService) private cloudinaryService: CloudinaryService
   ) {}
 
   public async createDataset(request: ICreateDatasetRequest): Promise<DatasetEntity> {
     const user = request.user
-    if (!user || !user.id) {
-      throw new Error('User is required to create a dataset')
-    }
 
     const userData = await userRepository.findOne({ where: { id: user.id } })
     if (!userData) {
@@ -118,31 +118,25 @@ export class DatasetService {
 
     if (storageObjectsToCreate.length === 0) {
       throw new Error('Dataset file is required')
-    }
-
-    if (storageObjectsToCreate.length > 0) {
+    } else {
       await storageRepository.save(storageObjectsToCreate)
     }
 
     if (request.tags && request.tags.length > 0) {
       const tagEntities: TagEntity[] = []
-
       for (const tagName of request.tags) {
         if (!tagName || tagName.trim() === '') {
           continue
         }
-
         let tag = await tagRepository.findOne({
           where: { name: tagName.trim() }
         })
-
         if (!tag) {
           tag = tagRepository.create({
             name: tagName.trim()
           })
           tag = await tagRepository.save(tag)
         }
-
         tagEntities.push(tag)
       }
 
@@ -157,33 +151,16 @@ export class DatasetService {
       relations: ['user', 'tags', 'storageObjects']
     })
 
-    const datasetToReturn = finalDataset || savedDataset
-    const datasetFile = datasetToReturn.storageObjects?.find((obj) => obj.fileType === 'dataset')
-
-    if (datasetFile && datasetFile.uri) {
-      try {
-        const filename = datasetFile.originalName || datasetFile.filename || 'dataset-file'
-        const signedUrl = await this.gcsSignedUrlService.generateSignedDownloadUrl(datasetFile.uri, filename, 1440)
-        console.log('\n✅ SIGNED URL:', signedUrl, '\n')
-      } catch (error) {
-        console.error('Failed to generate signed URL:', error)
-      }
-    }
-
-    return datasetToReturn
+    return finalDataset || savedDataset
   }
 
   private validateCreateDatasetRequest(request: ICreateDatasetRequest): void {
-    const requiredFields = ['name', 'content']
+    const requiredFields = ['name', 'content', 'price']
     for (const field of requiredFields) {
       const value = (request as any)[field]
-      if (value === undefined || value === null || value === '') {
+      if (!value) {
         throw new Error(`${field} is required`)
       }
-    }
-
-    if (request.price === undefined || request.price === null) {
-      throw new Error('price is required')
     }
 
     const priceNum = Number(request.price)
@@ -257,7 +234,7 @@ export class DatasetService {
     return { datasets: datasetsWithCounts, total }
   }
 
-  public async getDatasetById(id: number, currentUserId?: number): Promise<DatasetEntity | null> {
+  public async getDatasetById(id: number): Promise<DatasetEntity | null> {
     const dataset = await datasetRepository
       .createQueryBuilder('datasets')
       .leftJoinAndSelect('datasets.storageObjects', 'storageObjects')
@@ -270,38 +247,13 @@ export class DatasetService {
       return dataset
     }
 
-    // Get followers count for the user
-    const followersCount = await followerRepository.count({
-      where: { user_id: dataset.user.id }
-    })
-
-    // Get datasets count for the user (excluding deleted)
     const datasetsCount = await datasetRepository.count({
       where: {
         user: { id: dataset.user.id },
         deletedAt: IsNull()
       }
     })
-
-    // Check if current user is following this user
-    let isFollowing = false
-    if (currentUserId && currentUserId !== dataset.user.id) {
-      const followRelation = await followerRepository.findOne({
-        where: {
-          user_id: dataset.user.id,
-          follower_id: currentUserId
-        }
-      })
-      isFollowing = !!followRelation
-    }
-
-    // Add counts and follow status to user object
-    ;(dataset.user as any).followersCount = followersCount
     ;(dataset.user as any).datasetsCount = datasetsCount
-    ;(dataset.user as any).isFollowing = isFollowing
-    dataset.total_downloads = await datasetDownloadHistoryRepository.count({
-      where: { dataset: { id: dataset.id } }
-    })
 
     return dataset
   }
@@ -404,11 +356,11 @@ export class DatasetService {
   }
 
   public async deleteDataset(id: number): Promise<boolean> {
-    const dataset = await datasetRepository.findOne({ where: { id } })
+    const dataset = await datasetRepository.findOne({ where: { id }, relations: ['storageObjects'] })
     if (!dataset) {
       throw new Error('Dataset not found')
     }
-
+    //await this.cloudinaryService.deleteFiles(dataset.storageObjects.map(storageobject => storageobject.filename || ''))
     const storageRepository = AppDataSource.getRepository(StorageObjectEntity)
     await storageRepository.delete({ dataset: { id } })
 
