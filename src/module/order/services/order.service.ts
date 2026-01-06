@@ -377,25 +377,32 @@ export class OrderService {
     )
   }
 
-  // ============ Statistics Methods ============
+  // ============REVENUE ============
 
   private parseDateRange(filter: IDateRangeFilter): { startDate: Date; endDate: Date } {
     const today = new Date()
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0)
+    const todayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999)
+
     let startDate: Date
     let endDate: Date
 
-    if (filter.startDate) {
+    if (filter.startDate && !filter.endDate) {
       const [year, month, day] = filter.startDate.split('-').map(Number)
       startDate = new Date(year, month - 1, day, 0, 0, 0, 0)
-    } else {
-      startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0)
-    }
-
-    if (filter.endDate) {
+      endDate = todayEnd
+    } else if (!filter.startDate && filter.endDate) {
+      startDate = todayStart
       const [year, month, day] = filter.endDate.split('-').map(Number)
       endDate = new Date(year, month - 1, day, 23, 59, 59, 999)
+    } else if (filter.startDate && filter.endDate) {
+      const [startYear, startMonth, startDay] = filter.startDate.split('-').map(Number)
+      startDate = new Date(startYear, startMonth - 1, startDay, 0, 0, 0, 0)
+      const [endYear, endMonth, endDay] = filter.endDate.split('-').map(Number)
+      endDate = new Date(endYear, endMonth - 1, endDay, 23, 59, 59, 999)
     } else {
-      endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999)
+      startDate = todayStart
+      endDate = todayEnd
     }
 
     return { startDate, endDate }
@@ -428,24 +435,22 @@ export class OrderService {
     const queryBuilder = orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.buyer', 'buyer')
-      .leftJoinAndSelect('order.seller', 'seller')
       .leftJoinAndSelect('order.dataset', 'dataset')
-      .leftJoinAndSelect('order.payment_transactions', 'transactions')
-      .where('seller.id = :sellerId', { sellerId })
+      .where('dataset.user.id= :sellerId', { sellerId })
       .andWhere('order.createdAt >= :startDate', { startDate })
       .andWhere('order.createdAt <= :endDate', { endDate })
+      .andWhere('order.status = :status', { status: 'PAID' })
 
     const total = await queryBuilder.getCount()
     const orders = await queryBuilder.orderBy('order.createdAt', 'DESC').skip(skip).take(limit).getMany()
 
     const orderItems: ISellerOrderItem[] = orders.map((order) => {
-      const latestTransaction = order.payment_transactions?.[0]
       return {
         date: order.createdAt,
-        orderCode: latestTransaction?.order_code || `ORD-${order.id}`,
-        buyerName: order.buyer?.displayName || order.buyer?.email || 'Unknown',
+        orderCode: `ORD-${order.id}`,
+        buyerName: order.buyer?.displayName || order.buyer?.email || 'Unknown Buyer',
         datasetName: order.dataset?.name || 'Unknown Dataset',
-        amount: latestTransaction?.amount || 0,
+        amount: order.dataset.price || 0,
         status: order.status
       }
     })
@@ -465,10 +470,9 @@ export class OrderService {
 
     const result = await orderRepository
       .createQueryBuilder('order')
-      .leftJoin('order.seller', 'seller')
-      .leftJoin('order.payment_transactions', 'transactions')
-      .select('SUM(transactions.amount)', 'totalRevenue')
-      .where('seller.id = :sellerId', { sellerId })
+      .leftJoin('order.dataset', 'dataset')
+      .select('SUM(dataset.price)', 'totalRevenue')
+      .where('dataset.user.id= :sellerId', { sellerId })
       .andWhere('order.status = :status', { status: 'PAID' })
       .andWhere('order.createdAt >= :startDate', { startDate })
       .andWhere('order.createdAt <= :endDate', { endDate })
@@ -492,16 +496,16 @@ export class OrderService {
 
     const totalOrders = await orderRepository
       .createQueryBuilder('order')
-      .leftJoin('order.seller', 'seller')
-      .where('seller.id = :sellerId', { sellerId })
+      .leftJoin('order.dataset', 'dataset')
+      .where('dataset.user.id= :sellerId', { sellerId })
       .andWhere('order.createdAt >= :startDate', { startDate })
       .andWhere('order.createdAt <= :endDate', { endDate })
       .getCount()
 
     const successfulOrders = await orderRepository
       .createQueryBuilder('order')
-      .leftJoin('order.seller', 'seller')
-      .where('seller.id = :sellerId', { sellerId })
+      .leftJoin('order.dataset', 'dataset')
+      .where('dataset.user.id= :sellerId', { sellerId })
       .andWhere('order.status = :status', { status: 'PAID' })
       .andWhere('order.createdAt >= :startDate', { startDate })
       .andWhere('order.createdAt <= :endDate', { endDate })
