@@ -159,7 +159,6 @@ export class DatasetController {
         }
       }
 
-      // Parse type (free or paid)
       if (req.query.type) {
         const typeValue = req.query.type as string
         if (typeValue === 'free' || typeValue === 'paid') {
@@ -167,7 +166,6 @@ export class DatasetController {
         }
       }
 
-      // Parse tagIds (can be array or single value, comma-separated string)
       if (req.query.tagIds) {
         if (Array.isArray(req.query.tagIds)) {
           filter.tagIds = (req.query.tagIds as string[])
@@ -175,7 +173,6 @@ export class DatasetController {
             .filter((id) => !Number.isNaN(id))
         } else {
           const tagIdsStr = req.query.tagIds as string
-          // Support comma-separated string or single value
           const tagIdsArray = tagIdsStr.split(',').map((id) => id.trim())
           filter.tagIds = tagIdsArray.map((id) => Number.parseInt(id, 10)).filter((id) => !Number.isNaN(id))
         }
