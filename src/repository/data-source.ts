@@ -10,7 +10,7 @@ export const AppDataSource = new DataSource({
   port: parseInt(process.env.DB_PORT || '5432', 10),
   username: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || '123456',
-  database: process.env.DB_NAME || 'doan',
+  database: process.env.DB_NAME || 'doan2',
 
   synchronize: true, // Disabled - using manual schema management via ensureChallengeSchema
   logging: false,
