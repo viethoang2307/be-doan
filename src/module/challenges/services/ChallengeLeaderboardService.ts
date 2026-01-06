@@ -128,12 +128,94 @@ const FALLBACK_LEADERBOARD: ChallengeLeaderboardEntry[] = [
 ] as ChallengeLeaderboardEntry[]
 
 export class ChallengeLeaderboardService {
+  private normalizeText(value?: string | null): string {
+    if (!value) {
+      return ''
+    }
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+  }
+
+  private levenshteinDistance(a: string, b: string): number {
+    if (a === b) {
+      return 0
+    }
+    if (!a) {
+      return b.length
+    }
+    if (!b) {
+      return a.length
+    }
+
+    const prev = new Array(b.length + 1).fill(0)
+    const curr = new Array(b.length + 1).fill(0)
+
+    for (let j = 0; j <= b.length; j++) {
+      prev[j] = j
+    }
+
+    for (let i = 1; i <= a.length; i++) {
+      curr[0] = i
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1
+        curr[j] = Math.min(
+          prev[j] + 1,
+          curr[j - 1] + 1,
+          prev[j - 1] + cost
+        )
+      }
+      for (let j = 0; j <= b.length; j++) {
+        prev[j] = curr[j]
+      }
+    }
+
+    return prev[b.length]
+  }
+
+  private getFuzzyThreshold(length: number): number {
+    if (length <= 2) return 0
+    if (length <= 4) return 1
+    if (length <= 7) return 2
+    return 3
+  }
+
+  private isApproximateMatch(query: string, target: string): boolean {
+    if (!query) return true
+    if (!target) return false
+
+    if (target.includes(query)) return true
+
+    const queryNoSpace = query.replace(/\s+/g, '')
+    const targetNoSpace = target.replace(/\s+/g, '')
+
+    if (targetNoSpace.includes(queryNoSpace)) return true
+
+    const threshold = this.getFuzzyThreshold(queryNoSpace.length)
+    if (threshold === 0) return false
+    if (Math.abs(queryNoSpace.length - targetNoSpace.length) > threshold) {
+      return false
+    }
+
+    if (this.levenshteinDistance(queryNoSpace, targetNoSpace) <= threshold) {
+      return true
+    }
+
+    const tokens = target.split(/\s+/).filter(Boolean)
+    return tokens.some((token) => {
+      if (token.includes(query)) return true
+      if (Math.abs(queryNoSpace.length - token.length) > threshold) return false
+      return this.levenshteinDistance(queryNoSpace, token) <= threshold
+    })
+  }
+
   public async getLeaderboardForChallenge(
     challengeId: string,
     search?: string
   ): Promise<ChallengeLeaderboardEntry[]> {
     const repository = getChallengeLeaderboardRepository()
-    const normalizedSearch = search?.trim().toLowerCase() ?? ''
+    const normalizedSearch = this.normalizeText(search?.trim() ?? '')
 
     try {
       // Check if challenge has final scores
@@ -170,9 +252,10 @@ export class ChallengeLeaderboardService {
       }
 
       const filteredEntries = normalizedSearch
-        ? entries.filter((entry) => 
-            entry.user?.displayName?.toLowerCase().includes(normalizedSearch) ?? false
-          )
+        ? entries.filter((entry) => {
+            const displayName = this.normalizeText(entry.user?.displayName ?? 'Unknown')
+            return this.isApproximateMatch(normalizedSearch, displayName)
+          })
         : entries
 
       if (filteredEntries.length) {
