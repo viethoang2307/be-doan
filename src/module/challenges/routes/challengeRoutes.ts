@@ -979,7 +979,7 @@ router.get('/:id/submissions', optionalAuthenticateToken, submissionController.l
  */
 router.post('/:id/submissions', authenticateToken, challengeFileUploadLocal.array('files', 10), submissionController.createSubmission)
 
-// File upload routes
+
 /**
  * @swagger
  * /api/v1/challenges/{challengeId}/files/upload:
@@ -1106,7 +1106,7 @@ router.get('/:challengeId/files/download-all', ChallengeFileController.downloadA
  */
 router.delete('/files/:fileId', ChallengeFileController.deleteFile)
 
-// Participant routes (protected)
+
 /**
  * @swagger
  * /api/v1/challenges/{id}/join:

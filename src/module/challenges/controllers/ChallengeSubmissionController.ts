@@ -22,7 +22,7 @@ export class ChallengeSubmissionController {
       const user = (req as any).user
       const userId = user?.id ? Number(user.id) : undefined
       
-      // Only filter by user if authenticated - if not authenticated, return empty array
+      
       const submissions = await this.submissionService.listSubmissions(id, sortOption, userId)
 
       buildResponse(res, {
@@ -56,19 +56,19 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Check max submissions limit per day
+      
       const challengeRepo = getChallengeRepository()
       const challenge = await challengeRepo.findOne({ where: { id: challengeId } })
       
       if (challenge?.maxSubmissions) {
         const submissionRepo = getChallengeSubmissionRepository()
         
-        // Get start of today (midnight) in UTC
+        
         const now = new Date()
         const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0))
         const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999))
         
-        // Count user's submissions for today only
+        
         const allSubmissions = await submissionRepo.find({ 
           where: { challengeId },
           order: { createdAt: 'DESC' }
@@ -79,7 +79,7 @@ export class ChallengeSubmissionController {
           if (!submissionUserId || submissionUserId !== String(userId)) {
             return false
           }
-          // Check if submission was created today
+          
           const submissionDate = new Date(sub.createdAt)
           return submissionDate >= startOfToday && submissionDate <= endOfToday
         })
@@ -103,7 +103,7 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Validate all files are CSV
+      
       const invalidFiles = files.filter(file => {
         const ext = file.originalname.toLowerCase().split('.').pop()
         return ext !== 'csv'
@@ -118,8 +118,8 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Validate file sizes (max 100MB per file)
-      const maxFileSize = 100 * 1024 * 1024 // 100MB
+      
+      const maxFileSize = 100 * 1024 * 1024 
       const oversizedFiles = files.filter(file => file.size > maxFileSize)
       
       if (oversizedFiles.length > 0) {
@@ -131,7 +131,7 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Get expected columns from challenge data (example submission or expected output file)
+      
       const dataRepo = getChallengeDataRepository()
       const challengeData = await dataRepo.findOne({ where: { challengeId } })
       const dataFileRepo = getChallengeDataFileRepository()
@@ -139,7 +139,7 @@ export class ChallengeSubmissionController {
       let expectedColumns: string[] | null = null
       let expectedFilePath: string | null = null
       
-      // Try to get expected columns from example submission file first, then expected output file
+      
       const exampleSubmissionFile = await dataFileRepo.findOne({
         where: { 
           challengeId,
@@ -160,10 +160,10 @@ export class ChallengeSubmissionController {
         expectedFilePath = expectedOutputFile.filePath
       }
       
-      // Read expected columns if reference file exists
+      
       if (expectedFilePath) {
         try {
-          // Convert relative path to absolute
+          
           let referencePath: string
           if (expectedFilePath.startsWith('/api/v1/')) {
             const relativePath = expectedFilePath.replace('/api/v1/challenges/files/download/', '')
@@ -179,21 +179,21 @@ export class ChallengeSubmissionController {
             const referenceLines = referenceContent.split('\n').filter(line => line.trim().length > 0)
             if (referenceLines.length > 0) {
               const referenceHeader = referenceLines[0].trim()
-              // Parse CSV header (handle both comma and semicolon delimiters)
+              
               const delimiter = referenceHeader.includes(',') ? ',' : ';'
               expectedColumns = referenceHeader.split(delimiter).map(col => col.trim().toLowerCase())
             }
           }
         } catch (error) {
           console.warn('Could not read expected columns from reference file:', error)
-          // Continue without column validation if reference file can't be read
+          
         }
       }
 
-      // Validate file content (CSV structure and column matching)
+      
       for (const file of files) {
         try {
-          // Read file from disk (multer diskStorage stores files on disk, not in buffer)
+          
           const filePath = file.path
           if (!fs.existsSync(filePath)) {
             buildResponse(res, {
@@ -204,10 +204,10 @@ export class ChallengeSubmissionController {
             return
           }
           
-          // Read file content for validation
+          
           const fileContent = fs.readFileSync(filePath, 'utf-8')
           
-          // Check for suspicious patterns
+          
           const suspiciousPatterns = [
             /<script/i,
             /javascript:/i,
@@ -234,7 +234,7 @@ export class ChallengeSubmissionController {
             }
           }
           
-          // Basic CSV structure validation
+          
           const lines = fileContent.split('\n').filter(line => line.trim().length > 0)
           if (lines.length === 0) {
             buildResponse(res, {
@@ -245,7 +245,7 @@ export class ChallengeSubmissionController {
             return
           }
           
-          // Check header exists and has proper format
+          
           const headerLine = lines[0].trim()
           if (!headerLine || (!headerLine.includes(',') && !headerLine.includes(';'))) {
             buildResponse(res, {
@@ -256,11 +256,11 @@ export class ChallengeSubmissionController {
             return
           }
           
-          // Parse CSV header
+          
           const delimiter = headerLine.includes(',') ? ',' : ';'
           const submissionColumns = headerLine.split(delimiter).map(col => col.trim().toLowerCase())
           
-          // Check for reasonable column count
+          
           if (submissionColumns.length < 1 || submissionColumns.length > 1000) {
             buildResponse(res, {
               statusCode: HTTP_STATUS.BAD_REQUEST,
@@ -270,9 +270,9 @@ export class ChallengeSubmissionController {
             return
           }
           
-          // Validate column matching if expected columns are available
+          
           if (expectedColumns && expectedColumns.length > 0) {
-            // Check if column count matches
+            
             if (submissionColumns.length !== expectedColumns.length) {
               buildResponse(res, {
                 statusCode: HTTP_STATUS.BAD_REQUEST,
@@ -282,7 +282,7 @@ export class ChallengeSubmissionController {
               return
             }
             
-            // Check if column names match (case-insensitive, order-sensitive)
+            
             const missingColumns: string[] = []
             const extraColumns: string[] = []
             
@@ -328,17 +328,17 @@ export class ChallengeSubmissionController {
         return
       }
 
-      // Store file paths as JSON array
+      
       const filePaths = files.map(file => 
         `/api/v1/challenges/submissions/download/${challengeId}/${file.filename}`
       )
 
-      // Get the first file path for scoring (assuming single submission file)
-      // Files are stored in uploads/challenges/{challengeId}/
+      
+      
       const firstFile = files[0]
       const submissionFilePath = path.join(process.cwd(), 'uploads/challenges', challengeId, firstFile.filename)
 
-      // Create submission first
+      
       const submission = await this.submissionService.createSubmission(
         challengeId,
         userId,
@@ -347,37 +347,37 @@ export class ChallengeSubmissionController {
         JSON.stringify(filePaths)
       )
 
-      // Score the submission asynchronously
+      
       let score: string | null = null
       let status: 'success' | 'error' = 'success'
       
       try {
-        // Score using 30% dataset (default, useFullDataset = false)
+        
         console.log(`[SUBMISSION] Scoring submission for challenge ${challengeId} using 30% dataset`)
         const scoringResult = await this.scoringService.scoreSubmission(
           challengeId,
           submissionFilePath
-          // useFullDataset defaults to false, so it will use 30% filtering
+          
         )
         
         score = scoringResult.overall_score.toFixed(6)
         status = 'success'
         console.log(`[SUBMISSION] Submission scored: ${score} (using 30% dataset)`)
         
-        // Update submission with score
+        
         await this.submissionService.updateSubmissionScore(
           submission.id,
           score,
           status
         )
         
-        // Update leaderboard
+        
         await this.leaderboardService.updateLeaderboardFromSubmissions(challengeId)
       } catch (scoringError) {
         console.error('Scoring error:', scoringError)
         status = 'error'
         
-        // Update submission with error status
+        
         await this.submissionService.updateSubmissionScore(
           submission.id,
           null,

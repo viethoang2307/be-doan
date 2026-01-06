@@ -119,13 +119,13 @@ export class ChallengeSubmissionService {
           order = { createdAt: 'DESC' }
       }
 
-      // Fetch all submissions
+      
       const allSubmissions = await repository.find({
         where: { challengeId },
         order
       })
 
-      // Filter by userId if provided (extract userId from submissionId pattern: challengeId-sub-userId-timestamp)
+      
       let submissions = allSubmissions
       if (userId !== undefined) {
         submissions = allSubmissions.filter(sub => {
@@ -136,14 +136,14 @@ export class ChallengeSubmissionService {
 
       if (submissions.length) {
         const items = submissions.map(toSubmissionItem)
-        // Handle score sorting with nulls last
+        
         if (sortBy === 'score_high' || sortBy === 'score_low') {
           return this.sortByScore(items, sortBy === 'score_high')
         }
         return items
       }
 
-      // Return empty array if filtering by user and no submissions found, otherwise return fallback
+      
       if (userId !== undefined) {
         return []
       }
@@ -166,12 +166,12 @@ export class ChallengeSubmissionService {
       const scoreA = a.score ? parseFloat(a.score) : null
       const scoreB = b.score ? parseFloat(b.score) : null
       
-      // Handle nulls - put them at the end
+      
       if (scoreA === null && scoreB === null) return 0
       if (scoreA === null) return 1
       if (scoreB === null) return -1
       
-      // Sort by score
+      
       if (descending) {
         return scoreB - scoreA
       } else {
@@ -183,10 +183,10 @@ export class ChallengeSubmissionService {
   private getFallback(challengeId: string, sortBy: 'recent' | 'oldest' | 'score_high' | 'score_low' = 'recent'): ChallengeSubmissionItem[] {
     const items = FALLBACK_SUBMISSIONS_BY_CHALLENGE[challengeId] ?? []
     
-    // Sort fallback data
+    
     switch (sortBy) {
       case 'recent':
-        // Already sorted by recent in fallback data
+        
         return items
       case 'oldest':
         return [...items].reverse()
@@ -208,7 +208,7 @@ export class ChallengeSubmissionService {
   ): Promise<ChallengeSubmission> {
     const repository = getChallengeSubmissionRepository()
     
-    // Generate unique submission ID
+    
     const timestamp = Date.now()
     const submissionId = `${challengeId}-sub-${userId}-${timestamp}`
     
@@ -218,8 +218,8 @@ export class ChallengeSubmissionService {
       title,
       description,
       filePaths,
-      status: 'success', // Default to success; can be updated after evaluation
-      score: null, // Score will be calculated later
+      status: 'success', 
+      score: null, 
       submittedAt: new Date().toLocaleString('vi-VN')
     })
     

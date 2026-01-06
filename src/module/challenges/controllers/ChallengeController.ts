@@ -75,11 +75,11 @@ export class ChallengeController {
     try {
       const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
       
-      // Get pagination parameters from query
+      
       const page = parseInt(req.query.page as string) || 1
       const limit = parseInt(req.query.limit as string) || 12
       
-      // Get filter parameter from query (all, created, joined)
+      
       const filter = (req.query.filter as 'all' | 'created' | 'joined') || 'all'
       
       const { challenges, total } = await this.challengeService.getAllChallengesWithParticipation(userId, page, limit, filter)
@@ -113,11 +113,11 @@ export class ChallengeController {
       let { id } = req.params
       const userId = (req as any).user?.id ? Number((req as any).user.id) : undefined
       
-      // Handle item- prefix: try to find challenge by stripping the prefix
+      
       let challenge = await this.challengeService.getChallengeById(id)
       
       if (!challenge && id.startsWith('item-')) {
-        // Try finding by the numeric part or by matching challenges
+        
         const numericId = id.replace('item-', '')
         const { challenges } = await this.challengeService.getAllChallengesWithParticipation(userId)
         challenge = challenges.find((c) => {
@@ -135,7 +135,7 @@ export class ChallengeController {
         return
       }
 
-      // Check if user has joined
+      
       let hasJoined = false
       if (userId) {
         hasJoined = await this.challengeService.checkUserParticipation(userId, challenge.id)
@@ -160,14 +160,14 @@ export class ChallengeController {
     try {
       const body = req.body as Partial<CreateChallengeDto>
       
-      // Extract user ID from request - prioritize req.user.id from auth middleware
+      
       const userIdFromAuth = (req as any).user?.id
       const userIdFromBody = body.createdBy
       const userId = userIdFromAuth !== undefined && userIdFromAuth !== null
         ? Number(userIdFromAuth)
         : (userIdFromBody !== undefined && userIdFromBody !== null ? Number(userIdFromBody) : undefined)
 
-      // Validate required fields
+      
       if (!body.name || !body.description) {
         buildResponse(res, {
           success: false,
@@ -177,7 +177,7 @@ export class ChallengeController {
         return
       }
 
-      // Validate user ID is present
+      
       if (!userId || isNaN(userId)) {
         buildResponse(res, {
           success: false,
@@ -187,12 +187,12 @@ export class ChallengeController {
         return
       }
 
-      // Validate date range: end date must be later than start date
+      
       if (body.startDate && body.endDate) {
         const startDate = new Date(body.startDate)
         const endDate = new Date(body.endDate)
         
-        // Check if dates are valid
+        
         if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
           buildResponse(res, {
             success: false,
@@ -202,7 +202,7 @@ export class ChallengeController {
           return
         }
         
-        // Check if end date is after start date
+        
         if (endDate <= startDate) {
           buildResponse(res, {
             success: false,
@@ -213,10 +213,10 @@ export class ChallengeController {
         }
       }
 
-      // Generate slug from name and ensure uniqueness
+      
       const slug = await this.generateUniqueSlug(body.name, body.id)
 
-      // Determine status based on dates
+      
       let status = body.status || ChallengeStatus.UPCOMING
       if (body.startDate && body.endDate) {
         const startDate = new Date(body.startDate)
@@ -257,7 +257,7 @@ export class ChallengeController {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to create challenge'
       
-      // Handle duplicate key error
+      
       if (message.includes('duplicate key') || message.includes('already exists')) {
         buildResponse(res, {
           success: false,
@@ -280,13 +280,13 @@ export class ChallengeController {
       const { id } = req.params
       const body = req.body as Partial<CreateChallengeDto>
       
-      // Extract user ID from request
+      
       const userIdFromAuth = (req as any).user?.id
       const userId = userIdFromAuth !== undefined && userIdFromAuth !== null
         ? Number(userIdFromAuth)
         : undefined
 
-      // Check if user is authenticated
+      
       if (!userId || isNaN(userId)) {
         buildResponse(res, {
           success: false,
@@ -296,7 +296,7 @@ export class ChallengeController {
         return
       }
 
-      // Check if challenge exists and user is the creator
+      
       const challengeRepository = getChallengeRepository()
       const existingChallenge = await challengeRepository.findOne({ where: { id } })
       
@@ -309,7 +309,7 @@ export class ChallengeController {
         return
       }
 
-      // Verify user is the creator
+      
       if (existingChallenge.createdBy !== userId) {
         buildResponse(res, {
           success: false,
@@ -319,7 +319,7 @@ export class ChallengeController {
         return
       }
 
-      // Check if challenge is currently happening (ongoing) - prevent editing if it is
+      
       const now = new Date()
       const hasStarted = existingChallenge.startDate ? new Date(existingChallenge.startDate) <= now : false
       const hasEnded = existingChallenge.endDate ? new Date(existingChallenge.endDate) < now : false
@@ -334,7 +334,7 @@ export class ChallengeController {
         return
       }
 
-      // Validate date range: end date must be later than start date
+      
       if (body.startDate && body.endDate) {
         const startDate = new Date(body.startDate)
         const endDate = new Date(body.endDate)
@@ -358,7 +358,7 @@ export class ChallengeController {
         }
       }
 
-      // Determine status based on dates
+      
       let status = body.status || existingChallenge.status
       if (body.startDate && body.endDate) {
         const startDate = new Date(body.startDate)
@@ -374,7 +374,7 @@ export class ChallengeController {
       }
 
       const updateDto: CreateChallengeDto = {
-        id: id, // Keep the same ID
+        id: id, 
         name: body.name ?? existingChallenge.name,
         description: body.description ?? existingChallenge.description,
         problemType: body.problemType ?? existingChallenge.problemType,
@@ -385,7 +385,7 @@ export class ChallengeController {
         endDate: body.endDate ?? existingChallenge.endDate,
         maxSubmissions: body.maxSubmissions !== undefined ? body.maxSubmissions : existingChallenge.maxSubmissions ?? null,
         status,
-        createdBy: existingChallenge.createdBy, // Keep original creator
+        createdBy: existingChallenge.createdBy, 
         overviewContent: body.overviewContent,
         dataResources: body.dataResources,
         rule: body.rule ?? (existingChallenge.rule ?? undefined)
@@ -393,7 +393,7 @@ export class ChallengeController {
 
       const challenge = await this.challengeService.updateChallenge(id, updateDto)
 
-      // Get participants count
+      
       const participantRepository = getChallengeParticipantRepository()
       const participantsCount = await participantRepository.count({ where: { challengeId: id } })
 
@@ -416,13 +416,13 @@ export class ChallengeController {
     try {
       const { id } = req.params
       
-      // Extract user ID from request - same pattern as updateChallenge
+      
       const userIdFromAuth = (req as any).user?.id
       const userId = userIdFromAuth !== undefined && userIdFromAuth !== null
         ? Number(userIdFromAuth)
         : undefined
 
-      // Check if user is authenticated
+      
       if (!userId || isNaN(userId)) {
         buildResponse(res, {
           success: false,
@@ -432,7 +432,7 @@ export class ChallengeController {
         return
       }
 
-      // Get the challenge first to check ownership
+      
       const challenge = await this.challengeService.getChallengeById(id)
       
       if (!challenge) {
@@ -444,7 +444,7 @@ export class ChallengeController {
         return
       }
 
-      // Check if user is the creator - ensure both are numbers for comparison
+      
       const challengeCreatorId = challenge.createdBy ? Number(challenge.createdBy) : null
       if (!challengeCreatorId || challengeCreatorId !== userId) {
         buildResponse(res, {
@@ -455,7 +455,7 @@ export class ChallengeController {
         return
       }
 
-      // Check if challenge has started - prevent deletion if it has (whether ongoing or ended)
+      
       const now = new Date()
       const hasStarted = challenge.startDate ? new Date(challenge.startDate) <= now : false
       const hasEnded = challenge.endDate ? new Date(challenge.endDate) < now : false
@@ -478,7 +478,7 @@ export class ChallengeController {
         return
       }
 
-      // Delete the challenge
+      
       await this.challengeService.deleteChallenge(id)
 
       buildResponse(res, {
@@ -496,21 +496,18 @@ export class ChallengeController {
     }
   }
 
-  /**
-   * Generate a unique slug from challenge name
-   * If slug already exists, append a number to make it unique
-   */
+  
   private async generateUniqueSlug(name: string, providedId?: string): Promise<string> {
-    // If provided ID exists, use it as base (for edit mode)
+    
     let baseSlug = providedId || name
       .toLowerCase()
       .trim()
-      .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
-      .replace(/\s+/g, '-') // Replace spaces with hyphens
-      .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen
-      .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+      .replace(/[^a-z0-9\s-]/g, '') 
+      .replace(/\s+/g, '-') 
+      .replace(/-+/g, '-') 
+      .replace(/^-|-$/g, '') 
 
-    // Ensure slug is not empty
+    
     if (!baseSlug) {
       baseSlug = 'challenge'
     }
@@ -519,17 +516,17 @@ export class ChallengeController {
     let slug = baseSlug
     let counter = 1
 
-    // Check if slug exists and increment counter until we find a unique one
+    
     while (true) {
       const existingChallenge = await challengeRepository.findOne({
         where: { id: slug }
       })
 
       if (!existingChallenge) {
-        break // Slug is unique
+        break 
       }
 
-      // Append counter to make it unique
+      
       slug = `${baseSlug}-${counter}`
       counter++
     }

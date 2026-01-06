@@ -47,7 +47,7 @@ export class ChallengeService {
     const repository = getChallengeRepository()
     const participantRepository = getChallengeParticipantRepository()
 
-    // Build base query for counting and filtering
+    
     let countQuery = repository
       .createQueryBuilder('challenge')
       .select('COUNT(DISTINCT challenge.id)', 'count')
@@ -55,13 +55,13 @@ export class ChallengeService {
     let queryBuilder = repository
       .createQueryBuilder('challenge')
 
-    // Apply filter if provided (skip 'all' filter)
+    
     if (filter && filter !== 'all' && userId) {
       if (filter === 'created') {
         countQuery = countQuery.where('challenge.created_by = :userId', { userId })
         queryBuilder = queryBuilder.where('challenge.created_by = :userId', { userId })
       } else if (filter === 'joined') {
-        // For joined filter, we need to join with participants table
+        
         countQuery = countQuery
           .innerJoin('challenge_participant', 'participant', 'participant.challenge_id = challenge.id')
           .where('participant.user_id = :userId', { userId })
@@ -77,23 +77,23 @@ export class ChallengeService {
     const countResult = await countQuery.getRawOne()
     const total = parseInt(countResult.count) || 0
 
-    // Build main query with proper ordering
-    // Sort by: latest updated/created (newest first)
+    
+    
     queryBuilder = queryBuilder
       .orderBy('challenge.updatedAt', 'DESC', 'NULLS LAST')
       .addOrderBy('challenge.createdAt', 'DESC', 'NULLS LAST')
       .addOrderBy('challenge.endDate', 'DESC', 'NULLS LAST')
 
-    // Apply pagination if provided
+    
     if (page && limit) {
       const skip = (page - 1) * limit
       queryBuilder = queryBuilder.skip(skip).take(limit)
     }
 
-    // Get paginated challenges first
+    
     const challenges = await queryBuilder.getMany()
 
-    // Then load leaderboard for each challenge separately to avoid pagination issues
+    
     const challengesWithLeaderboard = await Promise.all(
       challenges.map(async (challenge) => {
         const fullChallenge = await repository
@@ -107,7 +107,7 @@ export class ChallengeService {
       })
     )
 
-    // Calculate participant count for each challenge
+    
     const challengesWithCounts = await Promise.all(
       challengesWithLeaderboard.map(async (challenge) => {
         const participantsCount = await participantRepository.count({
@@ -127,7 +127,7 @@ export class ChallengeService {
     const criterionRepository = getChallengeEvaluationCriterionRepository()
     const dataRepository = getChallengeDataRepository()
 
-    // Use findOne with relations to ensure all fields are loaded
+    
     const challenge = await repository.findOne({
       where: { id },
       relations: ['leaderboard', 'leaderboard.user'],
@@ -142,15 +142,15 @@ export class ChallengeService {
       return null
     }
 
-    // Load overview from separate table
+    
     const overview = await overviewRepository.findOne({ where: { challengeId: id } })
     if (overview) {
-      // Load evaluation criteria
+      
       const criteria = await criterionRepository.find({
         where: { challengeId: id },
         order: { displayOrder: 'ASC' }
       })
-      // Map overview to overviewContent format for backward compatibility
+      
       ;(challenge as any).overviewContent = {
         summary: overview.summary,
         overviewParagraphs: overview.overviewParagraphs,
@@ -164,18 +164,18 @@ export class ChallengeService {
       }
     }
 
-    // Load data from separate table
+    
     const data = await dataRepository.findOne({ where: { challengeId: id } })
     const dataFileRepository = getChallengeDataFileRepository()
     
     if (data) {
-      // Load files from challenge_data_file table
+      
       const dataFiles = await dataFileRepository.find({ 
         where: { challengeId: id },
         order: { createdAt: 'ASC' }
       })
       
-      // Group files by category (filter out null categories)
+      
       const trainingFiles = dataFiles
         .filter(f => f.category === ChallengeDataFileType.TRAINING)
         .map(f => ({
@@ -187,7 +187,7 @@ export class ChallengeService {
       const testFile = dataFiles.find(f => f.category === ChallengeDataFileType.TEST)
       const exampleSubmissionFile = dataFiles.find(f => f.category === ChallengeDataFileType.EXAMPLE_SUBMISSION)
       
-      // Map data to dataResources format for backward compatibility
+      
       ;(challenge as any).dataResources = {
         datasetDescription: data.datasetDescription,
         dataFields: data.dataFields,
@@ -202,11 +202,11 @@ export class ChallengeService {
           filePath: exampleSubmissionFile.filePath,
           description: exampleSubmissionFile.description || undefined
         } : undefined
-        // Note: expectedOutputFiles and scoringRowIndices are excluded from API response
+        
       }
     }
 
-    // Calculate participant count
+    
     const participantsCount = await participantRepository.count({
       where: { challengeId: challenge.id, status: ParticipantStatus.ACTIVE }
     })
@@ -214,9 +214,7 @@ export class ChallengeService {
     return { ...challenge, participantsCount }
   }
 
-  /**
-   * Check if a user has joined a specific challenge
-   */
+  
   public async checkUserParticipation(userId: number, challengeId: string): Promise<boolean> {
     const repository = getChallengeParticipantRepository()
     
@@ -227,9 +225,7 @@ export class ChallengeService {
     return !!participant
   }
 
-  /**
-   * Get all challenges with participation status for a user
-   */
+  
   public async getAllChallengesWithParticipation(
     userId?: number, 
     page?: number, 
@@ -262,11 +258,11 @@ export class ChallengeService {
   }
 
   public async createChallenge(dto: CreateChallengeDto): Promise<Challenge> {
-    // Use transaction to ensure all related records are created
+    
     return await AppDataSource.transaction(async (manager) => {
       const challengeRepository = manager.getRepository(Challenge)
       
-      // Create main challenge record
+      
       const challenge = challengeRepository.create({
         id: dto.id,
         name: dto.name,
@@ -285,7 +281,7 @@ export class ChallengeService {
 
       const savedChallenge = await challengeRepository.save(challenge)
 
-      // Create overview record if overview content is provided
+      
       if (dto.overviewContent) {
         const overviewRepository = manager.getRepository(ChallengeOverview)
         const awards = dto.overviewContent.awards || { first: 0, second: 0, third: 0 }
@@ -302,7 +298,7 @@ export class ChallengeService {
         })
         await manager.save(overview)
 
-        // Save evaluation criteria if provided
+        
         if (dto.overviewContent.evaluationCriteria && Array.isArray(dto.overviewContent.evaluationCriteria)) {
           const criterionRepository = getChallengeEvaluationCriterionRepository()
           for (let i = 0; i < dto.overviewContent.evaluationCriteria.length; i++) {
@@ -320,7 +316,7 @@ export class ChallengeService {
         }
       }
 
-      // Create data record if data resources are provided
+      
       if (dto.dataResources) {
         const dataRepository = getChallengeDataRepository()
         const data = dataRepository.create({
@@ -337,17 +333,17 @@ export class ChallengeService {
   }
 
   public async updateChallenge(id: string, dto: CreateChallengeDto): Promise<Challenge> {
-    // Use transaction to ensure all related records are updated
+    
     return await AppDataSource.transaction(async (manager) => {
       const challengeRepository = manager.getRepository(Challenge)
       
-      // Check if challenge exists
+      
       const existingChallenge = await challengeRepository.findOne({ where: { id } })
       if (!existingChallenge) {
         throw new Error('Challenge not found')
       }
 
-      // Update main challenge record
+      
       await challengeRepository.update(id, {
         name: dto.name,
         description: dto.description,
@@ -367,7 +363,7 @@ export class ChallengeService {
         throw new Error('Failed to update challenge')
       }
 
-      // Update overview record if overview content is provided
+      
       if (dto.overviewContent) {
         const overviewRepository = manager.getRepository(ChallengeOverview)
         const existingOverview = await overviewRepository.findOne({ where: { challengeId: id } })
@@ -399,12 +395,12 @@ export class ChallengeService {
           await manager.save(overview)
         }
 
-        // Update evaluation criteria - delete old ones and create new ones
+        
         if (dto.overviewContent.evaluationCriteria && Array.isArray(dto.overviewContent.evaluationCriteria)) {
           const criterionRepository = getChallengeEvaluationCriterionRepository()
-          // Delete existing criteria
+          
           await criterionRepository.delete({ challengeId: id })
-          // Create new criteria
+          
           for (let i = 0; i < dto.overviewContent.evaluationCriteria.length; i++) {
             const criterion = dto.overviewContent.evaluationCriteria[i]
             const entity = criterionRepository.create({
@@ -420,7 +416,7 @@ export class ChallengeService {
         }
       }
 
-      // Update data record if data resources are provided
+      
       if (dto.dataResources) {
         const dataRepository = getChallengeDataRepository()
         const existingData = await dataRepository.findOne({ where: { challengeId: id } })
@@ -429,8 +425,8 @@ export class ChallengeService {
           await dataRepository.update(existingData.challengeId, {
             datasetDescription: dto.dataResources.datasetDescription || '',
             dataFields: dto.dataResources.dataFields || []
-            // Note: trainingFiles, testFiles, exampleSubmissionFiles, expectedOutputFiles
-            // are managed separately through file uploads, not through the DTO
+            
+            
           })
         } else {
           const data = dataRepository.create({
@@ -448,11 +444,11 @@ export class ChallengeService {
   }
 
   public async deleteChallenge(id: string): Promise<void> {
-    // Use transaction to ensure all related records are deleted
+    
     await AppDataSource.transaction(async (manager) => {
       const challengeRepository = manager.getRepository(Challenge)
       
-      // Delete the challenge (cascade should handle related records)
+      
       const result = await challengeRepository.delete({ id })
       
       if (result.affected === 0) {

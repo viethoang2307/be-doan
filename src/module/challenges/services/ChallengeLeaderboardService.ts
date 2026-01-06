@@ -259,16 +259,16 @@ export class ChallengeLeaderboardService {
     const isRegression = await this.isRegressionChallenge(challengeId)
 
     try {
-      // Check if challenge has final scores
+      
       const hasFinalScores = await repository.findOne({
         where: { challengeId, isFinal: true }
       })
 
       console.log(`[LEADERBOARD] Querying leaderboard for challenge ${challengeId}, hasFinalScores: ${!!hasFinalScores}`)
 
-      // If final scores exist, only return final scores. Otherwise, return interim scores.
-      // If isFinal column doesn't exist, query without the isFinal filter
-      // Load user relations for search filtering
+      
+      
+      
       let entries: ChallengeLeaderboardEntry[]
       try {
         entries = await repository.find({
@@ -279,7 +279,7 @@ export class ChallengeLeaderboardService {
           order: { rank: 'ASC' }
         })
       } catch (error: any) {
-        // If column doesn't exist, fall back to querying all entries
+        
         if (error?.message?.includes('is_final') || error?.message?.includes('column')) {
           console.warn(`[LEADERBOARD] isFinal column may not exist, querying all entries for challenge ${challengeId}`)
           entries = await repository.find({
@@ -319,20 +319,17 @@ export class ChallengeLeaderboardService {
       return candidates
     }
 
-    // For fallback, we can't search by user name since we don't have user relations
-    // Return all candidates if search is provided (or implement user lookup if needed)
+    
+    
     return candidates
   }
 
-  /**
-   * Update leaderboard from submissions
-   * Groups submissions by user, finds best score, and ranks them
-   */
+  
   public async updateLeaderboardFromSubmissions(challengeId: string): Promise<void> {
     const submissionRepo = getChallengeSubmissionRepository()
     const leaderboardRepo = getChallengeLeaderboardRepository()
 
-    // Get all successful submissions with scores
+    
     const submissions = await submissionRepo.find({
       where: {
         challengeId,
@@ -340,7 +337,7 @@ export class ChallengeLeaderboardService {
       }
     })
 
-    // Group by user (extract from submissionId: {challengeId}-sub-{userId}-{timestamp})
+    
     const userScores: Map<number, { bestScore: number; submissionCount: number; lastSubmission: Date }> = new Map()
 
     for (const submission of submissions) {
@@ -368,34 +365,34 @@ export class ChallengeLeaderboardService {
       }
     }
 
-    // Convert to array and sort by score (descending)
+    
     const sortedUsers = Array.from(userScores.entries())
       .map(([userId, data]) => ({ userId, ...data }))
       .sort((a, b) => b.bestScore - a.bestScore)
 
-    // Delete existing interim leaderboard entries (keep final entries if they exist)
+    
     await leaderboardRepo.delete({ challengeId, isFinal: false })
 
-    // Fetch user information and participant data
+    
     const userRepo = getUserRepository()
     const participantRepo = getChallengeParticipantRepository()
     
-    // Get all unique user IDs
+    
     const userIds = sortedUsers.map(u => u.userId)
     
-    // Fetch users in batch
+    
     const users = userIds.length > 0 ? await userRepo.find({
       where: { id: In(userIds) }
     }) : []
     const userMap = new Map(users.map(u => [u.id, u]))
     
-    // Fetch participants in batch
+    
     const participants = userIds.length > 0 ? await participantRepo.find({
       where: { userId: In(userIds), challengeId }
     }) : []
     const participantMap = new Map(participants.map(p => [p.userId, p]))
 
-    // Create new leaderboard entries with real user data
+    
     const entries = sortedUsers.map((user, index) => {
       const participant = participantMap.get(user.userId)
       

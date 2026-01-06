@@ -12,8 +12,8 @@ export class ChallengeOverviewService {
       return null
     }
 
-    // Note: evaluationCriteria is loaded from challenge_evaluation_criterion table
-    // but not stored in challenge_overview table anymore
+    
+    
     
     return overview
   }

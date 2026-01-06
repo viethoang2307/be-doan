@@ -9,12 +9,9 @@ export class ChallengeCronService {
     this.finalizationService = new ChallengeFinalizationService()
   }
 
-  /**
-   * Start the cronjob to check for ended challenges daily
-   * Runs at 12:01 AM every day
-   */
+  
   public start(): void {
-    // Run daily at 12:01 AM
+    
     this.dailyJob = cron.schedule('1 0 * * *', async () => {
       console.log('Running daily challenge finalization check...')
       try {
@@ -28,9 +25,7 @@ export class ChallengeCronService {
     console.log('Challenge finalization cronjob started (runs daily at 12:01 AM)')
   }
 
-  /**
-   * Stop the cronjob
-   */
+  
   public stop(): void {
     if (this.dailyJob) {
       this.dailyJob.stop()
@@ -39,9 +34,7 @@ export class ChallengeCronService {
     }
   }
 
-  /**
-   * Process ended challenges immediately (for initialization)
-   */
+  
   public async processEndedChallengesNow(): Promise<void> {
     console.log('Processing ended challenges on startup...')
     try {

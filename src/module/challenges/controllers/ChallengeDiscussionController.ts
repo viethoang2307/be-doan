@@ -119,7 +119,7 @@ export class ChallengeDiscussionController {
         return
       }
 
-      // Get user info from request (should be set by auth middleware)
+      
       const user = (req as any).user
       const authorName = user?.displayName || user?.name || user?.username || 'Anonymous User'
       const authorAvatar = user?.avatar || user?.avatarUrl || undefined
@@ -207,7 +207,7 @@ export class ChallengeDiscussionController {
         return
       }
 
-      // Get user info from request (should be set by auth middleware)
+      
       const user = (req as any).user
       const authorName = user?.name || user?.displayName || user?.username || 'Anonymous User'
       const authorAvatar = user?.avatar || user?.avatarUrl || undefined
@@ -294,7 +294,7 @@ export class ChallengeDiscussionController {
         return
       }
 
-      // Return updated topic with all comments
+      
       const topic = await this.discussionService.getDiscussionTopicById(challengeId, topicId)
       
       buildResponse(res, {
