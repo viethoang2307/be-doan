@@ -55,7 +55,8 @@ public class SecurityConfig {
                                 "/api/v1/challenges/**",
                                 "/items/**"
                         ).permitAll()
-                        .anyRequest().permitAll() // Cho phép linh hoạt trong giai đoạn chuyển đổi ban đầu
+                        .requestMatchers("/api/v1/chatbot/**").authenticated()
+                        .anyRequest().permitAll()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
