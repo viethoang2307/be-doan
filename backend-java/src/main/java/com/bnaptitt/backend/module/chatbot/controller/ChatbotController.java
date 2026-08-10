@@ -1,36 +1,82 @@
 package com.bnaptitt.backend.module.chatbot.controller;
 
 import com.bnaptitt.backend.global.response.ApiResponse;
-import com.bnaptitt.backend.module.chatbot.service.DuckDBService;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import com.bnaptitt.backend.module.chatbot.application.ChatbotApplicationService;
+import com.bnaptitt.backend.module.chatbot.application.CurrentUserService;
+import com.bnaptitt.backend.module.chatbot.application.dto.ChatbotDtos;
 import lombok.RequiredArgsConstructor;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.sql.SQLException;
+import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/chatbot")
 @RequiredArgsConstructor
-@Tag(name = "AI Data Analytics Chatbot", description = "APIs truy vấn phân tích dữ liệu qua DuckDB & LLM")
+@Validated
 public class ChatbotController {
 
-    private final DuckDBService duckDBService;
+    private final ChatbotApplicationService chatbotApplicationService;
+    private final CurrentUserService currentUserService;
 
+    @PostMapping("/sessions")
+    public ApiResponse<ChatbotDtos.SessionResponse> createSession(
+            @Valid @RequestBody ChatbotDtos.CreateSessionRequest request
+    ) {
+        return ApiResponse.success(
+                "Tạo analysis session thành công",
+                chatbotApplicationService.createSession(request, currentUserService.requireCurrentUser())
+        );
+    }
+
+    @GetMapping("/sessions")
+    public ApiResponse<List<ChatbotDtos.SessionResponse>> getSessions() {
+        return ApiResponse.success(
+                "Lấy danh sách session thành công",
+                chatbotApplicationService.getSessions(currentUserService.requireCurrentUser())
+        );
+    }
+
+    @PostMapping("/sessions/{sessionId}/messages")
+    public ApiResponse<ChatbotDtos.ChatbotResponse> ask(
+            @PathVariable Long sessionId,
+            @Valid @RequestBody ChatbotDtos.AskRequest request
+    ) {
+        return ApiResponse.success(
+                "Xử lý câu hỏi thành công",
+                chatbotApplicationService.ask(
+                        sessionId,
+                        request,
+                        currentUserService.requireCurrentUser()
+                )
+        );
+    }
+
+    @GetMapping("/sessions/{sessionId}/messages")
+    public ApiResponse<List<ChatbotDtos.ChatMessageResponse>> getHistory(
+            @PathVariable Long sessionId
+    ) {
+        return ApiResponse.success(
+                "Lấy lịch sử chat thành công",
+                chatbotApplicationService.getHistory(
+                        sessionId,
+                        currentUserService.requireCurrentUser()
+                )
+        );
+    }
+
+    /** Direct SQL endpoint retained for development/debugging, now session-scoped and guarded. */
     @PostMapping("/query")
-    @Operation(summary = "Thực thi truy vấn DuckDB SQL trực tiếp")
-    public ApiResponse<List<Map<String, Object>>> executeQuery(@RequestBody Map<String, String> request) {
-        String sql = request.get("sql");
-        if (sql == null || sql.trim().isEmpty()) {
-            return ApiResponse.error("Câu lệnh SQL không được để trống");
-        }
-        try {
-            List<Map<String, Object>> result = duckDBService.executeQuery(sql);
-            return ApiResponse.success("Thực thi truy vấn thành công", result);
-        } catch (SQLException e) {
-            return ApiResponse.error("Lỗi thực thi SQL: " + e.getMessage());
-        }
+    public ApiResponse<ChatbotDtos.ChatbotResponse> executeQuery(
+            @Valid @RequestBody ChatbotDtos.DirectSqlRequest request
+    ) {
+        return ApiResponse.success(
+                "Thực thi truy vấn thành công",
+                chatbotApplicationService.executeDirectSql(
+                        request,
+                        currentUserService.requireCurrentUser()
+                )
+        );
     }
 }

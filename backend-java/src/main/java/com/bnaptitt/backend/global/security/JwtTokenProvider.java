@@ -42,8 +42,10 @@ public class JwtTokenProvider {
         Date expireDate = new Date(currentDate.getTime() + jwtExpirationMs);
 
         return Jwts.builder()
-                .subject(String.valueOf(userId))
-                .claim("email", email)
+                // The authentication filter resolves UserDetails by username/email.
+                // Keep the email as subject and store the numeric id as a claim.
+                .subject(email)
+                .claim("userId", userId)
                 .issuedAt(currentDate)
                 .expiration(expireDate)
                 .signWith(getSigningKey())
